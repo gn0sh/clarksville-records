@@ -73,7 +73,8 @@ def test_body_pages_and_day_cards_show_watch_from_config(site):
     for rel, key in (("meetings.html", "county"), ("rpc/index.html", "rpc")):
         got = links((site / rel).read_text(encoding="utf-8"))
         assert got == [("watch", v[key]["url"], "Watch", f"Official video channel (opens {v[key]['host']}).")], rel
-    meeting = next((site / "meetings").glob("*.html")).read_text(encoding="utf-8")
+    # a dated meeting page, not meetings/agendas.html (glob order is the file system's, so it varied by runner)
+    meeting = sorted((site / "meetings").glob("[0-9]*.html"))[0].read_text(encoding="utf-8")
     assert links(meeting) == [("watch", v["county"]["url"], "Watch", "Official video channel (opens YouTube).")]
     today = (site / "today.html").read_text(encoding="utf-8")
     cards = re.findall(r'<article class="day-card day-card-(\w+)".*?</article>', today, re.S)
