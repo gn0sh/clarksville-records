@@ -182,7 +182,8 @@ def test_no_geocoder_build_draws_no_box_and_names_no_geocoder(tmp_path):
     assert 'id="addr-form"' not in html and "address.js" not in html and "addr-config" not in html
     assert "Not sure of your district?" in html and "census" not in html.lower()
     assert _csp(html)["script-src"] == ["'self'"]
-    pages = {p.relative_to(out).as_posix(): site_checks.parse(p) for p in out.rglob("*.html")}
+    # the pages a visitor opens, as qa.site_checks hands them to its checks (all but the framed digest/geo-frame.html)
+    pages = site_checks.site_pages({p.relative_to(out).as_posix(): site_checks.parse(p) for p in out.rglob("*.html")})
     assert site_checks.check_external(pages, out, site_checks._site_cfg()) == []
 
 
@@ -301,7 +302,7 @@ def test_geocoder_url_must_be_an_https_base():
 def test_site_checks_hold_the_geocoder_to_the_exact_config_value(real_map_site, tmp_path):
     site = tmp_path / "site"
     shutil.copytree(real_map_site, site)
-    pages = {p.relative_to(site).as_posix(): site_checks.parse(p) for p in site.rglob("*.html")}
+    pages = site_checks.site_pages({p.relative_to(site).as_posix(): site_checks.parse(p) for p in site.rglob("*.html")})
     cfg = site_checks._site_cfg()
     assert site_checks.check_external(pages, site, cfg) == []
     idx = site / "index.html"
@@ -328,7 +329,7 @@ def test_site_checks_fail_address_js_without_its_settings_block(real_map_site, t
                            '<script id="addr-config" type="application/json">')
     assert swapped != html
     idx.write_text(swapped, encoding="utf-8")
-    pages = {p.relative_to(site).as_posix(): site_checks.parse(p) for p in site.rglob("*.html")}
+    pages = site_checks.site_pages({p.relative_to(site).as_posix(): site_checks.parse(p) for p in site.rglob("*.html")})
     assert site_checks.check_external(pages, site, cfg) == []              # attribute order does not matter
     idx.write_text(re.sub(r'<script id="addr-config"[^>]*>.*?</script>', "", swapped, flags=re.S), encoding="utf-8")
     pages["index.html"] = site_checks.parse(idx)

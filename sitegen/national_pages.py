@@ -122,7 +122,8 @@ FIELD_RE = re.compile(r"\{([a-z]+)\}")
 
 # The three fragments added to existing pages (7a (b), (c); design 9a): fixed text but for the page's own `root` prefix.
 MENU_ANCHOR = "    </ul>\n  </nav>\n</footer>"
-MENU_ROOT_RE = re.compile(r'<nav id="site-nav" class="site-nav" aria-label="All pages" data-root="((?:\.\./)*)"')
+# data-root: a run of "../", or "/" on the 404 page (served for any address, so its links start at the site root)
+MENU_ROOT_RE = re.compile(r'<nav id="site-nav" class="site-nav" aria-label="All pages" data-root="((?:\.\./)*|/)"')
 FRONT_PAGE = "index.html"
 NOTE_INVITE_RE = re.compile(r'\s*<section class="note-invite".*?</section>', re.S)
 FRONT_START = '<section class="find" aria-labelledby="find-h">'
@@ -282,9 +283,10 @@ def label_html(text: str, href: str | None = None, *, ext: bool = False, sr: str
 # --- the three fragments on existing pages (7a) --------------------------------------------------------------------------
 
 def menu_fragment(root: str, labels: Mapping[str, str]) -> str:
-    """The Menu group, inserted as the last entry of the footer list that static/nav.js copies into the drawer."""
-    if not nat.ROOT_RE.fullmatch(root):
-        raise NationalBuildError(f"root must be a run of '../', not {root!r}")
+    """The Menu group, inserted as the last entry of the footer list that static/nav.js copies into the drawer.
+    `root`: the page's prefix, a run of '../', or '/' on the 404 page (its links start at the site root)."""
+    if root != "/" and not nat.ROOT_RE.fullmatch(root):
+        raise NationalBuildError(f"root must be a run of '../' or '/', not {root!r}")
     g = escape(labels["menu.group"])
     return (f'      <li><span class="nav-group">{g}</span>\n'
             f'        <ul class="nav-years" aria-label="{g}">\n'
@@ -334,6 +336,19 @@ def _with_front_line(html: str, labels) -> str:
                 end = invite.end()
             return html[:end] + front_fragment(labels) + html[end:]
     raise NationalBuildError(f"{FRONT_PAGE}: the address card is not closed")
+
+
+def fragment_bytes(rel: str, labels: Mapping[str, str]) -> int:
+    """How many bytes apply_site_fragments adds to the page of base.html.j2 at `rel` (the Menu group; on the front
+    page also its line, on the Method page the longer sentence). The build sizes its page parts with this added, so a
+    part stays under config.PAGE_BYTES once the fragments are in (digest-switch/page-weight)."""
+    root = "/" if rel == "404.html" else "../" * rel.count("/")
+    n = len(menu_fragment(root, labels).encode("utf-8"))
+    if rel == FRONT_PAGE:
+        n += len(front_fragment(labels).encode("utf-8"))
+    elif rel == METHOD_PAGE:
+        n += len(method_fragment(labels).encode("utf-8")) - len(METHOD_SENTENCE.encode("utf-8"))
+    return n
 
 
 def apply_site_fragments(pages: Mapping[str, str], labels: Mapping[str, str]) -> dict[str, str]:
@@ -739,8 +754,16 @@ class Pages:
         return [{"href": hrefs[k], "label": self.L[k]} for k in keys]
 
 
+def built_page(out_dir: Path, path: str) -> bool:
+    """True when the Clarksville build wrote the page at site path `path` ("city/" is city/index.html). A Clarksville
+    body's "full Daylight pages" link (daylight.full_url) is printed only then, so a build without that body's pages
+    (no city data, no county agendas: the fixture build) never links a missing file (the site checks' links)."""
+    rel = path + "index.html" if path.endswith("/") else path
+    return (out_dir / rel).is_file()
+
+
 def _gov_files(pages: "Pages", g: Mapping, feed: dict, flags: nat.GovFlags, labels: Mapping[str, str],
-               morning: str | None, today: date) -> tuple[str, str, str, str]:
+               morning: str | None, today: date, out_dir: Path) -> tuple[str, str, str, str]:
     """(page path, page HTML, JSON path, JSON text) of one covered government, from its bound feed only. The page
     prints only meetings dated `today` (the build day in the site's zone) or later, so a feed that has gone stale (a
     copied M2 file, an old run) never shows a past meeting as "coming up" or "Next meeting" (AC4.1); the JSON is the
@@ -759,7 +782,8 @@ def _gov_files(pages: "Pages", g: Mapping, feed: dict, flags: nat.GovFlags, labe
         newest=newest_day(feed.get("checked_at")),
         meetings=meetings, layout=meeting_layout(meetings), summary=page_summary(meetings, L),
         topic_note=any(e["topics"] for m in meetings for e in m["entries"]),
-        full_href=g["daylight"]["full_url"] if daylight else None, morning=morning if daylight else None)
+        full_href=g["daylight"]["full_url"] if daylight and built_page(out_dir, g["daylight"]["full_url"]) else None,
+        morning=morning if daylight else None)
     return rel, html, rel[:-len(".html")] + ".json", feed_json(feed)
 
 
@@ -799,13 +823,13 @@ def build_national(out_dir: Path, env, site: dict, directory: nat.Directory, fla
         gid = g["gov"]
         try:
             feed, n = bind_feed(feeds[gid], g)
-            gov_files[gid] = _gov_files(pages, g, feed, flags, labels, morning, today)
+            gov_files[gid] = _gov_files(pages, g, feed, flags, labels, morning, today, out_dir)
         except Exception as exc:
             _warn(g, RENDER_ERROR, exc)
             if states is not None:
                 states[gid] = RENDER_ERROR
             feed, _n = bind_feed(ncopy.stale_feed(g), g)
-            gov_files[gid] = _gov_files(pages, g, feed, flags, labels, morning, today)
+            gov_files[gid] = _gov_files(pages, g, feed, flags, labels, morning, today, out_dir)
         else:
             if bind_counts is not None:
                 bind_counts[gid] = n
@@ -814,7 +838,8 @@ def build_national(out_dir: Path, env, site: dict, directory: nat.Directory, fla
     last_ok = {gid: f.get("last_ok_at") for gid, f in feeds.items()}
 
     # the entry page: the page directory relative to digest/ (its own data-root), the script strings and settings
-    pagedir = nat.page_directory(directory, flags, labels, built_at=built_at, last_ok_at=last_ok, root="../")
+    pagedir = nat.page_directory(directory, flags, labels, built_at=built_at, last_ok_at=last_ok, root="../",
+                                 is_built=lambda path: built_page(out_dir, path))
     # M1 records no check run (national-freshness/checked-at-is-first-fetch): a daylight-platform government is never
     # marked stale, because nothing says when its source was last checked. The M2 collector's run stamp (task C3)
     # brings `last_ok_at`, and with it the stale flag, for the Legistar governments.

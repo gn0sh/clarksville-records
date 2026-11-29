@@ -68,6 +68,10 @@ def test_official_with_no_data_has_same_skeleton(pages, facts):
             crumbs=bodies.crumbs(site, "officials/z-nobody.html"),     # as the build passes it (sitegen/build.py)
             official_record=views.official_record("official.html.j2", site, {}), **views.official("z-nobody", ix))
     assert "No votes, attendance, motions or seconds are shown" in html
+    from sitegen import national_pages as npg
+    if npg.enabled():   # the Digest's Menu group, as the build adds it to every page it wrote (apply_to_tree)
+        rel = "officials/z-nobody.html"
+        html = npg.apply_site_fragments({rel: html}, npg.fragment_labels())[rel]
     assert skeleton(html) == skeleton(pages["officials/a-example.html"])
 
 

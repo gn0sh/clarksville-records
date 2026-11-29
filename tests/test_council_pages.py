@@ -330,7 +330,8 @@ def test_every_name_links_to_its_member_page_and_every_fact_to_its_source(site, 
     pages = {rel: site_checks.parse(out / rel) for rel in cpages}
     allowed = site_checks.allowed_external(config.SITE, FIXTURE_SEATS, FIXTURE_DISTRICTS)
     problems, _ = site_checks.check_sources(out, pages, {"sources": county["sources"] + city_facts["sources"]},
-                                            (), allowed)
+                                            (), allowed,
+                                            digest=site_checks.digest_link_urls(out, pages, site_checks._site_cfg()))
     assert problems == []
     assert site_checks.check_links(out, pages, no_export=True) == []
 

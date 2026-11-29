@@ -135,4 +135,4 @@ def test_link_check_passes_with_the_invitation(on):
     out, _, cfg = on
     pages = {f.relative_to(out).as_posix(): site_checks.parse(f) for f in out.rglob("*.html")}
     assert site_checks.check_links(out, pages, no_export=True) == []
-    assert site_checks.check_external(pages, out, cfg) == []
+    assert site_checks.check_external(site_checks.site_pages(pages), out, cfg) == []   # as main runs it

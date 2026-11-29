@@ -663,6 +663,22 @@ def build(facts_path, out_dir, internal: bool = False, changes_path=None, report
             report_page=template in REPORT_TEMPLATES, crumbs=bodies_mod.crumbs(site, rel, cixs, rpx, cmx, cms),
             official_record=views.official_record(template, site_ctx or site, ctx), **ctx)
 
+    fragment_labels: list = []        # national_pages.fragment_labels(), read once, only while the switch is on
+
+    def page_bytes(template: str, rel: str, page_name: str, site_ctx=None, **ctx) -> int:
+        """The bytes of the page html_of renders as shipped: with the switch on, plus what the national step adds to
+        it afterwards (national_pages.apply_to_tree: the Menu group), so page parts are planned on the page as it is
+        written, never a few hundred bytes over config.PAGE_BYTES (digest-switch/page-weight)."""
+        n = len(html_of(template, rel, page_name, site_ctx, **ctx).encode("utf-8"))
+        try:
+            if national_pages.enabled():
+                if not fragment_labels:
+                    fragment_labels.append(national_pages.fragment_labels())
+                n += national_pages.fragment_bytes(rel, fragment_labels[0])
+        except national_pages.NationalBuildError as exc:
+            raise BuildError(f"national: {exc}") from exc
+        return n
+
     def render(template: str, rel: str, page_name: str, site_ctx=None, **ctx) -> None:
         html = html_of(template, rel, page_name, site_ctx, **ctx)
         target = out / rel
@@ -681,13 +697,13 @@ def build(facts_path, out_dir, internal: bool = False, changes_path=None, report
         def page(rows, parts=()):
             return {**ctx, "rows": rows, "counts": views.vote_list_counts(rows), "parts": list(parts)}
 
-        if len(html_of("official_votes.html.j2", rel, name, sctx, **page(ctx["rows"])).encode("utf-8")) <= config.PAGE_BYTES:
+        if page_bytes("official_votes.html.j2", rel, name, sctx, **page(ctx["rows"])) <= config.PAGE_BYTES:
             render("official_votes.html.j2", rel, name, sctx, **page(ctx["rows"]))
             return
         years = sorted({r["date"][:4] for r in ctx["rows"]}, reverse=True)
         groups = [{"year": y, "rows": [r for r in ctx["rows"] if r["date"][:4] == y]} for y in years]
-        runs = pack_years(groups, lambda run: len(html_of("official_votes.html.j2", rel, name, sctx, **page(
-            [r for g in run for r in g["rows"]])).encode("utf-8")))
+        runs = pack_years(groups, lambda run: page_bytes("official_votes.html.j2", rel, name, sctx, **page(
+            [r for g in run for r in g["rows"]])))
         # an instance attribute (never the class's shared dict): the official page says how many pages there are
         bix.vote_list_pages = {**bix.vote_list_pages, o["id"]: len(runs)}
         paths = [rel if n == 1 else f"{rel[:-len('.html')]}-{n}.html" for n in range(1, len(runs) + 1)]
@@ -724,8 +740,8 @@ def build(facts_path, out_dir, internal: bool = False, changes_path=None, report
     for (bix, kind, tpl, folder, year, name, sctx, extra, key, date_of, make) in year_specs():
         ctx = make(year)
         rel = f"{folder}/{year}.html"
-        parts = plan_parts(ctx[key], lambda es: len(html_of(tpl, rel, name, sctx, **extra,
-                                                                  **with_entries(ctx, key, es)).encode("utf-8")))
+        parts = plan_parts(ctx[key], lambda es: page_bytes(tpl, rel, name, sctx, **extra,
+                                                           **with_entries(ctx, key, es)))
         plans[(folder, year)] = parts
         for n, ids in enumerate(parts, 1):
             for i in ids:
@@ -745,8 +761,7 @@ def build(facts_path, out_dir, internal: bool = False, changes_path=None, report
             rel = c.tx.page_href(mid)
 
             def size_of(es, ctx=ctx, rel=rel, name=name, cs=cs, extra=extra):
-                return len(html_of("transcript.html.j2", rel, name, cs, **extra,
-                                   **{**ctx, "lines": es, "parts": []}).encode("utf-8"))
+                return page_bytes("transcript.html.j2", rel, name, cs, **extra, **{**ctx, "lines": es, "parts": []})
 
             parts = plan_parts(ctx["lines"], size_of, [len(x["text"]) + 200 for x in ctx["lines"]])
             for n, ids in enumerate(parts, 1):
@@ -853,8 +868,8 @@ def build(facts_path, out_dir, internal: bool = False, changes_path=None, report
             name = name or f"{title}: {full['title']}"
             us = budget_views.units(full, key)
             by_id = {u["id"]: u for u in us}
-            parts = plan_parts(us, lambda es: len(html_of(tpl, rel, name, sctx, parts=[], **make(
-                keep={e["id"] for e in es}, page=rel)).encode("utf-8")), [u["weight"] for u in us]) if us else [[]]
+            parts = plan_parts(us, lambda es: page_bytes(tpl, rel, name, sctx, parts=[], **make(
+                keep={e["id"] for e in es}, page=rel)), [u["weight"] for u in us]) if us else [[]]
             stem = rel[:-len(".html")]
             paths = [rel if n == 1 else f"{stem}-{n}.html" for n in range(1, len(parts) + 1)]
             part_of = {gid: path for ids, path in zip(parts, paths) for gid in ids}
@@ -938,7 +953,7 @@ def build(facts_path, out_dir, internal: bool = False, changes_path=None, report
 
             def size_of(run):
                 rel, (name, s), kw = year_page(run)
-                return len(html_of("official_year.html.j2", rel, name, s, **kw).encode("utf-8"))
+                return page_bytes("official_year.html.j2", rel, name, s, **kw)
 
             runs = pack_years(groups, size_of)
             c.year_pages[o["id"]] = {g["year"]: years_key(run) for run in runs for g in run}

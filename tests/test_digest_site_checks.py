@@ -212,8 +212,13 @@ def test_digest_csp_passes_the_build(built_on):
 
 def test_digest_csp_is_silent_without_digest_pages(built_off):
     assert _csp(built_off, on=False) == ([], "no digest/ pages (national.enabled off)")
-    # config/site.yml as committed (off): the Clarksville build passes unchanged
-    assert SC.check_digest_csp(built_off, _pages(built_off)) == ([], "no digest/ pages (national.enabled off)")
+    # config/site.yml as committed: off, the Clarksville build passes unchanged; on (release task R1), a build
+    # without digest/ pages is held
+    if SC._site_cfg()["national"]["enabled"]:
+        assert SC.check_digest_csp(built_off, _pages(built_off)) == (["digest/: national.enabled but no digest/ pages "
+                                                                      "built"], "")
+    else:
+        assert SC.check_digest_csp(built_off, _pages(built_off)) == ([], "no digest/ pages (national.enabled off)")
 
 
 def test_digest_csp_flag_on_without_digest_pages_fails(built_off):

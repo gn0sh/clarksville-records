@@ -9,7 +9,7 @@ import subprocess
 
 import pytest
 
-from conftest import FIXTURE, FIXTURE_DISTRICTS, FIXTURE_SEATS, ROOT, build, root_prefix
+from conftest import DIGEST, FIXTURE, FIXTURE_DISTRICTS, FIXTURE_SEATS, ROOT, build, root_prefix, site_pages_of
 from qa import site_checks
 from sitegen import analytics, build as sitegen_build, config, views
 
@@ -25,7 +25,8 @@ def _csp(html):
 
 
 def _parsed(out):
-    return {p.relative_to(out).as_posix(): site_checks.parse(p) for p in out.rglob("*.html")}
+    """The pages a visitor opens, parsed, as qa.site_checks hands them to its checks (all but the geo frame)."""
+    return site_checks.site_pages({p.relative_to(out).as_posix(): site_checks.parse(p) for p in out.rglob("*.html")})
 
 
 # --- off by default --------------------------------------------------------------------------------------------
@@ -46,6 +47,9 @@ def test_off_by_default_when_the_code_is_empty():
 def test_off_build_loads_no_counter_and_connect_src_names_only_the_weather(pages):
     for rel, html in pages.items():
         assert "count.js" not in html and "goatcounter" not in html.lower() and "data-goatcounter" not in html, rel
+        if rel.startswith(DIGEST):     # the Digest's own policy, no weather (its header has no moon): digest/csp
+            assert WEATHER not in _csp(html)["connect-src"], rel
+            continue
         assert _csp(html)["connect-src"] == [WEATHER], rel       # only the header's weather (tests/test_weather.py)
 
 
@@ -94,13 +98,16 @@ def on_site(tmp_path_factory):
 
 def test_on_every_page_loads_count_js_and_connect_src_is_the_one_origin(on_site):
     out, _ = on_site
-    for p in out.rglob("*.html"):
-        html = p.read_text(encoding="utf-8")
+    for rel, html in site_pages_of(out).items():
         tags = re.findall(r'<script src="[^"]*static/count\.js" data-goatcounter="([^"]*)" defer></script>', html)
-        assert tags == [ORIGIN + "/count"], p
+        assert tags == [ORIGIN + "/count"], rel
         pol = _csp(html)
-        assert pol["connect-src"] == [WEATHER, ORIGIN] and pol["script-src"][0] == "'self'", p
-        assert "gc.zgo.at" not in html, p   # no provider script
+        if rel.startswith(DIGEST):     # the Digest's own policy: the counter's origin, never the weather (digest/csp)
+            assert ORIGIN in pol["connect-src"] and WEATHER not in pol["connect-src"], rel
+        else:
+            assert pol["connect-src"] == [WEATHER, ORIGIN], rel
+        assert pol["script-src"][0] == "'self'", rel
+        assert "gc.zgo.at" not in html, rel   # no provider script
 
 
 def test_on_site_passes_the_external_check_and_the_check_catches_drift(on_site, tmp_path):
