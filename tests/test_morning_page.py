@@ -112,6 +112,13 @@ def test_no_success_text_anywhere_while_disabled(site):
             assert re.search(r'<form class="addr-form" id="digest-form" hidden>', html), rel
             assert " action=" not in html[html.index('id="digest-form"'):].split("</form>")[0], rel
             main = JSON_BLOB.sub("", main)
+        if rel == npg.REQUESTED:
+            # the Digest's request-confirmed page (switch on; design section 3, AC5.2): the landing the provider's
+            # confirmation email opens, never one a visitor reaches here. No page links it and it holds no form, so
+            # with the note off nothing on the site leads anyone to its thanks
+            assert "<form" not in main, rel
+            assert not [r for r, h in pages.items() if re.search(r'href="[^"]*requested\.html"', h)]
+            continue
         m = SUCCESS.search(parse(main).all_text())
         assert m is None, (rel, m.group(0))
     assert SUCCESS.search(MORNING_JS.read_text(encoding="utf-8")) is None
