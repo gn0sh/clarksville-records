@@ -507,8 +507,10 @@ def test_the_site_shows_the_backfill_and_passes_its_checks(tmp_path):
     pages_ = {p.relative_to(site).as_posix(): site_checks.parse(p) for p in site.rglob("*.html")}
     allowed = site_checks.allowed_external(config.SITE, FIXTURE_SEATS, FIXTURE_DISTRICTS) | \
         site_checks.rpc_allowed({**facts, "_cfg": rcfg})
+    # as qa.site_checks.main runs them (the Digest's links: digest_link_urls; the geo frame: digest/csp's)
     problems, _ = site_checks.check_sources(site, pages_, {"sources": county["sources"] + facts["sources"]}, (),
-                                            allowed)
+                                            allowed,
+                                            digest=site_checks.digest_link_urls(site, pages_, site_checks._site_cfg()))
     assert problems == []
     assert site_checks.check_links(site, pages_, no_export=True) == []
-    assert site_checks.check_external(pages_, site, site_checks._site_cfg()) == []
+    assert site_checks.check_external(site_checks.site_pages(pages_), site, site_checks._site_cfg()) == []

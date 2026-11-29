@@ -113,10 +113,13 @@ def test_site_checks_pass_on_rpc_pages(site, rpc_cfg):
     pages = {p.relative_to(site).as_posix(): site_checks.parse(p) for p in site.rglob("*.html")}
     allowed = site_checks.allowed_external(config.SITE, FIXTURE_SEATS, FIXTURE_DISTRICTS) | \
         site_checks.rpc_allowed({**rfacts, "_cfg": rpc_cfg})
-    problems, _ = site_checks.check_sources(site, pages, {"sources": facts["sources"] + rfacts["sources"]}, (), allowed)
+    # as qa.site_checks.main runs them: the Digest's links (switch on) are digest_link_urls', the geo frame is
+    # digest/csp's (site_pages leaves it out of the external check)
+    problems, _ = site_checks.check_sources(site, pages, {"sources": facts["sources"] + rfacts["sources"]}, (), allowed,
+                                            digest=site_checks.digest_link_urls(site, pages, site_checks._site_cfg()))
     assert problems == []
     assert site_checks.check_links(site, pages, no_export=True) == []
-    assert site_checks.check_external(pages, site, site_checks._site_cfg()) == []
+    assert site_checks.check_external(site_checks.site_pages(pages), site, site_checks._site_cfg()) == []
     assert site_checks.page_type("rpc/index.html") == "rpc_home"
     assert site_checks.page_type("rpc/meetings/2026.html") == "rpc_meetings"
 
