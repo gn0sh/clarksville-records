@@ -160,6 +160,19 @@ if path == R + "/rules/branches/national-data":
     out(rules + st.get("extra_rules", []))
 sys.stderr.write("stub: unexpected call %r\n" % a); sys.exit(9)
 '''
+# git, but `git remote get-url`: the clone's origin is a local bare repository, so it answers ND_ORIGIN_URL (with
+# --push: ND_ORIGIN_PUSH_URL if set), one URL per line ("-": no remote origin, exit 2), as git with insteadOf expanded
+_GIT = """#!/bin/sh
+if [ "$1" = remote ] && [ "$2" = get-url ]; then
+  u=$ND_ORIGIN_URL
+  case " $* " in *" --push "*) u=${ND_ORIGIN_PUSH_URL:-$ND_ORIGIN_URL} ;; esac
+  [ "$u" != - ] || { echo "error: No such remote 'origin'" >&2; exit 2; }
+  printf '%%s\\n' "$u"
+  exit 0
+fi
+exec %s "$@"
+""" % shutil.which("git")
+GH_URL = "https://github.com/gn0sh/clarksville-records.git"
 _SLEEP = """#!/bin/sh
 [ -z "${GH_CALLS:-}" ] || printf '{"method": "SLEEP", "path": "sleep", "argv": ["%s"]}\\n' "$1" >> "$GH_CALLS"
 exit 0
@@ -212,7 +225,7 @@ class Fx:
         _git(tmp_path, "clone", "-q", str(self.origin), str(self.work))
         self.bindir = tmp_path / "bin"
         self.bindir.mkdir()
-        for name, text in (("gh", _GH), ("sleep", _SLEEP)):
+        for name, text in (("gh", _GH), ("sleep", _SLEEP), ("git", _GIT)):
             (self.bindir / name).write_text(text)
             (self.bindir / name).chmod(0o755)
         self.state = tmp_path / "state.json"
@@ -232,7 +245,8 @@ class Fx:
         env = {k: v for k, v in os.environ.items()
                if k not in CLOUD + ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN") and not k.startswith("GIT_")}
         env.update({"PATH": f"{self.bindir}:{os.environ['PATH']}", "GH_CALLS": str(self.calls_file),
-                    "GH_STATE": str(self.state), "HOME": str(self.home), "ND_ORIGIN": str(self.origin)})
+                    "GH_STATE": str(self.state), "HOME": str(self.home), "ND_ORIGIN": str(self.origin),
+                    "ND_ORIGIN_URL": GH_URL})
         env.update(over)
         if TWIN["now"] == "ps1":
             pwsh_twin.install(self.home, self.bindir)
@@ -540,6 +554,28 @@ def test_a_differing_ruleset_is_restored_and_check_reports_it(tmp_path):
     assert fx.head() == SEED_COMMIT and "ruleset 7 blocks its deletion" in _last(r)
 
 
+@pytest.mark.parametrize("over, shown", [
+    ({"target": "tag"}, "target tag, include [\"refs/heads/national-data\"]"),
+    ({"conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}}},
+     "target branch, include [\"~DEFAULT_BRANCH\"]"),
+    ({"conditions": {"ref_name": {"include": ["refs/heads/national-data", "refs/heads/main"], "exclude": []}}},
+     "target branch, include [\"refs/heads/national-data\",\"refs/heads/main\"]"),
+    ({"conditions": {}}, "target branch, include null"),
+])
+def test_a_ruleset_of_the_name_for_anything_else_is_never_written_over(tmp_path, over, shown):
+    """Same name, but not for branch national-data alone: not R-N, so no PUT and no push (national-setup/
+    put-over-same-name); -Check reports it as differing."""
+    fx = Fx(tmp_path, rulesets=[_rs(**over)])
+    r = fx.run()
+    assert r.returncode == 1 and _last(r) == (
+        "REFUSED: ruleset 7 is named 'national-data: no deletion or force push' but is not for branch national-data "
+        "alone (%s): it is not R-N, so it is not written over; rename or delete it in Settings > Rules > Rulesets, "
+        "then run this again. Nothing was changed on GitHub." % shown), r.stdout
+    assert fx.writes() == [] and fx.head() is None
+    r = fx.run("--check")
+    assert r.returncode == 1 and "NOT OK: R-N: ruleset 7 does not match" in r.stdout and fx.writes() == []
+
+
 def test_two_rulesets_of_the_name_are_refused(tmp_path):
     fx = Fx(tmp_path, rulesets=[_rs(7), _rs(8)])
     r = fx.run()
@@ -654,6 +690,40 @@ def test_another_gh_account_is_refused(tmp_path):
     assert [c["path"] for c in fx.calls()] == ["user", "user"]
 
 
+@pytest.mark.parametrize("url, push, why", [
+    ("https://github.com/someone/clarksville-records.git", None,
+     "origin's fetch URL is 'https://github.com/someone/clarksville-records.git', not github.com/gn0sh/"
+     "clarksville-records"),
+    (GH_URL, "git@github.com:someone/clarksville-records.git",
+     "origin's push URL is 'git@github.com:someone/clarksville-records.git', not github.com/gn0sh/clarksville-records"),
+    (GH_URL + "\nhttps://example.com/gn0sh/clarksville-records.git", None,
+     "origin's fetch URL is 'https://example.com/gn0sh/clarksville-records.git', not"),
+    ("https://github.com/gn0sh/clarksville-records-x", None, "origin's fetch URL is 'https://github.com/gn0sh/"
+     "clarksville-records-x', not"),
+    ("-", None, "this checkout has no remote origin: run this in a clone of github.com/gn0sh/clarksville-records"),
+])
+def test_an_origin_that_is_not_this_repository_is_refused(tmp_path, url, push, why):
+    """git fetches main's pin and pushes the seed to origin while gh writes gn0sh/clarksville-records, so every
+    origin URL (fetch and push) must be that repository, in every mode (national-setup/origin-not-pinned)."""
+    fx = Fx(tmp_path)
+    over = {"ND_ORIGIN_URL": url, **({"ND_ORIGIN_PUSH_URL": push} if push else {})}
+    for args in ((), ("--check",), ("--seed",)):
+        r = fx.run(*args, **over)
+        assert r.returncode == 1 and _last(r).startswith("REFUSED: " + why), r.stdout
+        assert _last(r).endswith(". Nothing was changed on GitHub.") and "Seed: commit" not in r.stdout
+    assert fx.calls() == [] and fx.head() is None
+
+
+@pytest.mark.parametrize("url", ["https://github.com/gn0sh/clarksville-records",
+                                 "https://github.com/gn0sh/clarksville-records.git",
+                                 "git@github.com:gn0sh/clarksville-records.git",
+                                 "ssh://git@github.com/gn0sh/clarksville-records.git"])
+def test_origin_may_be_https_or_ssh(tmp_path, url):
+    fx = Fx(tmp_path)
+    r = fx.run("--seed", ND_ORIGIN_URL=url)
+    assert r.returncode == 0 and _last(r).startswith("OK: the seed is commit"), r.stdout
+
+
 def test_a_ruleset_read_without_its_bypass_list_is_unread(tmp_path):
     """GitHub leaves bypass_actors out for a caller without admin rights: the bypass list is unknown, so NOT OK."""
     fx = Fx(tmp_path)
@@ -665,6 +735,58 @@ def test_a_ruleset_read_without_its_bypass_list_is_unread(tmp_path):
     r = fx.run()
     assert r.returncode == 1 and _last(r).startswith("REFUSED: could not read ruleset 101"), r.stdout
     assert len(fx.writes()) == 1
+
+
+@pytest.mark.parametrize("where, inject, args, code, last", [
+    # the bug itself (national-setup/ps1-fails-under-pwsh): $script:seed was $Seed, a [switch], so a string did not fit
+    ("        $script:seedSha = [string]$script:gitOut[0]\n", "        $script:Seed = 'x'\n", ("--seed",), 1,
+     "NOT OK: nothing was changed on GitHub. Send this output to the team."),
+    ('Write-Host "Main ($mainSha) pins', "$null = [int]'x'\n", (), 1,
+     "NOT OK: nothing was changed on GitHub. Send this output to the team."),
+    ('        $wantIds = $newId\n', "        $null = [int]'x'\n", (), 2,
+     "NOT OK: run this again with --check; send this output to the team."),
+])
+def test_an_unexpected_powershell_error_is_never_exit_0(tmp_path, where, inject, args, code, last):
+    """A runtime error the .ps1 does not catch (one injected into a copy) ends the run NOT OK: exit 1, or 2 once this
+    run has written; it once ended a -File run with git's last exit code, 0. The .sh has no such error class."""
+    if TWIN["now"] == "sh":
+        pytest.skip("PowerShell's own errors: the .ps1 only")
+    fx = Fx(tmp_path, local_rs=RS_FILE.read_bytes())
+    text = fx.ps1.read_text(encoding="utf-8")
+    assert text.count(where) == 1, where
+    fx.ps1.write_text(text.replace(where, inject + where if where.startswith("Write") else where + inject),
+                      encoding="utf-8")
+    r = fx.run(*args)
+    assert r.returncode == code and _last(r) == last, r.stdout
+    assert "STOPPED (" in r.stdout and "a PowerShell error this script does not expect" in r.stdout
+    assert "OK: " not in r.stdout.replace("NOT OK: ", "") and fx.head() is None
+    if code == 2:
+        assert "This run changed: created ruleset 101 (R-N)." in r.stdout and len(fx.writes()) == 1
+    else:
+        assert fx.writes() == []
+
+
+def test_no_ps1_assigns_a_variable_that_is_one_of_its_parameters():
+    """PowerShell's names ignore case, so $script:seed is the [switch] $Seed (national-setup/ps1-fails-under-pwsh):
+    no script assigns to a name of its own parameters (in any case) as $script: or $global:, or at the script's top
+    level (a line that starts with it; a function's own $name is a new local variable, so it is not counted)."""
+    for f in sorted(SCRIPTS.glob("*.ps1")):
+        text = f.read_text(encoding="utf-8")
+        m = re.search(r"(?m)^\s*param\(", text)   # the script's (or cutover's dot-sourced binding block's) param(
+        if not m:
+            continue
+        depth, i = 0, text.index("(", m.start())
+        while True:
+            depth += {"(": 1, ")": -1}.get(text[i], 0)
+            i += 1
+            if depth == 0:
+                break
+        names = set(re.findall(r"\$(\w+)", text[m.start():i]))
+        body = text[:m.start()] + text[i:]
+        for n in names:
+            hit = re.search(r"(?im)\$(?:script|global):%s\b(?![.\[])\s*[-+*/]?=(?!=)|^\$%s\b(?![.\[])\s*[-+*/]?=(?!=)|"
+                            r"^foreach\s*\(\s*\$%s\s+in\b" % (re.escape(n), re.escape(n), re.escape(n)), body)
+            assert not hit, (f.name, n, hit and hit.group(0))
 
 
 @pytest.mark.parametrize("args", [["--nope"], ["--check", "--seed"], ["--seed", "--check"], ["check"]])
@@ -707,7 +829,11 @@ def test_both_twins_share_the_lines_filters_and_helpers():
                "deletion,non_fast_forward.", "CHECK ONLY: nothing is written; the checks below read the live state.",
                "could not push the seed to national-data (see git's message above)",
                "(a refused or failed read counts as NOT OK)", "problem(s) above. Nothing was changed on GitHub.",
-               "refs/national-setup/main",
+               "refs/national-setup/main", "this checkout has no remote origin: run this in a clone of github.com/",
+               "(https://github\\.com/|git@github\\.com:|ssh://git@github\\.com/)gn0sh/clarksville-records(\\.git)?/?$",
+               "fetch URL", "push URL", "but is not for branch national-data alone (target ",
+               "it is not R-N, so it is not written over; rename or delete it in Settings > Rules > Rulesets",
+               "not github.com/", "get-url", "--push", "--all",
                "commit.gpgSign=false", "i18n.commitEncoding=UTF-8", "--no-gpg-sign", "--no-filters",
                "--cacheinfo", "ls-remote", "--exit-code", "--max-parents=0"]:
         assert ln in sh, ln

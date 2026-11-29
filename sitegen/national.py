@@ -638,12 +638,12 @@ def gov_page(gov: dict) -> str:
 
 
 def page_directory(directory: Directory, flags: GovFlags, labels: Mapping[str, str], *, built_at: datetime,
-                   last_ok_at: Mapping[str, str | None], root: str = "../",
-                   is_built: Callable[[str], bool] = lambda _path: True) -> dict:
+                   last_ok_at: Mapping[str, str | None], is_built: Callable[[str], bool], root: str = "../") -> dict:
     """The page directory (3.4) the lookup page embeds: pure, from the loaded files. `built_at` is the build's instant
     (aware); `last_ok_at` maps a covered government's id to its JSON's `last_ok_at` (missing or None: stale). `page`
     and `full` are relative to `root`, the page's own data-root. `is_built` says whether a site path is a page this build
-    wrote: `full` (the full Daylight link) is given only then (digest-full-link/lookup-unbuilt)."""
+    wrote: `full` (the full Daylight link) is given only then (digest-full-link/lookup-unbuilt); required, so no
+    caller gets the link to a page it never checked (digest-full-link/is-built-default-open)."""
     if built_at.tzinfo is None:
         raise ValueError("built_at must carry a time zone")
     if not isinstance(root, str) or not ROOT_RE.fullmatch(root):

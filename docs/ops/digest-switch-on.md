@@ -19,8 +19,10 @@ as gn0sh. The cloud session can't write rulesets (`docs/ops/u3-positive-control.
 - Brian's approval of the Digest copy is recorded (PR #89 "switch-on prerequisite"), and R1's gates Q1, Q2 and S1
   (`docs/tasks/daylight-national.md`) are done or waived in the thread.
 - No step is run between 08:30 and 10:30 UTC (2:30 to 4:30 AM CT), so nothing meets the 09:07 UTC daily run.
-- The rollback PR (branch `claude/digest-switch-off`, below) is open and reviewed alongside the switch-on PR, so a
-  rollback is a merge and a rebuild, with no new review in the middle of an incident.
+- The rollback is not reviewed ahead of the switch-on: `scripts/merge-reviewed.ps1` squash-merges, so a rollback
+  branch cut before step 4 no longer shares history with `main` afterwards. The team re-cuts it right after step 4
+  (step 4a) and gets it delta-reviewed before step 5, so a rollback is still a merge and a rebuild, with no new
+  review in the middle of an incident.
 
 ## 0. Brian's one settings check (about 30 seconds)
 Open https://github.com/gn0sh/clarksville-records/settings/actions and scroll to **Workflow permissions**.
@@ -88,6 +90,20 @@ powershell -NoProfile -File scripts\merge-reviewed.ps1 <PR> <reviewed head sha> 
 - Success: exit 0, and the last line is `Rule suite <id> for <merge sha>: bypass`.
 - Exit 1: refused, nothing was merged. Exit 2: merged, but the rule suite is not bypass: tell the team.
 
+## 4a. The team re-cuts the rollback (no step for Brian; before step 5)
+Right after the switch-on squash merge, the team re-cuts branch `claude/digest-switch-off` as one commit on the new
+`main`: `git revert <switch-on squash merge sha>`. Its diff must be exactly `config/site.yml` (`national: {enabled:
+false}`) and `test_shipped_switch_is_off` back in `tests/test_national_pages.py`; anything more stops the step. The
+PR gets a delta review (reviewer and security on the revert commit), then the manager posts in the thread its PR
+number, its reviewed head sha and the review report paths.
+- Why: the rollback branch cut before step 4 sat on the unsquashed switch-on branch. After the squash merge it
+  conflicts in `config/site.yml`, and `tests/test_national_pages.py` can merge without a conflict to the "on" test,
+  so the rollback would pass its tests while leaving the switch on.
+- Brian starts step 5 only after that post. But the next daily run (09:07 UTC from the morning clock, ADR 0014;
+  13:07 UTC GitHub's backstop) deploys whatever `main` holds, so step 4 is done only when the team can re-cut at
+  once (in the afternoon Central time, for example). If the post is not in by 08:30 UTC, the switch deploys
+  without a reviewed rollback: the manager says so in the thread, and a rollback then needs its review first.
+
 ## 5. Daily deploy
 Wait for the 09:07 UTC (3:07 AM CT) daily run, or start a rebuild-only run at once (no fetching, no note):
 ```
@@ -129,12 +145,11 @@ gnoshcodes.com. If the domain is somewhere else, say where in the thread and the
 - Undo (with the rollback below, or on its own): delete both URL Forwarding entries on the same page.
 
 ## Rollback: switch the Digest off
-The switch is one line, and its revert is ready before the switch-on: branch `claude/digest-switch-off`, the
-switch-on branch plus one commit that sets
-`national: {enabled: false}` in `config/site.yml` and puts `test_shipped_switch_is_off` back in
-`tests/test_national_pages.py` (nothing else). Its PR is reviewed alongside
-the switch-on PR (see "Before you start"); the manager posts its number, its reviewed head sha and the review report
-paths (a sha written here would go stale each time the switch-on branch moves). Brian runs:
+The switch is one line, and its revert is ready before the deploy: branch `claude/digest-switch-off`, re-cut in step
+4a as one commit on `main` (the revert of the switch-on squash merge) that sets `national: {enabled: false}` in
+`config/site.yml` and puts `test_shipped_switch_is_off` back in `tests/test_national_pages.py` (nothing else). The
+manager posted its number, its reviewed head sha and the review report paths in step 4a (a sha written here would go
+stale). Brian runs:
 ```
 powershell -NoProfile -File scripts\merge-reviewed.ps1 <switch-off PR> <reviewed head sha> <code review> <security review> <QA report>
 ```
@@ -142,6 +157,14 @@ then the rebuild of step 5. If `main` has moved so the PR no longer merges clean
 delta review first.
 - Success: https://daylight.gnoshcodes.com/digest/ returns 404 and the front page has no Digest line. The off build is
   byte for byte the build without the feature (`tests/test_national_pages.py`).
+- Optional, to stop the national update's runs while the Digest is off (it changes nothing else; `gh workflow
+  enable` with the same arguments undoes it):
+  ```
+  gh workflow disable national-update.yml --repo gn0sh/clarksville-records
+  ```
+- The emails people gave on "Request it" (at Buttondown, ADR 0013 decision 4) are kept, so the "we'll email you
+  once" promise can still be kept when the Digest comes back. Deleting them is hard stop 2 and never part of this
+  rollback.
 - `national-data` and its ruleset stay. They are harmless off: the daily deploy reads national data only while the
   switch is on. Deleting the branch would need the ruleset lifted first, so it is hard stop 2 and never part of this
   rollback.
