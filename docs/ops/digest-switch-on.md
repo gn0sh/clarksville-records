@@ -130,11 +130,12 @@ gnoshcodes.com. If the domain is somewhere else, say where in the thread and the
 
 ## Rollback: switch the Digest off
 The switch is one line, and its revert is ready before the switch-on: branch `claude/digest-switch-off`, head
-`SWITCH_OFF_SHA`, one commit on the switch-on branch that sets `national: {enabled: false}` in `config/site.yml` and
-puts `test_shipped_switch_is_off` back in `tests/test_national_pages.py` (nothing else). Its PR is reviewed alongside
+`3c33e7f672d0cb0d1a336ca80657a2197e346ef3`, one commit on the switch-on branch that sets
+`national: {enabled: false}` in `config/site.yml` and puts `test_shipped_switch_is_off` back in
+`tests/test_national_pages.py` (nothing else). Its PR is reviewed alongside
 the switch-on PR (see "Before you start"); the manager posts its number and the review report paths. Brian runs:
 ```
-powershell -NoProfile -File scripts\merge-reviewed.ps1 <switch-off PR> SWITCH_OFF_SHA <code review> <security review> <QA report>
+powershell -NoProfile -File scripts\merge-reviewed.ps1 <switch-off PR> 3c33e7f672d0cb0d1a336ca80657a2197e346ef3 <code review> <security review> <QA report>
 ```
 then the rebuild of step 5. If `main` has moved so the PR no longer merges cleanly, the team rebases it and it gets a
 delta review first.
