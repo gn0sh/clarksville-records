@@ -522,6 +522,7 @@ def test_with_the_digest_on_a_part_is_planned_with_its_menu_group(tmp_path, monk
     Menu group to every page after it is written, so parts are planned on the page as shipped. PAGE_BYTES just above
     fund 901's off size (the fixture's largest page): on, it splits, and every page as written stays under it
     (planned with html_of's bytes alone, it would ship one part a few hundred bytes over)."""
+    monkeypatch.setitem(config.SITE, "national", {"enabled": False})    # off, whatever config/site.yml ships
     off = build_with(tmp_path / "off", fin=two_books(fin))
     size = len(off["finance/901.html"].encode("utf-8"))
     assert max(len(h.encode("utf-8")) for h in off.values()) == size
