@@ -1613,10 +1613,17 @@ def test_clock_missed_counts_from_midnight_site_time(tmp_path, day, since):
     assert f"-f created=>={since}" in calls[0] and "-f event=workflow_dispatch -f branch=main" in calls[0]
 
 
-@pytest.mark.parametrize("hour,send", [("00", "true"), ("04", "true"), ("12", "TRUE"), ("12", ""), ("12", "false")])
-def test_clock_missed_checks_nothing_before_five_or_with_the_variable_off(tmp_path, hour, send):
-    code, calls, _, _ = _run_clock_step(tmp_path, [], hour=hour, send=send)
+@pytest.mark.parametrize("hour", ["00", "04"])
+def test_clock_missed_checks_nothing_before_five(tmp_path, hour):
+    code, calls, _, _ = _run_clock_step(tmp_path, [], hour=hour, send="true")
     assert code == 0 and calls == []
+
+
+@pytest.mark.parametrize("send", ["TRUE", "True", "", "false", "true "])
+def test_clock_missed_fails_loudly_when_the_switch_is_not_exactly_true(tmp_path, send):
+    """note-switch/case-insensitive: the job's `if` lets 'True' through; the step then fails (exit 2), never a skip."""
+    code, calls, _, out = _run_clock_step(tmp_path, [], hour="12", send=send)
+    assert code == 2 and calls == [] and "::error::MORNING_NOTE_SEND is not exactly 'true'" in out
 
 
 @pytest.mark.parametrize("hour", ["05", "08", "09", "23"])
@@ -2950,6 +2957,7 @@ _VERIFY_WORDS = {"find", "sort", "xargs", "sha256sum"}
 # main-protect/test-launcher-coverage: the programs each note-job step may run (beyond _SHELL); a new one is a review
 NOTE_STEP_COMMANDS = {
     "Mask the canary ids": set(),
+    "Check the send switch is exactly 'true'": set(),
     STALE_STEP: {"git"},
     STAGE_STEP: {"mktemp", "mkdir", "git", "find", "sort", "xargs", "sha256sum"},
     "Validate the plan files": _VERIFY_WORDS | {"mktemp", "python", "wc", "head", "awk"},

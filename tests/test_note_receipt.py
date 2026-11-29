@@ -317,8 +317,27 @@ CASES = {
                              NOTE_RESULT="skipped", TESTS_RESULT="cancelled"), CANCELLED,
                       [f"FAILED for {DAY} at update / Collect (polite fetch, parse, verify) (cancelled)",
                        "Also: the test suite failed (the note was not affected)"]),
-    "deploy-held": (_route(HELD="yes", DEPLOY_RESULT="skipped", NOTE_RESULT="skipped"), None,
-                    [f"FAILED for {DAY} at deploy / not run: held by the published-facts check"]),
+    # update held (I-pub tripwire): deploy and note are skipped with no issue of their own; the line names update
+    "update-held": (_route(HELD="yes", DEPLOY_RESULT="skipped", NOTE_RESULT="skipped"), None,
+                    [f"FAILED for {DAY} at update / held: the published-facts check (I-pub tripwire) held the deploy, "
+                     "so no note"]),
+    "update-held-output-missing": (_route(HELD="", DEPLOY_RESULT="skipped", NOTE_RESULT="skipped"), None,
+                                   [f"FAILED for {DAY} at update / held: the published-facts check (I-pub tripwire) "
+                                    "held the deploy, so no note"]),
+    # a deploy lock that is not exactly 'true' passes deploy's case-insensitive `if` and fails its bash check
+    "deploy-lock-wrong-case": (_route(DEPLOY_LOCK="True", DEPLOY_RESULT="failure", NOTE_RESULT="skipped"),
+                               [_job("deploy", [("Set up job", "success"),
+                                                ("Check the deploy lock is exactly 'true'", "failure"),
+                                                ("Deploy to GitHub Pages", "skipped")])],
+                               [f"FAILED for {DAY} at deploy / Check the deploy lock is exactly 'true'"]),
+    "deploy-skipped-otherwise": (_route(DEPLOY_RESULT="skipped", NOTE_RESULT="skipped"), None,
+                                 [f"FAILED for {DAY} at deploy / not run"]),
+    # note-switch/case-insensitive: MORNING_NOTE_SEND 'True' runs the note job, which now fails at its first check
+    "send-switch-wrong-case": (_route(SEND="True", NOTE_RESULT="failure", NOTE_STATUS="none", NOTE_EMAILS="0"),
+                               [_job("note", [("Set up job", "success"), ("Mask the canary ids", "success"),
+                                              ("Check the send switch is exactly 'true'", "failure"),
+                                              ("Deliver the morning note", "skipped"), (OUTCOME_STEP, "success")])],
+                               [f"FAILED for {DAY} at note / Check the send switch is exactly 'true'"]),
     "deploy-locked": (_route(DEPLOY_LOCK="", DEPLOY_RESULT="skipped", NOTE_RESULT="skipped"), None,
                       [f"FAILED for {DAY} at deploy / not run: the deploy switch is off"]),
     "send-switch-off": (_route(SEND="false", NOTE_RESULT="skipped"), None,
@@ -388,6 +407,25 @@ def test_the_receipt_goes_to_one_fixed_title_issue(tmp_path, open_issue, want):
     assert calls[0].startswith("issue list --repo o/r --state open --app github-actions --search ")
     assert len(calls) == 2 and calls[1] == want + str(body)
     assert body.read_text().rstrip().endswith("@gn0sh")
+
+
+SWITCH_STEP = "Check the send switch is exactly 'true'"
+
+
+def test_the_note_job_checks_the_switch_exactly_before_anything_else_runs():
+    names = list(_steps("note"))
+    assert names[:3] == ["Mask the canary ids", SWITCH_STEP, "Check out this run's commit"]
+    assert _steps("note")[SWITCH_STEP]["env"] == {"E": "${{ vars.MORNING_NOTE_SEND }}"}
+
+
+@pytest.mark.parametrize("value,code", [("true", 0), ("True", 2), ("TRUE", 2), ("", 2), ("false", 2), ("true ", 2)])
+def test_the_send_switch_check_fails_loudly_unless_exactly_true(value, code):
+    """note-switch/case-insensitive: GitHub's == ignores case, so 'True' passes the job's `if`; Deliver's exact bash
+    check would then make a dry run that exits 0 every day. This step fails instead (note-failed, receipt FAILED)."""
+    r = subprocess.run(["bash", "-e", "-c", _steps("note")[SWITCH_STEP]["run"]],
+                       env={"PATH": "/usr/bin:/bin", "E": value}, capture_output=True, text=True, timeout=10)
+    assert r.returncode == code
+    assert ("::error::MORNING_NOTE_SEND is not exactly 'true'" in r.stdout) == bool(code)
 
 
 def test_the_receipt_falls_back_to_today_in_site_time_when_the_note_never_ran(tmp_path):

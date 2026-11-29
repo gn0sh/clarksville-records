@@ -1805,6 +1805,19 @@ jobs:
             if [ -n "$id" ]; then echo "::add-mask::$id"; fi
           done
 
+      # note-switch/case-insensitive: the job's `if` compares MORNING_NOTE_SEND case-insensitively, so 'True' or
+      # 'TRUE' runs this job, and Deliver (exact, in bash) would then make a dry run and exit 0 every day: no email
+      # and no alarm. Like deploy's lock check, anything but exactly 'true' fails here (note-failed opens its issue
+      # and the receipt says FAILED at this step). Nothing is checked out or sent before it.
+      - name: Check the send switch is exactly 'true'
+        env:
+          E: ${{ vars.MORNING_NOTE_SEND }}
+        run: |
+          if [ "$E" != true ]; then
+            echo "::error::MORNING_NOTE_SEND is not exactly 'true' (case matters). Nothing sent. Set it to true or delete it."
+            exit 2
+          fi
+
       # The gate's commit (= this run's github.sha, security L6), not the update job's output; no token on disk.
       - name: Check out this run's commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -2027,7 +2040,8 @@ jobs:
   #   NOTHING NEW for <date>: no new records on your lists       the note job succeeded, no-send, reason quiet/backfill
   #   FAILED for <date> at <job> / <step>                        anything else: the first job on the note's path
   #     (gate, update, push, deploy, note) that did not succeed, and its first failed step from the run's jobs list;
-  #     a job skipped by its own lock or hold says why; a note that ran but did not send says its status
+  #     a deploy held by the tripwire is "update / held"; a job skipped by its own lock says why; a note that ran
+  #     but did not send says its status
   # plus "Also: the test suite failed (the note was not affected)" when the tests job failed: tests never decide the
   # line. Rule for the owner: no receipt by 07:15 site time means something is broken (a dead clock included).
   # Fixed template: job and step names from this file, deliver's status word and counts, the date; never a record
@@ -2087,13 +2101,16 @@ jobs:
                 *) r=${NOTE_RESULT:-} ;;
               esac
               if [ "$r" != success ]; then job=$j; result=$r; break; fi
+              # deploy needs held exactly 'no': anything else held it, so the chain stopped at update's tripwire
+              if [ "$j" = update ] && [ "${HELD:-}" != no ]; then job=update; result=held; break; fi
             done
             if [ -z "$job" ]; then
               where="note / Deliver the morning note (status $status, $emails emails created)"
+            elif [ "$result" = held ]; then
+              where="update / held: the published-facts check (I-pub tripwire) held the deploy, so no note"
             elif [ "$result" = skipped ]; then
               where="$job / not run"
-              if [ "$job" = deploy ] && [ "${HELD:-}" = yes ]; then where="deploy / not run: held by the published-facts check"
-              elif [ "$job" = deploy ] && [ "${DEPLOY_LOCK:-}" != true ]; then where="deploy / not run: the deploy switch is off"
+              if [ "$job" = deploy ] && [ "${DEPLOY_LOCK:-}" != true ]; then where="deploy / not run: the deploy switch is off"
               elif [ "$job" = note ] && [ "${SEND:-}" != true ]; then where="note / not run: the send switch is off"
               fi
             else
@@ -2184,7 +2201,9 @@ jobs:
           SITE_TZ: America/Chicago
         run: |
           set -euo pipefail
-          if [ "$SEND" != true ]; then echo "MORNING_NOTE_SEND is not exactly true: nothing checked."; exit 0; fi
+          # The job's `if` compares case-insensitively ('True' passes it); anything but exactly true is a broken switch:
+          # fail loudly (note-switch/case-insensitive), never a quiet skip.
+          if [ "$SEND" != true ]; then echo "::error::MORNING_NOTE_SEND is not exactly 'true' (the note job fails too). Set it to true or delete it."; exit 2; fi
           day=$(TZ="$SITE_TZ" date +%F)
           hour=$(TZ="$SITE_TZ" date +%H)
           if [ "$((10#$hour))" -lt 5 ]; then echo "Before 05:00 site time: nothing checked."; exit 0; fi

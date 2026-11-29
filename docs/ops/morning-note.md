@@ -34,7 +34,9 @@ and 5).
      links a page that is not live);
   5. the `gate` job verified `main`'s history (`verified` is `true`; on `main` an empty `MAIN_PR_BASELINE` is a gate
      refusal, so the note never runs then either).
-  Inside it: mask the canary ids, check out the gate's commit (no token kept), stop if its `sender/`,
+  Inside it: mask the canary ids, fail (exit 2, the issue opens, the receipt says FAILED) unless `MORNING_NOTE_SEND`
+  is exactly `true` (the job's `if` ignores case, so `True` would otherwise run a silent dry run every day; the
+  `clock-missed` check fails the same way), check out the gate's commit (no token kept), stop if its `sender/`,
   `config/site.yml` or `.github/` differ from `main` (a re-run of an older run), Python with no pip step, stage `sender/*.py` and
   `config/site.yml` from the commit's git objects into a new folder outside the checkout (its sha256 digest is
   re-checked before each later Python step), download the plan to the runner's temp folder, check the files, a dry
