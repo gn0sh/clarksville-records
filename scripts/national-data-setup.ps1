@@ -17,9 +17,11 @@
 #        if one of that name differs: that is how Brian restores it after lifting it for a reset)
 #   the branch national-data at the seed, pushed as a new branch (never forced). The ruleset goes first, so the branch
 #        is never on GitHub without it (records-data's seed had that window: data-off-main/seed-window).
-# Refuses, changing nothing: a cloud session or CI; a seed that differs from the pins; main's pin not this seed's
+# Refuses, changing nothing: a cloud session or CI; an origin (fetch or push URL, as git expands it) that is not
+#   github.com/gn0sh/clarksville-records (git reads main and pushes the seed there; gh writes that repository); a seed that differs from the pins; main's pin not this seed's
 #   digest; a scripts\national-data-ruleset.json that is not main's copy, or that is not exactly "no deletion, no force
-#   push, no bypass, national-data only"; gh signed in as anyone but gn0sh; more than one ruleset of R-N's name; a national-data whose history does not start at the seed (its one
+#   push, no bypass, national-data only"; gh signed in as anyone but gn0sh; more than one ruleset of R-N's name, or one
+#   that is not for branch national-data alone (never written over); a national-data whose history does not start at the seed (its one
 #   root commit must be the seed: anything else is the team's to check, and a reset is Brian's, hard stop 2); a failed
 #   read.
 # Then it reads everything back: exactly one ruleset of R-N's name, equal to the file; the rules on national-data, from
@@ -48,6 +50,21 @@
 [CmdletBinding(PositionalBinding = $false)]
 param([switch]$Check, [switch]$Seed)
 $ErrorActionPreference = 'Continue'   # 'Stop' turns gh's stderr into errors in PowerShell 5.1; exit codes are checked
+# Any error PowerShell itself raises and nothing here catches (a runtime error, not a native command's exit code) ends
+# the run NOT OK, never with exit 0: without this, such an error ended a -File run with git's last exit code, 0
+# (national-setup/ps1-fails-under-pwsh). The finally block at the end has already removed the temporary folder.
+trap {
+    Write-Host "STOPPED ($([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))): a PowerShell error this script does not expect: $_"
+    if ($script:changed -or $script:writing) {
+        Write-Host ('This run changed: ' + $(if ($script:changed) { $script:changed } else { 'nothing it could confirm' }) + '.')
+        Write-Host 'NOT OK: run this again with -Check; send this output to the team.'
+        exit 2
+    }
+    Write-Host 'NOT OK: nothing was changed on GitHub. Send this output to the team.'
+    exit 1
+}
+$script:changed = ''
+$script:writing = $false
 if ($Check -and $Seed) { Write-Host 'Usage: powershell -NoProfile -File scripts\national-data-setup.ps1 [-Check | -Seed]'; exit 1 }
 $repo = 'gn0sh/clarksville-records'
 $owner = 'gn0sh'
@@ -85,6 +102,16 @@ function GitDo([string[]]$GitArgs) {
 if (-not (GitDo @('rev-parse', '--show-toplevel')) -or $script:gitOut.Count -ne 1) { Refuse 'run this inside the clarksville-records checkout' }
 $top = [string]$script:gitOut[0]
 try { Set-Location -LiteralPath $top -ErrorAction Stop } catch { Refuse "could not enter $top" }
+# origin is this repository (national-setup/origin-not-pinned): git fetches main's pin and pushes the seed to origin,
+# while gh reads and writes $repo, so every fetch and push URL (insteadOf and pushInsteadOf expanded) must be it
+$originRe = '^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)gn0sh/clarksville-records(\.git)?/?$'
+foreach ($how in @('fetch URL', 'push URL')) {
+    if ($how -ceq 'fetch URL') { $ok = GitDo @('remote', 'get-url', '--all', 'origin') } else { $ok = GitDo @('remote', 'get-url', '--push', '--all', 'origin') }
+    if (-not $ok -or $script:gitOut.Count -lt 1) { Refuse "this checkout has no remote origin: run this in a clone of github.com/$repo" }
+    foreach ($u in $script:gitOut) {
+        if ([string]$u -cnotmatch $originRe) { Refuse "origin's $how is '$u', not github.com/${repo}: run this in a clone of github.com/$repo" }
+    }
+}
 $work = Join-Path ([IO.Path]::GetTempPath()) ('national-setup-' + [Guid]::NewGuid().ToString('N'))
 try { New-Item -ItemType Directory -Path $work -ErrorAction Stop | Out-Null } catch { Refuse 'could not make a temporary folder' }
 # Everything after this runs inside try, so the finally block at the end removes $work on every exit (an exit, a
@@ -101,7 +128,7 @@ function SetEnv([string]$name, $value) {   # $null removes it
     if ($null -eq $value) { Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue }
     else { Set-Item -LiteralPath "Env:$name" -Value $value }
 }
-function BuildSeed {   # sets $script:seedTree, $script:seed and $script:seedDigest; $false on any failure
+function BuildSeed {   # sets $script:seedTree, $script:seedSha and $script:seedDigest; $false on any failure
     $hf = Join-Path $work 'health.json'; $pf = Join-Path $work 'proposals.json'
     [IO.File]::WriteAllBytes($hf, [byte[]](0x7B, 0x7D, 0x0A))   # {} and a newline
     [IO.File]::WriteAllBytes($pf, [byte[]](0x5B, 0x5D, 0x0A))   # [] and a newline
@@ -123,11 +150,11 @@ function BuildSeed {   # sets $script:seedTree, $script:seed and $script:seedDig
         foreach ($n in @('GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_EMAIL')) { SetEnv $n $SEED_EMAIL }
         foreach ($n in @('GIT_AUTHOR_DATE', 'GIT_COMMITTER_DATE')) { SetEnv $n $SEED_DATE }
         if (-not (GitDo @('-c', 'commit.gpgSign=false', '-c', 'i18n.commitEncoding=UTF-8', 'commit-tree', '--no-gpg-sign', $script:seedTree, '-m', $SEED_MSG)) -or $script:gitOut.Count -ne 1) { return $false }
-        $script:seed = [string]$script:gitOut[0]
+        $script:seedSha = [string]$script:gitOut[0]
     } finally {
         foreach ($n in $names) { SetEnv $n $saved[$n] }
     }
-    if (-not (GitDo @('ls-tree', '-r', $script:seed, '--', 'data'))) { return $false }
+    if (-not (GitDo @('ls-tree', '-r', $script:seedSha, '--', 'data'))) { return $false }
     $listing = ''
     foreach ($l in $script:gitOut) {
         if ([string]$l -cnotmatch '^[0-9]{6} blob [0-9a-f]{40}\t[A-Za-z0-9./_-]+$') { return $false }   # plain paths only
@@ -137,10 +164,10 @@ function BuildSeed {   # sets $script:seedTree, $script:seed and $script:seedDig
     return $true
 }
 if (-not (BuildSeed)) { Refuse 'could not build the seed commit with git' }
-Write-Host "Seed: commit $($script:seed), tree $($script:seedTree), listing sha256 $($script:seedDigest) (git ls-tree -r -z <seed> -- data)."
+Write-Host "Seed: commit $($script:seedSha), tree $($script:seedTree), listing sha256 $($script:seedDigest) (git ls-tree -r -z <seed> -- data)."
 if ($script:seedTree -cne $SEED_TREE) { Refuse "the seed's tree is $($script:seedTree), not the pinned $SEED_TREE" }
 if ($script:seedDigest -cne $SEED_DIGEST) { Refuse "the seed's listing sha256 is $($script:seedDigest), not the pinned $SEED_DIGEST" }
-if ($script:seed -cne $SEED_COMMIT) { Refuse "git built the seed commit $($script:seed), not the pinned $SEED_COMMIT (a git setting changed the commit; send this output to the team)" }
+if ($script:seedSha -cne $SEED_COMMIT) { Refuse "git built the seed commit $($script:seedSha), not the pinned $SEED_COMMIT (a git setting changed the commit; send this output to the team)" }
 # main's pin: exactly one env line NATIONAL_DATA_SEED_DIGEST: "<64 hex>" in main's national-update.yml (anchored, so
 # the bash "${NATIONAL_DATA_SEED_DIGEST:-}" lines never count)
 if (-not (GitDo @('fetch', '-q', '--no-tags', 'origin', '+refs/heads/main:refs/national-setup/main'))) { Refuse 'could not fetch main from origin' }
@@ -352,6 +379,7 @@ function Stopped([string]$m) {
 if ($Check) {
     Write-Host 'CHECK ONLY: nothing is written; the checks below read the live state.'
 } else {
+    $script:writing = $true   # from here an unexpected error may follow a write (the trap above exits 2)
     if ($nIds -gt 1) { Refuse "$nIds rulesets are named '$($env:ND_NAME)' ($ids): delete the extra ones in Settings > Rules > Rulesets first, then run this again" }
     if ($head -and -not $script:baseOk) {
         Refuse "national-data exists at $head, $($script:desc): nothing is protected or pushed by this script; send this output to the team (a reset of national-data is Brian's decision, hard stop 2)"
@@ -370,6 +398,12 @@ if ($Check) {
         if (-not (Extras $script:liveRs) -and $liveNow -ceq (CanonRs $rsBody)) {
             Write-Host "R-N: ruleset $ids matches scripts\national-data-ruleset.json; not written."
         } else {
+            # a ruleset of R-N's name that is not for national-data alone is not R-N: never written over (national-setup/
+            # put-over-same-name)
+            $tLive = Canon $script:liveRs.target; $incLive = Canon $script:liveRs.conditions.ref_name.include
+            if ($tLive -cne '"branch"' -or $incLive -cne '["refs/heads/national-data"]') {
+                Refuse "ruleset $ids is named '$($env:ND_NAME)' but is not for branch national-data alone (target $($tLive.Trim('"')), include $incLive): it is not R-N, so it is not written over; rename or delete it in Settings > Rules > Rulesets, then run this again"
+            }
             Write-Host "R-N: ruleset $ids differs from scripts\national-data-ruleset.json, updating it."
             gh api -X PUT "repos/$repo/rulesets/$ids" --input $rsfile --silent
             if ($LASTEXITCODE -ne 0) { Stopped "updating R-N (ruleset $ids) failed (see the message above); it may be unchanged" }

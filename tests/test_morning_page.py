@@ -118,6 +118,8 @@ def test_no_success_text_anywhere_while_disabled(site):
             # with the note off nothing on the site leads anyone to its thanks
             assert "<form" not in main, rel
             assert not [r for r, h in pages.items() if re.search(r'href="[^"]*requested\.html"', h)]
+            # and no search engine lists it (digest-note/requested-indexable)
+            assert '<meta name="robots" content="noindex">' in html.split("</head>")[0], rel
             continue
         m = SUCCESS.search(parse(main).all_text())
         assert m is None, (rel, m.group(0))
