@@ -338,6 +338,19 @@ def _with_front_line(html: str, labels) -> str:
     raise NationalBuildError(f"{FRONT_PAGE}: the address card is not closed")
 
 
+def fragment_bytes(rel: str, labels: Mapping[str, str]) -> int:
+    """How many bytes apply_site_fragments adds to the page of base.html.j2 at `rel` (the Menu group; on the front
+    page also its line, on the Method page the longer sentence). The build sizes its page parts with this added, so a
+    part stays under config.PAGE_BYTES once the fragments are in (digest-switch/page-weight)."""
+    root = "/" if rel == "404.html" else "../" * rel.count("/")
+    n = len(menu_fragment(root, labels).encode("utf-8"))
+    if rel == FRONT_PAGE:
+        n += len(front_fragment(labels).encode("utf-8"))
+    elif rel == METHOD_PAGE:
+        n += len(method_fragment(labels).encode("utf-8")) - len(METHOD_SENTENCE.encode("utf-8"))
+    return n
+
+
 def apply_site_fragments(pages: Mapping[str, str], labels: Mapping[str, str]) -> dict[str, str]:
     """{site path: html} -> the same pages with the Menu group in every page's footer list and, on the front page,
     the one line under the address card, and on the Method page its browser-keys sentence. Pure; each fragment is

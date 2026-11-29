@@ -355,6 +355,8 @@ def test_switch_on_changes_existing_pages_only_by_the_three_fragments(sites, pag
         if not rel.endswith(".html") or after == before:
             assert after == before, rel
             continue
+        # what the build reserves when it sizes page parts is exactly what the fragments add (digest-switch/page-weight)
+        assert len(after) - len(before) == npg.fragment_bytes(rel, page_labels), rel
         text = after.decode()
         root = "/" if rel == "404.html" else "../" * rel.count("/")     # the 404 page's links start at "/"
         menu = npg.menu_fragment(root, page_labels)
