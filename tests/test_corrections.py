@@ -93,8 +93,12 @@ def test_report_page_links_resolve(full):
     out, _ = full
     pages = {p.relative_to(out).as_posix(): site_checks.parse(p) for p in out.rglob("*.html")}
     assert site_checks.check_links(out, pages, no_export=True) == []
-    # the shipped config: its one off-site form (the morning note sign-up, alerts.html, its exact action) is allowed
-    assert site_checks.check_external(pages, out, config.SITE) == []
+    # the shipped config: its one off-site form (the morning note sign-up, alerts.html, its exact action) is allowed.
+    # As qa.site_checks.main runs it: on every page a visitor opens (site_pages: not the geo frame, a framed document
+    # whose policy digest/csp holds, checked here too while the switch is on)
+    assert site_checks.check_external(site_checks.site_pages(pages), out, config.SITE) == []
+    if (config.SITE.get("national") or {}).get("enabled") is True:
+        assert site_checks.check_digest_csp(out, pages, config.SITE)[0] == []
 
 
 # -- config off / on (corrections/config)
@@ -410,7 +414,9 @@ def test_build_writes_the_page_list_and_report_page_loads_it_first(full):
     out, pages = full
     js = (out / "static" / "pages.js").read_text(encoding="utf-8")
     listed = json.loads(js.split("=", 1)[1].strip().rstrip(";"))
-    assert set(listed) == set(pages) and "report.html" in listed
+    # every page a visitor opens; never the Digest's geo frame (switch on), a framed document no report link names
+    assert set(listed) == set(site_checks.site_pages(pages)) and "report.html" in listed
+    assert site_checks.DIGEST_FRAME not in listed
     html = pages["report.html"]
     assert html.index("static/pages.js") < html.index("static/report.js")
     assert "from the link you followed (not checked" in html
