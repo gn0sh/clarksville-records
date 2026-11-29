@@ -47,6 +47,9 @@ Every place that must keep it true:
   sha given, needs at least one report, and deletes the head branch.
 - The deploy clocks: the daily-update schedule (13:07 UTC, starts 6 to 12 h late, ADR 0014) and the morning clock
   (09:07 UTC). Either one deploys whatever `main` holds.
+- The pin branch `claude/project-thread-ko748d` at `6ebb87f7d5b46b2bd334cbe7346ac7c0d5a37527`: it keeps the three
+  reference commits (129b1f96, 3c33e7f6, 6ebb87f7) reachable after `merge-reviewed.ps1` deletes the switch-on branch.
+  Never move or delete it before the Digest is retired.
 - Tests: none pin this runbook's text (`grep -rln digest-switch-on.md tests/` finds only a docstring in
   `tests/test_national_data_setup.py`).
 
@@ -131,11 +134,15 @@ powershell -NoProfile -File scripts\merge-reviewed.ps1 <PR> <reviewed head sha> 
 - Exit 1: refused, nothing was merged. Exit 2: merged, but the rule suite is not bypass: tell the team.
 
 ## 4a. The team re-cuts the rollback (no step for Brian; before step 5)
-Right after the switch-on squash merge, the team re-cuts branch `claude/digest-switch-off` as one commit on the new
+Right after the switch-on squash merge, the team re-cuts the rollback on a new branch `claude/digest-switch-off-recut`
+(never by moving `claude/digest-switch-off`: PR #103 is closed unmerged and its commits stay as the reference) as one
+commit on the new
 `main` by applying the reviewed rollback commit, never by `git revert` (a revert puts back the old
 `config/site.yml` comment, not the reviewed one):
 ```
-git switch -c claude/digest-switch-off <switch-on squash sha>
+git fetch origin main claude/project-thread-ko748d
+git cat-file -e 129b1f9690dbbd62bb4987d26f8926122059f194 && git cat-file -e 3c33e7f672d0cb0d1a336ca80657a2197e346ef3 && git cat-file -e 6ebb87f7d5b46b2bd334cbe7346ac7c0d5a37527
+git switch -c claude/digest-switch-off-recut <switch-on squash sha>
 git cherry-pick 3c33e7f672d0cb0d1a336ca80657a2197e346ef3
 ```
 If the cherry-pick conflicts, stop: the rollback needs a real review. Then three checks, each with exact output:
@@ -147,7 +154,7 @@ If the cherry-pick conflicts, stop: the rollback needs a real review. Then three
   tests/test_national_pages.py` prints nothing: `main` didn't change them on its own way in.
 
 Any check that fails stops the step, and the rollback needs a real review. When all pass, the team pushes the
-branch, opens the switch-off PR as gn0sh, and posts the three commands and their output as a comment on it (the
+branch, opens a new switch-off PR (closing #103 unmerged), and posts the three commands and their output as a comment on it (the
 check record). The manager then posts in the thread the PR number, the re-cut's head sha, and the three report
 links for the Rollback command: the code review and the security review of the rollback diff (paths under
 `docs/reviews/`) and the link to that check record.
@@ -158,6 +165,8 @@ links for the Rollback command: the code review and the security review of the r
   scheduled 13:07 UTC, starts 6 to 12 h late, ADR 0014) deploys whatever `main` holds. That is why step 4 waits
   for that day's scheduled run to start. If the post is not in by 08:30 UTC, the switch deploys without a
   reviewed rollback: the manager says so in the thread, and a rollback then needs its review first.
+- Clock times: the morning clock runs at 03:07 Central, which is 09:07 UTC only while Central is on standard time
+  (to Mar 13 2027). From Mar 14 2027 it is 08:07 UTC: move every UTC time in this runbook one hour earlier.
 
 ## 5. Daily deploy
 Wait for the 09:07 UTC (3:07 AM CT) daily run, or start a rebuild-only run at once (no fetching, no note):
@@ -201,7 +210,7 @@ gnoshcodes.com. If the domain is somewhere else, say where in the thread and the
 
 ## Rollback: switch the Digest off
 The switch is one line. Once the manager has posted the step 4a re-cut, it is ready: branch
-`claude/digest-switch-off`, one commit on `main` (the reviewed rollback commit, cherry-picked onto the switch-on
+`claude/digest-switch-off-recut`, one commit on `main` (the reviewed rollback commit, cherry-picked onto the switch-on
 squash merge) that sets `national: {enabled: false}` in `config/site.yml` and puts `test_shipped_switch_is_off` back
 in `tests/test_national_pages.py` (nothing else). The manager posted its PR number, its head sha and the three report
 links in step 4a (a sha written here would go stale). If that post is not in yet, the team does the step 4a re-cut
