@@ -54,7 +54,7 @@ On Nov 29 the plan was ready 21 minutes in; the note then waited 63 minutes for 
 3. **A real end-to-end rehearsal** (`scripts/note-replay.py`): build, plan and deliver against the fake provider
    for each of the last N days on real records-data. Required in the preflight of every PR touching the note path.
    Plus one live canary send to Brian before the next news day, so the first live Buttondown call isn't unattended.
-4. **Catch-up** (needs Brian's yes: it changes the "never late" promise): a day with news that missed 7 AM goes
-   out later, dated in the subject, instead of never.
+4. **No catch-up** (Brian, Nov 29 3:48 PM CT: "No, skip it as now"). A missed day stays missed; the receipt says
+   it failed and why.
 5. **Freeze the trigger.** Keep the PC clock until 1-3 are in, then merge PR #98 (moving its `cutoff_from`), and
    make no more clock changes for 14 days except bug fixes.
