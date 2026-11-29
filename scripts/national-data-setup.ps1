@@ -48,6 +48,21 @@
 [CmdletBinding(PositionalBinding = $false)]
 param([switch]$Check, [switch]$Seed)
 $ErrorActionPreference = 'Continue'   # 'Stop' turns gh's stderr into errors in PowerShell 5.1; exit codes are checked
+# Any error PowerShell itself raises and nothing here catches (a runtime error, not a native command's exit code) ends
+# the run NOT OK, never with exit 0: without this, such an error ended a -File run with git's last exit code, 0
+# (national-setup/ps1-fails-under-pwsh). The finally block at the end has already removed the temporary folder.
+trap {
+    Write-Host "STOPPED ($([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))): a PowerShell error this script does not expect: $_"
+    if ($script:changed -or $script:writing) {
+        Write-Host ('This run changed: ' + $(if ($script:changed) { $script:changed } else { 'nothing it could confirm' }) + '.')
+        Write-Host 'NOT OK: run this again with -Check; send this output to the team.'
+        exit 2
+    }
+    Write-Host 'NOT OK: nothing was changed on GitHub. Send this output to the team.'
+    exit 1
+}
+$script:changed = ''
+$script:writing = $false
 if ($Check -and $Seed) { Write-Host 'Usage: powershell -NoProfile -File scripts\national-data-setup.ps1 [-Check | -Seed]'; exit 1 }
 $repo = 'gn0sh/clarksville-records'
 $owner = 'gn0sh'
@@ -101,7 +116,7 @@ function SetEnv([string]$name, $value) {   # $null removes it
     if ($null -eq $value) { Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue }
     else { Set-Item -LiteralPath "Env:$name" -Value $value }
 }
-function BuildSeed {   # sets $script:seedTree, $script:seed and $script:seedDigest; $false on any failure
+function BuildSeed {   # sets $script:seedTree, $script:seedSha and $script:seedDigest; $false on any failure
     $hf = Join-Path $work 'health.json'; $pf = Join-Path $work 'proposals.json'
     [IO.File]::WriteAllBytes($hf, [byte[]](0x7B, 0x7D, 0x0A))   # {} and a newline
     [IO.File]::WriteAllBytes($pf, [byte[]](0x5B, 0x5D, 0x0A))   # [] and a newline
@@ -123,11 +138,11 @@ function BuildSeed {   # sets $script:seedTree, $script:seed and $script:seedDig
         foreach ($n in @('GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_EMAIL')) { SetEnv $n $SEED_EMAIL }
         foreach ($n in @('GIT_AUTHOR_DATE', 'GIT_COMMITTER_DATE')) { SetEnv $n $SEED_DATE }
         if (-not (GitDo @('-c', 'commit.gpgSign=false', '-c', 'i18n.commitEncoding=UTF-8', 'commit-tree', '--no-gpg-sign', $script:seedTree, '-m', $SEED_MSG)) -or $script:gitOut.Count -ne 1) { return $false }
-        $script:seed = [string]$script:gitOut[0]
+        $script:seedSha = [string]$script:gitOut[0]
     } finally {
         foreach ($n in $names) { SetEnv $n $saved[$n] }
     }
-    if (-not (GitDo @('ls-tree', '-r', $script:seed, '--', 'data'))) { return $false }
+    if (-not (GitDo @('ls-tree', '-r', $script:seedSha, '--', 'data'))) { return $false }
     $listing = ''
     foreach ($l in $script:gitOut) {
         if ([string]$l -cnotmatch '^[0-9]{6} blob [0-9a-f]{40}\t[A-Za-z0-9./_-]+$') { return $false }   # plain paths only
@@ -137,10 +152,10 @@ function BuildSeed {   # sets $script:seedTree, $script:seed and $script:seedDig
     return $true
 }
 if (-not (BuildSeed)) { Refuse 'could not build the seed commit with git' }
-Write-Host "Seed: commit $($script:seed), tree $($script:seedTree), listing sha256 $($script:seedDigest) (git ls-tree -r -z <seed> -- data)."
+Write-Host "Seed: commit $($script:seedSha), tree $($script:seedTree), listing sha256 $($script:seedDigest) (git ls-tree -r -z <seed> -- data)."
 if ($script:seedTree -cne $SEED_TREE) { Refuse "the seed's tree is $($script:seedTree), not the pinned $SEED_TREE" }
 if ($script:seedDigest -cne $SEED_DIGEST) { Refuse "the seed's listing sha256 is $($script:seedDigest), not the pinned $SEED_DIGEST" }
-if ($script:seed -cne $SEED_COMMIT) { Refuse "git built the seed commit $($script:seed), not the pinned $SEED_COMMIT (a git setting changed the commit; send this output to the team)" }
+if ($script:seedSha -cne $SEED_COMMIT) { Refuse "git built the seed commit $($script:seedSha), not the pinned $SEED_COMMIT (a git setting changed the commit; send this output to the team)" }
 # main's pin: exactly one env line NATIONAL_DATA_SEED_DIGEST: "<64 hex>" in main's national-update.yml (anchored, so
 # the bash "${NATIONAL_DATA_SEED_DIGEST:-}" lines never count)
 if (-not (GitDo @('fetch', '-q', '--no-tags', 'origin', '+refs/heads/main:refs/national-setup/main'))) { Refuse 'could not fetch main from origin' }
@@ -352,6 +367,7 @@ function Stopped([string]$m) {
 if ($Check) {
     Write-Host 'CHECK ONLY: nothing is written; the checks below read the live state.'
 } else {
+    $script:writing = $true   # from here an unexpected error may follow a write (the trap above exits 2)
     if ($nIds -gt 1) { Refuse "$nIds rulesets are named '$($env:ND_NAME)' ($ids): delete the extra ones in Settings > Rules > Rulesets first, then run this again" }
     if ($head -and -not $script:baseOk) {
         Refuse "national-data exists at $head, $($script:desc): nothing is protected or pushed by this script; send this output to the team (a reset of national-data is Brian's decision, hard stop 2)"

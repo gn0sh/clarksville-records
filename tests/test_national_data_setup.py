@@ -667,6 +667,58 @@ def test_a_ruleset_read_without_its_bypass_list_is_unread(tmp_path):
     assert len(fx.writes()) == 1
 
 
+@pytest.mark.parametrize("where, inject, args, code, last", [
+    # the bug itself (national-setup/ps1-fails-under-pwsh): $script:seed was $Seed, a [switch], so a string did not fit
+    ("        $script:seedSha = [string]$script:gitOut[0]\n", "        $script:Seed = 'x'\n", ("--seed",), 1,
+     "NOT OK: nothing was changed on GitHub. Send this output to the team."),
+    ('Write-Host "Main ($mainSha) pins', "$null = [int]'x'\n", (), 1,
+     "NOT OK: nothing was changed on GitHub. Send this output to the team."),
+    ('        $wantIds = $newId\n', "        $null = [int]'x'\n", (), 2,
+     "NOT OK: run this again with --check; send this output to the team."),
+])
+def test_an_unexpected_powershell_error_is_never_exit_0(tmp_path, where, inject, args, code, last):
+    """A runtime error the .ps1 does not catch (one injected into a copy) ends the run NOT OK: exit 1, or 2 once this
+    run has written; it once ended a -File run with git's last exit code, 0. The .sh has no such error class."""
+    if TWIN["now"] == "sh":
+        pytest.skip("PowerShell's own errors: the .ps1 only")
+    fx = Fx(tmp_path, local_rs=RS_FILE.read_bytes())
+    text = fx.ps1.read_text(encoding="utf-8")
+    assert text.count(where) == 1, where
+    fx.ps1.write_text(text.replace(where, inject + where if where.startswith("Write") else where + inject),
+                      encoding="utf-8")
+    r = fx.run(*args)
+    assert r.returncode == code and _last(r) == last, r.stdout
+    assert "STOPPED (" in r.stdout and "a PowerShell error this script does not expect" in r.stdout
+    assert "OK: " not in r.stdout.replace("NOT OK: ", "") and fx.head() is None
+    if code == 2:
+        assert "This run changed: created ruleset 101 (R-N)." in r.stdout and len(fx.writes()) == 1
+    else:
+        assert fx.writes() == []
+
+
+def test_no_ps1_assigns_a_variable_that_is_one_of_its_parameters():
+    """PowerShell's names ignore case, so $script:seed is the [switch] $Seed (national-setup/ps1-fails-under-pwsh):
+    no script assigns to a name of its own parameters (in any case) as $script: or $global:, or at the script's top
+    level (a line that starts with it; a function's own $name is a new local variable, so it is not counted)."""
+    for f in sorted(SCRIPTS.glob("*.ps1")):
+        text = f.read_text(encoding="utf-8")
+        m = re.search(r"(?m)^\s*param\(", text)   # the script's (or cutover's dot-sourced binding block's) param(
+        if not m:
+            continue
+        depth, i = 0, text.index("(", m.start())
+        while True:
+            depth += {"(": 1, ")": -1}.get(text[i], 0)
+            i += 1
+            if depth == 0:
+                break
+        names = set(re.findall(r"\$(\w+)", text[m.start():i]))
+        body = text[:m.start()] + text[i:]
+        for n in names:
+            hit = re.search(r"(?im)\$(?:script|global):%s\b(?![.\[])\s*[-+*/]?=(?!=)|^\$%s\b(?![.\[])\s*[-+*/]?=(?!=)|"
+                            r"^foreach\s*\(\s*\$%s\s+in\b" % (re.escape(n), re.escape(n), re.escape(n)), body)
+            assert not hit, (f.name, n, hit and hit.group(0))
+
+
 @pytest.mark.parametrize("args", [["--nope"], ["--check", "--seed"], ["--seed", "--check"], ["check"]])
 def test_unknown_arguments_stop_before_anything(tmp_path, args):
     fx = Fx(tmp_path)
