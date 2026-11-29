@@ -221,7 +221,7 @@ morning_note:
     mode: stamp              # stamp | ids. T4.0 probe 2026-11-16: stamp works; ids cannot (send-draft only previews)
     send_at: "07:00"         # site_timezone
     latest_send: "10:00"     # a run that ends later than this skips the day; a note is never sent late
-    # Emails one run may create (editions with a recipient). 2026-11-17, was 80: a busy real day plans up to 191
+    # Emails one run may create (editions with a recipient). 2026-11-17, was 80: a busy real day plans up to 199
     # editions, so 80 would have sent nothing. 400 is about twice that. Basis (architecture "max_editions"):
     # Buttondown's documented 600 requests a minute (the client paces 5 a second), and no per-day email limit in
     # the docs read or the probe. Run time (sender/run-time-budget): 2 listings, an email per edition and 2
@@ -337,7 +337,7 @@ morning_note:
     state_off: Email starts at launch; follow by feed now.
     feeds_heading: Feeds for your list
     no_feed: No feed for this list yet.
-    seats_hint: No seats are saved on this device, so every feed for this list is shown. Find your district or ward by address on the home page and this device keeps it.
+    seats_hint: No seats are saved on this device, so every feed for this list is shown, and the morning note brings every item on it. Find your district or ward by address on the home page and this device keeps it.
     seats_link: Find your seats
     preview_link: See today's note as it would read
     email_label: Email

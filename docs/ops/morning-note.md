@@ -643,13 +643,20 @@ are in `docs/ops/morning-clock.md`.
 ## When the note job fails
 The issue "Daily update: morning note failed" opens (or gets a comment). The site, the data commit and the deploy
 are not affected. Open the run's `note` job log: the deliver stage prints a fixed reason and its exit code
-(2: a check failed, nothing sent; 3: "missed", past `latest_send`, nothing sent). A note is never sent the next day:
+(2: a check failed, nothing sent, or `wrong-date`: a plan from another day; also `held`: an email of today's
+note is a draft or not going (taken back after its check failed), the other editions were sent, look at that email in
+Buttondown; and `reread-mismatch`: every due recipient's one-subscriber read disagreed with the listing; 3: "missed",
+past `latest_send`, nothing sent, or "claimed": today's emails came from a plan that selects differently, so the rest
+of the day is not sent; 1: a provider call failed part way). A note is never sent the next day:
 the records are on the site and in the feeds. Do not re-run the job after 10:00 site time, and never re-run a run from an earlier day.
 **Recovery, before 08:30 site time only** (a run takes about 90 minutes and `deliver` refuses after 10:00): once the
 cause is fixed, `gn0sh` starts one run, and only if no Daily update run is in progress or queued:
 `gh workflow run daily-update.yml --repo gn0sh/clarksville-records --ref main -f collect=true -f send_note=true`
 (or Actions > **Daily update** > **Run workflow**, branch `main`, tick both **collect** and **send_note**). The day
-claim means a note that already went out is never sent twice. After 08:30, don't: the note is skipped that day. A
+claim means a note that already went out is never sent twice: the recovery run creates only the editions the first
+run did not, when its plan selects the same (the same editions and entries for every subscriber shape, whatever else
+the rebuild changed). If the re-collect changed the selection (a new record in the window), it ends "claimed", exit
+3, and sends nothing more that day. After 08:30, don't: the note is skipped that day. A
 cancelled `note` job opens the same issue. A failure in "Download the morning note plan", "Validate the plan files"
 or "Check the plan" means the plan from the update job was missing or did not pass the checks: look at that run's
 "Plan the morning note" step. A failure in "Check this commit's sender and config are main's" means an older run was

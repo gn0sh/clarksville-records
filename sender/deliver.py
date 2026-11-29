@@ -11,11 +11,15 @@ Order of work, each check stopping before the first write:
  0. not live: say what would happen; no provider call.
  1. `morning_note.sender.enabled` is not true (read from the repository, not from the plan): nothing.
  2. `plan.send` is false (a quiet day, a backfill day, a disabled or rehearsal plan): nothing.
- 3. the plan's date is not today in the site's zone, or now is past `latest_send` ("missed", exit 3): nothing.
- 4. day claim, read from the provider's own emails since yesterday (`metadata.note_date`, `note_sha256`,
-    `note_plan`: the note's digest and the plan's, sender/claim-plan-identity): a day claimed by another plan, even
-    one from the same note, sends nothing; the same plan continues with the editions not yet created; a listing
-    that fails sends nothing and fails the run (fail closed).
+ 3. the plan's date is not today in the site's zone ("wrong-date", exit 2), or now is past `latest_send`
+    ("missed", exit 3): nothing.
+ 4. day claim, read from the provider's own emails since yesterday (`metadata.note_date` and `note_plan`, the
+    plan's claim digest: what subscribers get, note-claim/recovery-green-no-send): a day claimed by a plan that
+    selects differently sends nothing and fails the run ("claimed", exit 3, so a person sees the rest of the day
+    was not sent); a plan with the same selection continues with the editions not yet created, even when the note
+    was rebuilt in between; an edition of ours whose email is not scheduled or sent (a draft: taken back) is not
+    created again and fails the run at the end ("held", exit 2); a listing that fails sends nothing and fails the
+    run (fail closed).
  5. recipients: confirmed (`type == "regular"`) subscribers only, each reduced at once to Recipient (id, and the
     lists and seats its "note-" tags name); the address, every other tag and the metadata stop there. Confirmed
     subscribers of whom none carries a "note-" tag end the run non-zero ("no-tags", sender/tags-silent-zero): the
@@ -46,13 +50,18 @@ import unicodedata
 from html import unescape
 
 from .common import (ADDRESS, AUTHORITY, BODY_BUDGET, CONTAINERS, CREDIT_LINE, DATE_RE, EMPTY, INLINE, KEY_RE, LINKS, MARKUP,
-                     COMING_N, PLAN_SCHEMA, REASONS, REFS, SIGNATURE_RE, SUBJECT_CAP, SUBJECT_KEYS, TAG, claim_subject,
+                     COMING_N, PLAN_SCHEMA, REASONS, REFS, SIGNATURE_RE, SUBJECT_CAP, SUBJECT_KEYS, TAG,
                      exact_url_ok, link_ok, read_tags, signature, subject_line, subject_parse)
 from .settings import Settings
 
 NAMESPACE = uuid.UUID("6f1d2c1e-8b0a-5d3e-9c47-2a1b7e5d4c30")     # fixed: the idempotency keys must not change
 PUBLISH_MARGIN = timedelta(minutes=5)   # a stamp email is scheduled at least this far ahead of the run's clock
 MISSED_EXIT = 3            # "missed" (past latest_send): its own non-zero code, so the job fails and opens the issue
+CLAIMED_EXIT = 3           # "claimed" by a plan that selects differently: the rest of the day is not sent; a person looks
+# note-claim/draft-counts-done (F3): in `stamp` mode an email of ours counts as created (its edition done) only in one
+# of these statuses (Buttondown's EmailStatus: going or gone). Any other (a draft taken back, paused, errored, ...)
+# is not created again (never twice) and fails the run, so a person looks at it.
+SENDING = frozenset({"about_to_send", "scheduled", "in_flight", "sent", "partially_sent", "resending"})
 TRIES = 3                  # a rate-limited call is tried this many times, then the run stops
 MAX_WAIT = 120              # seconds: the longest Retry-After that is obeyed in one wait
 MAX_LIST_VALUES = 16        # more of our tags (lists and seats) on one subscriber: not a picker's output, ignored
@@ -164,7 +173,8 @@ class Recipient:
 @dataclass(frozen=True)
 class Outcome:
     code: int               # the process exit code
-    status: str             # dry-run | disabled | no-send | wrong-date | missed | claimed | no-tags | sent | failed | ...
+    status: str             # dry-run | disabled | no-send | wrong-date | missed | claimed | held | no-tags |
+    #                         reread-mismatch | sent | failed | ...
     editions: int = 0       # emails created by this run
     recipients: int = 0     # recipients of those emails, in total
 
@@ -333,7 +343,7 @@ def check_plan(plan, link_hosts=(), link_urls=(), subject=None) -> dict:
     if not isinstance(plan.get("send"), bool) or not isinstance(plan.get("timezone"), str):
         raise PlanInvalid("send or timezone")
     # plan-untrusted/log-injection: the dry run prints the reason and each subject into a public Actions log, so
-    # the reason is one of four words and a subject one printable line (no Cc, Cf, Zl, Zp: no newline, NEL,
+    # the reason is one of common.REASONS' words and a subject one printable line (no Cc, Cf, Zl, Zp: no newline, NEL,
     # U+2028, escape or bidi control that could start a log line such as "::error ...")
     if plan.get("reason") not in REASONS or (plan["reason"] == "ok") != plan["send"]:
         raise PlanInvalid("reason")
@@ -405,6 +415,18 @@ def recipient(raw, settings: Settings) -> Recipient | None:
 # ------------------------------------------------------------------------------------------------ provider calls
 def idempotency_key(day: str, key: str, step: str) -> str:
     return str(uuid.uuid5(NAMESPACE, f"daylight-note/{day}/{key}/{step}"))
+
+
+SLUG_RE = re.compile(r"note-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]{12}")
+
+
+def edition_slug(day: str, key: str) -> str:
+    """"note-<day>-<edition key>": unique per email (one email per edition per day), within Buttondown's slug
+    pattern [a-zA-Z0-9_-]{1,100}, and naming nobody (an edition key is a hash of entry ids)."""
+    slug = f"note-{day}-{key}"
+    if not SLUG_RE.fullmatch(slug):
+        raise PlanInvalid("an edition's slug")
+    return slug
 
 
 MIN_SECRET = 32         # bytes (security Low (b)): a shorter HMAC key could make a stamp guessable
@@ -491,13 +513,15 @@ def _check_echo(mode: str, payload: dict, stored) -> str:
     """audience/provider-echo: the email as the provider stored it decides who gets it, so it must carry exactly
     the status, claim metadata and (in `stamp` mode) filter deliver sent, and an `ids` draft no filter at all. Its
     archival mode, when it carries one, must be the one sent ("disabled": off the public archive); that the create
-    answer carries it at all is unverified (render/archival-not-echoed, platform-facts).
+    answer carries it at all is unverified (render/archival-not-echoed, platform-facts). Its slug, when it carries
+    one, must be the one sent (F4: the OpenAPI Email has `slug`, string or null).
     Returns its id; raises EchoMismatch (with the id when one came back) otherwise."""
     sid = stored.get("id") if isinstance(stored, dict) else stored if isinstance(stored, str) else None
     sid = sid if isinstance(sid, str) and sid else None
     ok = isinstance(stored, dict) and sid is not None and stored.get("status") == payload["status"] \
         and stored.get("metadata") == payload["metadata"] \
-        and ("archival_mode" not in stored or stored["archival_mode"] == payload["archival_mode"])
+        and ("archival_mode" not in stored or stored["archival_mode"] == payload["archival_mode"]) \
+        and ("slug" not in stored or stored["slug"] == payload.get("slug"))
     if ok and mode == "stamp":
         ok = stored.get("filters") == payload["filters"]
     elif ok:
@@ -519,34 +543,31 @@ def _call(sleep, fn, *args):
             sleep(min(max(float(wait), 0.0), MAX_WAIT))
 
 
-_COMING = (TAG["coming_kicker"], TAG["coming"])     # the "Coming up" lines render writes, and nothing else
-
-
-def _claimed_body(body: str) -> str:
-    """A body as the claim reads it: without its "Coming up" lines (note/sunrise: the note's coming_up, the one part
-    of a day's note a later build may change; who gets which email does not depend on it)."""
-    return "\n".join(line for line in body.split("\n") if not line.startswith(_COMING))
-
-
 def plan_digest(plan: dict) -> str:
-    """sha256 over what decides who gets which email: the note's digest, every edition (key, subject without its
-    "meeting today" lead, body without its "Coming up" lines, entry ids; both come from coming_up) and every
-    signature. Two plans of one note made by different code or config
-    differ here, so a re-run of another plan can never take this plan's created editions as its own
-    (sender/claim-plan-identity); two builds of one day that differ only in their coming meetings do not."""
-    canon = {"note_sha256": plan["note_sha256"], "signatures": plan["signatures"],
-             "editions": sorted(([e["key"], claim_subject(e["subject"]), _claimed_body(e["body"]), e["entry_ids"]]
-                                 for e in plan["editions"]))}
+    """The day claim's identity (`metadata.note_plan`): sha256 over what subscribers get, and nothing else: the day,
+    every edition's key and entry ids, and the signature map (which shape gets which edition). An edition key is
+    itself sha256 over the day and its (entry id, list heading) rows (plan.edition_key).
+    note-claim/recovery-green-no-send: it was over the whole note digest, subjects and bodies too, so a recovery run,
+    which always collects and rebuilds the note (one moved href, one more record in the window), read as another
+    plan and the editions the first run never reached went to nobody, green. Two plans with this digest give every
+    shape the same edition, so a re-run that creates only the editions not created yet sends nobody two emails
+    (the bodies of those editions are the newer build's). Two plans that select differently differ here
+    (sender/claim-plan-identity): neither takes the other's created editions as its own."""
+    canon = {"date": plan["date"], "signatures": plan["signatures"],
+             "editions": sorted([e["key"], list(e["entry_ids"])] for e in plan["editions"])}
     return hashlib.sha256(json.dumps(canon, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
                           .encode("ascii")).hexdigest()
 
 
-def _claim(emails, plan: dict, digest: str) -> tuple[str, set]:
-    """("free" | "ours" | "other", the edition keys this plan has already created) from the provider's emails. An
-    email of the day is ours only when it carries this plan's note digest and plan digest (`digest`)."""
+def _claim(emails, plan: dict, digest: str, mode: str = "stamp") -> tuple[str, set, set]:
+    """("free" | "ours" | "other", the edition keys this plan has created and are going or gone, the edition keys of
+    ours whose email is in any other status) from the provider's emails. An email of the day is ours only when it
+    carries this plan's claim digest (`digest`, plan_digest). In `stamp` mode a created edition counts as done only
+    in a SENDING status (note-claim/draft-counts-done); in `ids` mode the draft is the claim (send-draft leaves it a
+    draft on the fake, and a draft whose send failed must not be sent again), so every status counts as done."""
     if not isinstance(emails, list):
         raise ProviderError("email listing")
-    done, state = set(), "free"
+    done, held, state = set(), set(), "free"
     for em in emails:
         if not isinstance(em, dict) or "metadata" not in em:
             raise ProviderError("email listing")     # a row without metadata cannot say whether it claims the day
@@ -557,13 +578,14 @@ def _claim(emails, plan: dict, digest: str) -> tuple[str, set]:
             raise ProviderError("email listing")
         if meta.get("note_date") != plan["date"]:
             continue
-        if meta.get("note_sha256") != plan["note_sha256"] or meta.get("note_plan") != digest:
-            return "other", set()
+        if meta.get("note_plan") != digest:
+            return "other", set(), set()
         state = "ours"
         edition = meta.get("note_edition")
         if isinstance(edition, str) and edition.startswith(plan["date"] + "."):
-            done.add(edition[len(plan["date"]) + 1:].split(".")[0])
-    return state, done
+            key = edition[len(plan["date"]) + 1:].split(".")[0]
+            (done if mode != "stamp" or em.get("status") in SENDING else held).add(key)
+    return state, done, held
 
 
 # ------------------------------------------------------------------------------------------------ run
@@ -623,8 +645,8 @@ def run(plan, settings: Settings, provider: Provider | None = None, live: bool =
     if now.tzinfo is None:
         return end(2, "failed", why="the clock has no time zone")
     local = now.astimezone(zone)
-    if local.date().isoformat() != day:
-        return end(0, "wrong-date", why="the plan is not for today")
+    if local.date().isoformat() != day:     # F9: non-zero, so a re-run of an old note job is not a green no-op
+        return end(2, "wrong-date", why="the plan is not for today; nothing sent")
     the_day = local.date()
 
     def at(hhmm: str) -> datetime:
@@ -661,9 +683,14 @@ def run(plan, settings: Settings, provider: Provider | None = None, live: bool =
 
     try:
         digest = plan_digest(plan)
-        state, done = _claim(_call(sleep, provider.emails, (the_day - timedelta(days=1)).isoformat()), plan, digest)
+        state, done, held_back = _claim(_call(sleep, provider.emails, (the_day - timedelta(days=1)).isoformat()),
+                                        plan, digest, settings.mode)
         if state == "other":
-            return end(0, "claimed", why="the day belongs to an earlier, different plan")
+            return end(CLAIMED_EXIT, "claimed", why="today's emails came from a plan that selects differently; "
+                                                    "nothing more is sent today, so nobody gets two")
+        # an edition whose email is ours but not going (a draft taken back) is never created again: its readers hold
+        # its stamp and get nothing; the run ends non-zero below (note-claim/draft-counts-done)
+        created = done | held_back
         step = "subscriber listing"
         raw = _call(sleep, provider.subscribers)
         if not isinstance(raw, (list, tuple)):
@@ -688,7 +715,7 @@ def run(plan, settings: Settings, provider: Provider | None = None, live: bool =
         # another edition; they get the email they hold, or nothing.
         expected = {stamp_value(day, ed["key"], stamp_secret): ed["key"] for ed in plan["editions"]} \
             if settings.mode == "stamp" else {}
-        holds_created = {sid for sid, value in held if isinstance(value, str) and expected.get(value) in done}
+        holds_created = {sid for sid, value in held if isinstance(value, str) and expected.get(value) in created}
         by_key: dict[str, list[Recipient]] = {}
         for r in audience:
             if r.id in holds_created:
@@ -701,21 +728,25 @@ def run(plan, settings: Settings, provider: Provider | None = None, live: bool =
         if len(by_key) > settings.max_editions:
             return end(2, "over-limit", why="more editions with a recipient than max_editions")
 
+        reread = {"asked": 0, "kept": 0}
+
         def stamp(r: Recipient, key: str, value: str) -> bool:
             """Re-read one subscriber just before the write (L2), then stamp them; False (no write) when their type
             or tags changed since the listing: they get nothing today."""
             nonlocal step
             step = "subscriber re-read"
+            reread["asked"] += 1
             raw = _call(sleep, provider.subscriber, r.id)
             fresh = recipient(raw, settings)
             if fresh is None or fresh.id != r.id or not fresh.lists or \
                     signature(fresh.lists, fresh.district, fresh.ward) != signature(r.lists, r.district, r.ward):
                 return False
+            reread["kept"] += 1
             # sender/stamp-idem-replay: the key carries the stamp held now, so a replay after someone changed it (the
             # form can write metadata) is a new write, not the provider's remembered answer to an old one
             meta_now = raw.get("metadata") if isinstance(raw, dict) else None
             held_now = meta_now.get("note_edition") if isinstance(meta_now, dict) else None
-            if isinstance(held_now, str) and expected.get(held_now) in done:
+            if isinstance(held_now, str) and expected.get(held_now) in created:
                 return False        # took a created edition's stamp since the listing: keep it (the invariant)
             was = hashlib.sha256(repr(held_now).encode("utf-8")).hexdigest()[:16]
             step = "subscriber stamp"
@@ -725,7 +756,7 @@ def run(plan, settings: Settings, provider: Provider | None = None, live: bool =
 
         stamped_early = set()
         if settings.mode == "stamp":
-            strays = _strays(held, by_key, expected, done)
+            strays = _strays(held, by_key, expected, created)
             if strays is None:
                 return end(2, "stray-stamp", why="a subscriber holds a stamp for today outside that edition's audience, "
                                                  "and no stamp of theirs is written over it; the provider's filter "
@@ -740,11 +771,15 @@ def run(plan, settings: Settings, provider: Provider | None = None, live: bool =
         send_at, latest = at(settings.send_at), at(settings.latest_send)
         for ed in sorted(plan["editions"], key=lambda e: e["key"]):
             key, to = ed["key"], by_key.get(ed["key"], [])
-            if key in done or not to:
+            if key in created or not to:
                 continue        # already created by an earlier run of this plan, or nobody to mail: no email
             edition_id = stamp_value(day, key, stamp_secret) if settings.mode == "stamp" else f"{day}.{key}"
             meta = {"note_date": day, "note_edition": edition_id, "note_sha256": plan["note_sha256"], "note_plan": digest}
-            payload = {"subject": ed["subject"], "body": ed["body"], "archival_mode": "disabled", "metadata": meta}
+            # F4: a slug of our own per edition (Buttondown's EmailInput.slug, [a-zA-Z0-9_-]{1,100}). Left out, the
+            # provider makes it from the subject, which editions share (and the topics subject repeats across days),
+            # and refuses a second email "with the same identifiers" (EmailCreationErrorCode email_duplicate).
+            payload = {"subject": ed["subject"], "body": ed["body"], "archival_mode": "disabled", "metadata": meta,
+                       "slug": edition_slug(day, key)}
             if settings.mode == "stamp":
                 # The T4.0 probe (2026-11-16) showed a metadata PATCH replaces the whole object, and the lists and
                 # seats now live in tags, so the write is exactly {"note_edition": <stamp>}: any other key (one the
@@ -796,6 +831,17 @@ def run(plan, settings: Settings, provider: Provider | None = None, live: bool =
                 _call(sleep, provider.send_draft, email_id, [r.id for r in to], idempotency_key(day, key, "send"))
             sent += 1
             people += len(to)
+        # sender-silent-zero/reread-mismatch: recipients were due, and the one-subscriber read of every one of them
+        # disagreed with the listing (no tags in it, a 404): a provider shape problem, not people changing their
+        # picks, and a green run would hide it, as "no-tags" does for the listing
+        if reread["asked"] and not reread["kept"]:
+            return end(2, "reread-mismatch", sent, people,
+                       why="recipients were due, and the re-read of every one of them did not match the listing "
+                           "(its tags missing, or not found)")
+        if held_back:
+            return end(2, "held", sent, people, why="an email of today carrying this plan's claim is not scheduled or "
+                                                     "sent (taken back to a draft?); it is not created again, so its "
+                                                     "readers get nothing today: a person must look at it")
     except PlanInvalid:
         return end(2, "bad-plan", sent, people, why="an edition's stamp")
     except Exception:       # noqa: BLE001  a provider's error text may carry personal data: only the step is named

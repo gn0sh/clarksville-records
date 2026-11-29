@@ -58,6 +58,8 @@ class Fake(deliver.Provider):
         self.keys.append(idempotency_key)
         row = {"id": f"em-{len(self.email_rows) + 1}", "status": payload["status"],
                "metadata": copy.deepcopy(payload["metadata"]), "archival_mode": payload["archival_mode"]}
+        if "slug" in payload:
+            row["slug"] = payload["slug"]
         if "filters" in payload:
             row["filters"] = copy.deepcopy(payload["filters"])
         self.email_rows.append(row)

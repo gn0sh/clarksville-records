@@ -560,11 +560,15 @@ def test_coming_up_is_the_one_part_of_a_note_the_claim_does_not_read(msite, tmp_
     assert TEXT["coming_up"] in p2["editions"][0]["body"] and TEXT["coming_up"] not in p1["editions"][0]["body"]
     assert p1["note_sha256"] == p2["note_sha256"] and deliver.plan_digest(p1) == deliver.plan_digest(p2)
     assert [e["key"] for e in p1["editions"]] == [e["key"] for e in p2["editions"]]          # keys: rows only
-    # anything else in the note still changes both digests
+    # anything else in the note still changes the note digest
     note = read_note(msite)
     assert common.note_digest(note) != common.note_digest({**note, "notice": note["notice"] + " x"})
+    # note-claim/recovery-green-no-send: the claim is what subscribers get (editions' entry ids, signatures), so
+    # another body is the same claim, and another selection is not
     other = copy.deepcopy(p2)
     other["editions"][0]["body"] = other["editions"][0]["body"].replace(TEXT["why"], TEXT["why"] + " x")
+    assert deliver.plan_digest(other) == deliver.plan_digest(p2)
+    other["editions"][0]["entry_ids"] = other["editions"][0]["entry_ids"][1:] or ["x"]
     assert deliver.plan_digest(other) != deliver.plan_digest(p2)
 
 

@@ -30,5 +30,5 @@ after step 2 (it needs `data/`). It builds the real site once (about a minute; `
 and runs, for each of the last 7 days, the plan stage and the dry-run deliver stage exactly as the workflow runs them,
 then the live deliver logic against the tests' in-memory provider (`qa/fake_provider.py`) at 06:50 that day, with
 made-up subscribers. No network, no secret. One line per day: `SENT-WOULD n edition(s), m entries`,
-`NOTHING NEW (quiet|backfill)` or `FAIL <stage>: <error>`; any FAIL exits 1 and blocks the merge. Other days:
+`NOTHING NEW (quiet|backfill|unselectable)` or `FAIL <stage>: <error>`; any FAIL exits 1 and blocks the merge. Other days:
 `--date YYYY-MM-DD` (repeatable); keep the sites and plans to read: `--keep <empty folder>`.

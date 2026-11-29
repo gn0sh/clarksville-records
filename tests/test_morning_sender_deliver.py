@@ -120,7 +120,7 @@ def test_a_plan_for_another_day_sends_nothing(plan, now):
         assert (res.code, res.status) == (3, "missed") and fake.calls == []            # still Nov 11 in the site's zone, but late
         return
     res, _ = go(plan, fake, now=now)
-    assert (res.code, res.status) == (0, "wrong-date") and fake.calls == []
+    assert (res.code, res.status) == (2, "wrong-date") and fake.calls == []      # F9: non-zero, so it is seen
 
 
 def test_the_day_is_judged_in_the_sites_zone_not_utc(plan):
@@ -150,7 +150,7 @@ def test_a_plan_with_another_time_zone_sends_nothing(plan):
 
 
 def test_max_editions_counts_only_editions_with_a_recipient_before_the_first_write(plan):
-    """The plan holds every edition any shape could get (191 on day D); max_editions bounds the emails this run
+    """The plan holds every edition any shape could get (199 on day D); max_editions bounds the emails this run
     would create, so it counts the editions that have a recipient, and stops before any write."""
     assert len(plan["editions"]) > 3
     for mode in ("stamp", "ids"):
@@ -165,7 +165,7 @@ def test_max_editions_counts_only_editions_with_a_recipient_before_the_first_wri
 
 def busy_day(plan, n: int = 190) -> list[dict]:
     """n made-up subscribers, each alone in an edition of their own: the busiest day we have measured (day D's real
-    RPC agenda, 27 cases printing 7 districts and 3 wards, plans 191 editions) with the whole list on."""
+    RPC agenda, 27 cases printing 7 districts and 3 wards, plans 199 editions) with the whole list on."""
     first = {}
     for sig, key in sorted(plan["signatures"].items()):
         first.setdefault(key, sig)
@@ -324,9 +324,9 @@ def test_the_shared_patterns_take_ascii_digits_only():
         assert "\\d" not in rx.pattern
 
 
-@pytest.mark.parametrize("reason", ["quiet", "backfill", "disabled"])
+@pytest.mark.parametrize("reason", ["quiet", "backfill", "disabled", "unselectable"])
 def test_every_no_send_reason_the_plan_stage_writes_is_accepted(plan, reason):
-    assert deliver.REASONS == ("ok", "quiet", "backfill", "disabled")
+    assert deliver.REASONS == ("ok", "quiet", "backfill", "disabled", "unselectable")
     res, text = go({**plan, "send": False, "reason": reason}, Fake(), live=False)
     assert res.status == "dry-run" and f"({reason})" in text
 
@@ -352,7 +352,8 @@ def test_stamp_sends_one_scheduled_email_per_edition_to_exactly_its_people(plan)
         assert p["metadata"] == {"note_date": DAY, "note_edition": stamp(key), "note_sha256": plan["note_sha256"],
                                  "note_plan": deliver.plan_digest(plan)}
         assert (p["subject"], p["body"]) == (editions[key]["subject"], editions[key]["body"])
-        assert sorted(p) == ["archival_mode", "body", "filters", "metadata", "publish_date", "status", "subject"]
+        assert sorted(p) == ["archival_mode", "body", "filters", "metadata", "publish_date", "slug", "status", "subject"]
+        assert p["slug"] == f"note-{DAY}-{key}"                                    # F4: unique per email
     assert [p["metadata"]["note_edition"] for p in fake.created] == sorted(by_key)    # in key order
     assert not fake.sent_drafts and len(set(fake.keys)) == len(fake.keys) == 7        # 4 stamps + 3 emails
 
@@ -851,7 +852,7 @@ def test_a_day_claimed_by_a_different_note_sends_nothing(plan):
     other = {"id": "em-9", "status": "scheduled", "metadata": {"note_date": DAY, "note_edition": f"{DAY}.aaaaaaaaaaaa", "note_sha256": "0" * 64}}
     fake = Fake(people(plan), emails=[other])
     res, _ = go(plan, fake)
-    assert (res.code, res.status, res.editions) == (0, "claimed", 0) and fake.calls == ["emails"]
+    assert (res.code, res.status, res.editions) == (deliver.CLAIMED_EXIT, "claimed", 0) and fake.calls == ["emails"]
     # one email of ours and one of another plan on the same day: still nothing
     ours = {"id": "em-8", "status": "scheduled", "metadata": {"note_date": DAY, "note_edition": f"{DAY}.bbbbbbbbbbbb", "note_sha256": plan["note_sha256"]}}
     fake = Fake(people(plan), emails=[ours, other])
@@ -861,14 +862,14 @@ def test_a_day_claimed_by_a_different_note_sends_nothing(plan):
 def test_another_plan_of_the_same_note_claims_the_day(plan):
     """sender/claim-plan-identity: a second plan of the same note (other code or config: here one edition lists an
     extra entry) has the same note digest but another plan digest, so it takes nothing of the first plan's as its
-    own and sends nothing."""
+    own and sends nothing, and fails (note-claim/recovery-green-no-send: exit 3, so a person sees it)."""
     fake = Fake(people(plan))
     assert go(plan, fake)[0].editions == 3
     other = copy.deepcopy(plan)
     other["editions"][0]["entry_ids"].append("county/item/x/2026-11-16-formal")
     assert deliver.plan_digest(other) != deliver.plan_digest(plan) and other["note_sha256"] == plan["note_sha256"]
     res, _ = go(other, fake)
-    assert (res.code, res.status, res.editions, len(fake.created)) == (0, "claimed", 0, 3)
+    assert (res.code, res.status, res.editions, len(fake.created)) == (3, "claimed", 0, 3)
     assert {p["metadata"]["note_plan"] for p in fake.created} == {deliver.plan_digest(plan)}
     assert go(plan, fake)[0].status == "sent" and len(fake.created) == 3          # the first plan: nothing twice
 
