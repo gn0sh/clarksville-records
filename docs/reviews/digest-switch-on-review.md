@@ -1,6 +1,6 @@
 # Daylight Digest switch-on: reviews (Nov 29 2026)
 
-Reviewed branches: prep claude/digest-switch-on-prep (PR #101), switch-on claude/digest-switch-on (PR #102), rollback diff 129b1f96..6ebb87f7 (PR #103, re-cut per runbook step 4a). Problem keys as in docs/status.md ledger.
+Reviewed branches: prep claude/digest-switch-on-prep (PR #101), switch-on claude/digest-switch-on (PR #102), rollback diff 129b1f96..6ebb87f7 (PR #103, kept as the reference; the live rollback is re-cut by cherry-pick per runbook step 4a, round 4). Problem keys as in docs/status.md ledger.
 
 
 ## Code review (code-reviewer, opus/high): APPROVE WITH NITS
@@ -18,7 +18,7 @@ Reviewed branches: prep claude/digest-switch-on-prep (PR #101), switch-on claude
 Verdicts: prep OK WITH LOWS; flip OK WITH LOWS; rollback BLOCKED (H1). Release: BLOCK until H1 fixed.
 - H1 high digest-rollback/squash-ancestry-conflict: merge-reviewed.ps1 squash-merges; simulated with git merge-tree:
   prep + flip merge clean, rollback CONFLICTs in config/site.yml while test_national_pages.py silently auto-merges to
-  test_shipped_switch_is_on. Fix: re-cut rollback as one revert commit on main right after the switch-on squash merge,
+  test_shipped_switch_is_on. Fix (superseded in round 4: cherry-pick, not revert): re-cut rollback as one revert commit on main right after the switch-on squash merge,
   delta review, before runbook step 5; runbook step added.
 - L1 national-setup/ps1-never-executed: run the twin under pwsh once before the real run.
 - L2 national-setup/origin-not-pinned: refuse unless origin is github.com/gn0sh/clarksville-records.
@@ -78,3 +78,11 @@ Verdicts: prep OK WITH LOWS; flip OK WITH LOWS; rollback BLOCKED (H1). Release: 
   checks a, b, c passed.
 - Reviews of the rollback diff 129b1f96..6ebb87f7 (= rollback commit 3c33e7f6's change): code review rounds 1-3 above
   confirmed it is exactly config/site.yml + test_shipped_switch_is_off; security round 3: content OK.
+
+## Round 5: final docs delta a5c28ca0..c6b3d603
+- Code review (resumed): must-fix digest-rollback/reference-unreachable: merge-reviewed.ps1 deletes the switch-on
+  branch, leaving 129b1f96/3c33e7f6/6ebb87f7 only on claude/digest-switch-off, which 4a would have moved. Fix (manager):
+  pin branch claude/project-thread-ko748d at 6ebb87f7 (pushed); re-cut onto claude/digest-switch-off-recut with a new PR,
+  #103 closed unmerged; 4a starts with fetch + cat-file -e of the three shas; pin in the consumer list. Nit: the morning
+  clock is 03:07 CT (09:07 UTC in CST, 08:07 UTC from Mar 14 2027): runbook line added. Record wording fixed.
+  Everything else held: flip/rollback switch-only, cherry-pick + checks a-c sound, date rule errs toward waiting.
