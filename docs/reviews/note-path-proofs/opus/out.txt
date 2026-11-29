@@ -1,0 +1,1 @@
+WOULD-RUN python -I -S -X pycache_prefix=/tmp/tmp.fs8eRVJ24o -c import sys; sys.path.insert(0, sys.argv[1]); from sender.__main__ import main; sys.exit(main(sys.argv[2:])) /x/py deliver --plan /p --config /x/site.yml
