@@ -20,7 +20,8 @@ const PAGEDIR_TEXT = execFileSync(process.env.PYTHON || 'python3', ['-c', [
   'from sitegen import national as n',
   'd, f, l = n.load_all()',
   'pd = n.page_directory(d, f, l, built_at=datetime(2026, 11, 19, 15, tzinfo=timezone.utc),',
-  '                      last_ok_at={"place-4715160": "2026-11-19T06:00:00Z"})',
+  '                      last_ok_at={"place-4715160": "2026-11-19T06:00:00Z"},',
+  '                      is_built=lambda _p: True)',
   'print(n.embed_json(pd))',
 ].join('\n')], { cwd: ROOT, encoding: 'utf8' });
 const PAGEDIR = JSON.parse(PAGEDIR_TEXT);
