@@ -205,7 +205,9 @@ def test_workflow_steps_never_block_publishing():
     assert "github.ref == 'refs/heads/main'" in iss["if"]
     assert WF["jobs"]["update"]["permissions"] == {"contents": "read", "issues": "write"}   # unchanged
     names = [s.get("name") for s in WF["jobs"]["update"]["steps"]]
-    assert names.index("Tests (full suite, about 12 min, default settings)") < names.index("Check data age") \
+    # the full suite runs in its own job, off the note's path (postmortem morning-note-misses.md fix 2); the data age
+    # check follows the tripwire and comes before the upload
+    assert names.index("Check published facts against the live site (I-pub tripwire)") < names.index("Check data age") \
         < names.index("Upload refreshed data")
 
 
@@ -331,8 +333,9 @@ def test_every_fixed_title_issue_lookup_lists_only_actions_issues():
     # kept, 6 county meetings kept, 7 city meetings kept (ADR 0006), 8 push job failure, 9 morning note, 10 gate,
     # 11 deploy held by the I-pub tripwire (ADR 0011), 12 national pages degraded (architecture 12.2 D-ISO-9),
     # 13 browser tests skipped, Chromium not installed (docs/architecture/ci-download-verify-invariant.md),
-    # 14 the morning clock did not fire (ADR 0014)
-    assert len(lookups) == 14, lookups
+    # 14 the morning clock did not fire (ADR 0014), 15 tests failed and 16 the morning note receipt
+    # (postmortem docs/postmortems/morning-note-misses.md, fixes 2 and 1)
+    assert len(lookups) == 16, lookups
     for ln in lookups:
         assert "--app github-actions" in ln, ln
 
