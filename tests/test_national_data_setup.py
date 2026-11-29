@@ -160,6 +160,19 @@ if path == R + "/rules/branches/national-data":
     out(rules + st.get("extra_rules", []))
 sys.stderr.write("stub: unexpected call %r\n" % a); sys.exit(9)
 '''
+# git, but `git remote get-url`: the clone's origin is a local bare repository, so it answers ND_ORIGIN_URL (with
+# --push: ND_ORIGIN_PUSH_URL if set), one URL per line ("-": no remote origin, exit 2), as git with insteadOf expanded
+_GIT = """#!/bin/sh
+if [ "$1" = remote ] && [ "$2" = get-url ]; then
+  u=$ND_ORIGIN_URL
+  case " $* " in *" --push "*) u=${ND_ORIGIN_PUSH_URL:-$ND_ORIGIN_URL} ;; esac
+  [ "$u" != - ] || { echo "error: No such remote 'origin'" >&2; exit 2; }
+  printf '%%s\\n' "$u"
+  exit 0
+fi
+exec %s "$@"
+""" % shutil.which("git")
+GH_URL = "https://github.com/gn0sh/clarksville-records.git"
 _SLEEP = """#!/bin/sh
 [ -z "${GH_CALLS:-}" ] || printf '{"method": "SLEEP", "path": "sleep", "argv": ["%s"]}\\n' "$1" >> "$GH_CALLS"
 exit 0
@@ -212,7 +225,7 @@ class Fx:
         _git(tmp_path, "clone", "-q", str(self.origin), str(self.work))
         self.bindir = tmp_path / "bin"
         self.bindir.mkdir()
-        for name, text in (("gh", _GH), ("sleep", _SLEEP)):
+        for name, text in (("gh", _GH), ("sleep", _SLEEP), ("git", _GIT)):
             (self.bindir / name).write_text(text)
             (self.bindir / name).chmod(0o755)
         self.state = tmp_path / "state.json"
@@ -232,7 +245,8 @@ class Fx:
         env = {k: v for k, v in os.environ.items()
                if k not in CLOUD + ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN") and not k.startswith("GIT_")}
         env.update({"PATH": f"{self.bindir}:{os.environ['PATH']}", "GH_CALLS": str(self.calls_file),
-                    "GH_STATE": str(self.state), "HOME": str(self.home), "ND_ORIGIN": str(self.origin)})
+                    "GH_STATE": str(self.state), "HOME": str(self.home), "ND_ORIGIN": str(self.origin),
+                    "ND_ORIGIN_URL": GH_URL})
         env.update(over)
         if TWIN["now"] == "ps1":
             pwsh_twin.install(self.home, self.bindir)
@@ -654,6 +668,40 @@ def test_another_gh_account_is_refused(tmp_path):
     assert [c["path"] for c in fx.calls()] == ["user", "user"]
 
 
+@pytest.mark.parametrize("url, push, why", [
+    ("https://github.com/someone/clarksville-records.git", None,
+     "origin's fetch URL is 'https://github.com/someone/clarksville-records.git', not github.com/gn0sh/"
+     "clarksville-records"),
+    (GH_URL, "git@github.com:someone/clarksville-records.git",
+     "origin's push URL is 'git@github.com:someone/clarksville-records.git', not github.com/gn0sh/clarksville-records"),
+    (GH_URL + "\nhttps://example.com/gn0sh/clarksville-records.git", None,
+     "origin's fetch URL is 'https://example.com/gn0sh/clarksville-records.git', not"),
+    ("https://github.com/gn0sh/clarksville-records-x", None, "origin's fetch URL is 'https://github.com/gn0sh/"
+     "clarksville-records-x', not"),
+    ("-", None, "this checkout has no remote origin: run this in a clone of github.com/gn0sh/clarksville-records"),
+])
+def test_an_origin_that_is_not_this_repository_is_refused(tmp_path, url, push, why):
+    """git fetches main's pin and pushes the seed to origin while gh writes gn0sh/clarksville-records, so every
+    origin URL (fetch and push) must be that repository, in every mode (national-setup/origin-not-pinned)."""
+    fx = Fx(tmp_path)
+    over = {"ND_ORIGIN_URL": url, **({"ND_ORIGIN_PUSH_URL": push} if push else {})}
+    for args in ((), ("--check",), ("--seed",)):
+        r = fx.run(*args, **over)
+        assert r.returncode == 1 and _last(r).startswith("REFUSED: " + why), r.stdout
+        assert _last(r).endswith(". Nothing was changed on GitHub.") and "Seed: commit" not in r.stdout
+    assert fx.calls() == [] and fx.head() is None
+
+
+@pytest.mark.parametrize("url", ["https://github.com/gn0sh/clarksville-records",
+                                 "https://github.com/gn0sh/clarksville-records.git",
+                                 "git@github.com:gn0sh/clarksville-records.git",
+                                 "ssh://git@github.com/gn0sh/clarksville-records.git"])
+def test_origin_may_be_https_or_ssh(tmp_path, url):
+    fx = Fx(tmp_path)
+    r = fx.run("--seed", ND_ORIGIN_URL=url)
+    assert r.returncode == 0 and _last(r).startswith("OK: the seed is commit"), r.stdout
+
+
 def test_a_ruleset_read_without_its_bypass_list_is_unread(tmp_path):
     """GitHub leaves bypass_actors out for a caller without admin rights: the bypass list is unknown, so NOT OK."""
     fx = Fx(tmp_path)
@@ -759,7 +807,9 @@ def test_both_twins_share_the_lines_filters_and_helpers():
                "deletion,non_fast_forward.", "CHECK ONLY: nothing is written; the checks below read the live state.",
                "could not push the seed to national-data (see git's message above)",
                "(a refused or failed read counts as NOT OK)", "problem(s) above. Nothing was changed on GitHub.",
-               "refs/national-setup/main",
+               "refs/national-setup/main", "this checkout has no remote origin: run this in a clone of github.com/",
+               "(https://github\\.com/|git@github\\.com:|ssh://git@github\\.com/)gn0sh/clarksville-records(\\.git)?/?$",
+               "fetch URL", "push URL", "not github.com/", "get-url", "--push", "--all",
                "commit.gpgSign=false", "i18n.commitEncoding=UTF-8", "--no-gpg-sign", "--no-filters",
                "--cacheinfo", "ls-remote", "--exit-code", "--max-parents=0"]:
         assert ln in sh, ln

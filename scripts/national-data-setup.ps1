@@ -17,7 +17,8 @@
 #        if one of that name differs: that is how Brian restores it after lifting it for a reset)
 #   the branch national-data at the seed, pushed as a new branch (never forced). The ruleset goes first, so the branch
 #        is never on GitHub without it (records-data's seed had that window: data-off-main/seed-window).
-# Refuses, changing nothing: a cloud session or CI; a seed that differs from the pins; main's pin not this seed's
+# Refuses, changing nothing: a cloud session or CI; an origin (fetch or push URL, as git expands it) that is not
+#   github.com/gn0sh/clarksville-records (git reads main and pushes the seed there; gh writes that repository); a seed that differs from the pins; main's pin not this seed's
 #   digest; a scripts\national-data-ruleset.json that is not main's copy, or that is not exactly "no deletion, no force
 #   push, no bypass, national-data only"; gh signed in as anyone but gn0sh; more than one ruleset of R-N's name; a national-data whose history does not start at the seed (its one
 #   root commit must be the seed: anything else is the team's to check, and a reset is Brian's, hard stop 2); a failed
@@ -100,6 +101,16 @@ function GitDo([string[]]$GitArgs) {
 if (-not (GitDo @('rev-parse', '--show-toplevel')) -or $script:gitOut.Count -ne 1) { Refuse 'run this inside the clarksville-records checkout' }
 $top = [string]$script:gitOut[0]
 try { Set-Location -LiteralPath $top -ErrorAction Stop } catch { Refuse "could not enter $top" }
+# origin is this repository (national-setup/origin-not-pinned): git fetches main's pin and pushes the seed to origin,
+# while gh reads and writes $repo, so every fetch and push URL (insteadOf and pushInsteadOf expanded) must be it
+$originRe = '^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)gn0sh/clarksville-records(\.git)?/?$'
+foreach ($how in @('fetch URL', 'push URL')) {
+    if ($how -ceq 'fetch URL') { $ok = GitDo @('remote', 'get-url', '--all', 'origin') } else { $ok = GitDo @('remote', 'get-url', '--push', '--all', 'origin') }
+    if (-not $ok -or $script:gitOut.Count -lt 1) { Refuse "this checkout has no remote origin: run this in a clone of github.com/$repo" }
+    foreach ($u in $script:gitOut) {
+        if ([string]$u -cnotmatch $originRe) { Refuse "origin's $how is '$u', not github.com/${repo}: run this in a clone of github.com/$repo" }
+    }
+}
 $work = Join-Path ([IO.Path]::GetTempPath()) ('national-setup-' + [Guid]::NewGuid().ToString('N'))
 try { New-Item -ItemType Directory -Path $work -ErrorAction Stop | Out-Null } catch { Refuse 'could not make a temporary folder' }
 # Everything after this runs inside try, so the finally block at the end removes $work on every exit (an exit, a

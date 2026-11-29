@@ -15,7 +15,8 @@
 #        if one of that name differs: that is how Brian restores it after lifting it for a reset)
 #   the branch national-data at the seed, pushed as a new branch (never forced). The ruleset goes first, so the branch
 #        is never on GitHub without it (records-data's seed had that window: data-off-main/seed-window).
-# Refuses, changing nothing: a cloud session or CI; a seed that differs from the pins; main's pin not this seed's
+# Refuses, changing nothing: a cloud session or CI; an origin (fetch or push URL, as git expands it) that is not
+#   github.com/gn0sh/clarksville-records (git reads main and pushes the seed there; gh writes that repository); a seed that differs from the pins; main's pin not this seed's
 #   digest; a scripts/national-data-ruleset.json that is not main's copy, or that is not exactly "no deletion, no force
 #   push, no bypass, national-data only"; gh signed in as anyone but gn0sh; more than one ruleset of R-N's name; a national-data whose history does not start at the seed (its one
 #   root commit must be the seed: anything else is the team's to check, and a reset is Brian's, hard stop 2); a failed
@@ -70,6 +71,16 @@ fi
 command -v git >/dev/null 2>&1 || refuse "git not found: install it, then run this again"
 top=$(git rev-parse --show-toplevel 2>/dev/null) || refuse "run this inside the clarksville-records checkout"
 cd "$top" || refuse "could not enter $top"
+# origin is this repository (national-setup/origin-not-pinned): git fetches main's pin and pushes the seed to origin,
+# while gh reads and writes $repo, so every fetch and push URL (insteadOf and pushInsteadOf expanded) must be it
+origin_re='^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)gn0sh/clarksville-records(\.git)?/?$'
+for how in 'fetch URL' 'push URL'; do
+  if [ "$how" = 'push URL' ]; then urls=$(git remote get-url --push --all origin 2>/dev/null); else urls=$(git remote get-url --all origin 2>/dev/null); fi \
+    && [ -n "$urls" ] || refuse "this checkout has no remote origin: run this in a clone of github.com/$repo"
+  while IFS= read -r u; do
+    [[ "$u" =~ $origin_re ]] || refuse "origin's $how is '$u', not github.com/$repo: run this in a clone of github.com/$repo"
+  done <<< "$urls"
+done
 work=$(mktemp -d) || refuse "could not make a temporary folder"
 trap 'rm -rf "$work"' EXIT
 
