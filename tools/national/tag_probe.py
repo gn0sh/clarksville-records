@@ -3,8 +3,9 @@ subscriber's tags? (architecture daylight-national, risk R-A: if it replaces, th
 
 Run ONCE, on Brian's PC, against the LIVE `daylight` newsletter, with ONE team address that is already a confirmed
 subscriber and holds at least one `note-` tag. The simplest way: double-click scripts\\pc\\digest-tag-probe.cmd. It
-runs `--dry-run --pick` and, only if that ends well, the real run with `--pick`; each asks for the key typed hidden
-(getpass) and picks the team inbox itself (below), so nothing is typed but the key and "yes". By hand: the key comes
+runs the real run with `--pick` once: it asks for the key typed hidden (getpass), picks the team inbox itself (below)
+and, before it posts, prints what a dry run prints (the masked table, the matched subscriber, its tags) and waits for
+a typed "yes", so nothing is typed but the key (once) and "yes". By hand: the key comes
 from the environment variable BUTTONDOWN_API_KEY, or, when that is not set, is asked for typed hidden. Steps in
 PowerShell, from the repository folder; the key and the address are typed hidden (the address once per run; press
 Enter on it to let the probe pick) and never on a command line, so neither is in the shell history:
@@ -652,7 +653,8 @@ def main(argv: list[str] | None = None, env=None, opener=None, ask=None, confirm
     if PROBE_TAG in original:
         return _err(f"that subscriber already has {PROBE_TAG} (an earlier run?); remove it in Buttondown first "
                     "(nothing was changed)")
-    print(f"subscriber found: confirmed, {describe(original)}")
+    print(f"subscriber found: confirmed, {describe(original)}")       # the dry run's preview, before the "yes"
+    print(f"metadata keys: {len(meta0) if isinstance(meta0, dict) else 0}")
     if not _confirm(confirm, f"Found a confirmed subscriber with {len(set(original))} tags. Post the live form once "
                              f"with tag={PROBE_TAG}, then restore its tags? Type yes to go on: "):
         print("stopped: nothing was posted or changed")

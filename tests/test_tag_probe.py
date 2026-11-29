@@ -1037,3 +1037,23 @@ def test_restore_tags_never_picks(capsys, argv, address):
     code, out, err, _s, _a = run(http, capsys, argv, address=address)
     assert code == 2 and out == "" and "--restore-tags needs the address typed" in err
     assert http.requests == [] and http.form_posts == []
+
+
+def test_the_real_run_shows_the_dry_runs_preview_before_the_yes(capsys):
+    # the launcher runs only --pick (the key typed once): everything a dry run prints, bar its last line, comes first
+    subs = [gmail_person(tags=["req-county-47125"]), person()]
+    _c, dry, _e, _s, _a = picked(FakeButtondown(subs), capsys, ("--dry-run", "--pick"))
+    preview = dry[:dry.index("dry run: nothing was posted or changed")]
+    seen = []
+    http = FakeButtondown(subs)
+
+    def confirm(text):
+        seen.append(capsys.readouterr().out)        # what is on screen when the "yes" is asked
+        return "no"
+    code = tp.main(["--pick"], env={tp.KEY_ENV: KEY}, opener=http, confirm=confirm, sleep=lambda _s: None,
+                   monotonic=lambda: 1000.0)
+    no_address_in(seen[0] + capsys.readouterr().out)
+    assert code == 0 and len(seen) == 1 and seen[0] == preview
+    assert "team inbox rows in Buttondown (2" in preview and "picked row" in preview and MATCHED in preview
+    assert "3 tags (note-ward-3, note-zoning, req-county-47125; req-probe: absent)" in preview
+    assert http.form_posts == [] and http.calls("PATCH") == []

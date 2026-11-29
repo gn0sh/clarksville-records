@@ -8,7 +8,6 @@ CMD = (ROOT / "scripts" / "pc" / "digest-tag-probe.cmd").read_bytes()
 TEXT = CMD.decode("ascii")                           # ASCII only: fails on any other byte
 LINES = TEXT.split("\r\n")
 PY = r'"%LOCALAPPDATA%\Programs\Python\Python312\python.exe" -I tools\national\tag_probe.py'
-DRY = PY + " --dry-run --pick"
 REAL = PY + " --pick"
 
 
@@ -27,16 +26,12 @@ def test_runs_from_the_repo_root_it_lives_in():
     assert (ROOT / "tools" / "national" / "tag_probe.py").is_file()       # what that root holds
 
 
-def test_dry_run_first_and_the_real_run_only_after_exit_0():
+def test_one_real_run_with_pick_and_no_separate_dry_run():
+    # one run, so the key is typed once; that run shows the dry run's preview before its "yes" (test_tag_probe.py)
     code = code_lines()
-    assert code.count(DRY) == 1 and code.count(REAL) == 1
-    dry, real = code.index(DRY), code.index(REAL)
-    assert dry < real
-    assert code[dry + 1] == 'if not "%ERRORLEVEL%"=="0" goto dryfail'
-    # nothing between the check and the real run can jump to it or start it another way
-    assert all("python" not in ln.lower() and "goto" not in ln.lower() for ln in code[dry + 2:real])
-    assert code.index(":dryfail") > real and code[real + 1] == "goto end"
-    assert sum("python.exe" in ln and "-I " in ln for ln in code) == 2      # only these two Python runs
+    assert code.count(REAL) == 1 and "--dry-run" not in TEXT
+    assert sum("python.exe" in ln and "-I " in ln for ln in code) == 1
+    assert code[code.index(REAL) + 1] == "goto end"
 
 
 def test_reads_nothing_and_never_handles_the_key():
@@ -44,8 +39,8 @@ def test_reads_nothing_and_never_handles_the_key():
     for bad in ("set /p", "buttondown_api_key", "key=", "choice ", "powershell", "read-host", "%*", "%1",
                 "bypass", "setx", ">", "curl", "certutil"):
         assert bad not in low, bad
-    # the only variables it expands are the Python path and the exit code; no "set NAME=" at all
-    assert set(re.findall(r"%([A-Za-z_]+)%", TEXT)) == {"LOCALAPPDATA", "ERRORLEVEL"}
+    # the only variables it expands are the Python path; no "set NAME=" at all
+    assert set(re.findall(r"%([A-Za-z_]+)%", TEXT)) == {"LOCALAPPDATA"}
     assert not re.search(r"(?im)^\s*set\s", TEXT)
 
 
