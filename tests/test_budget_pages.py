@@ -517,6 +517,26 @@ def test_a_fund_page_over_the_limit_is_split_by_heading_and_keeps_every_line_onc
     assert sorted(i for r in parts for i in rows_of(pages[r])) == rows_of(whole["finance/901.html"])
 
 
+def test_with_the_digest_on_a_part_is_planned_with_its_menu_group(tmp_path, monkeypatch, fin):
+    """digest-switch/page-weight-untested (sitegen/build.py page_bytes): with the switch on, the national step adds the
+    Menu group to every page after it is written, so parts are planned on the page as shipped. PAGE_BYTES just above
+    fund 901's off size (the fixture's largest page): on, it splits, and every page as written stays under it
+    (planned with html_of's bytes alone, it would ship one part a few hundred bytes over)."""
+    off = build_with(tmp_path / "off", fin=two_books(fin))
+    size = len(off["finance/901.html"].encode("utf-8"))
+    assert max(len(h.encode("utf-8")) for h in off.values()) == size
+    monkeypatch.setitem(config.SITE, "national", {"enabled": True})
+    monkeypatch.setattr(config, "PAGE_BYTES", size + 1)
+    monkeypatch.setattr(config, "PAGE_TARGET", size - 1)
+    pages = build_with(tmp_path / "on", fin=two_books(fin))
+    assert any(r.startswith("digest/") for r in pages)          # the switch is on in this build
+    parts = sorted(r for r in pages if re.fullmatch(r"finance/901(-\d+)?\.html", r))
+    assert len(parts) >= 2 and "finance/901-2.html" in parts, parts
+    assert all('href="../digest/index.html"' in pages[r] for r in parts)   # each part has the Menu group
+    over = {r: len(h.encode("utf-8")) for r, h in pages.items() if len(h.encode("utf-8")) > config.PAGE_BYTES}
+    assert over == {}, over
+
+
 def test_capital_page_parts_keep_every_project_line(tmp_path, monkeypatch, fin):
     whole = build_with(tmp_path / "whole", fin=fin)
     size = len(whole["capital/index.html"].encode("utf-8"))
