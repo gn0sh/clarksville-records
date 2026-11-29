@@ -139,7 +139,9 @@ class FakeHTTP:
         if (method, route) == ("POST", "/emails"):
             row = {"id": f"em{len(self.email_rows) + 1:04d}", "subject": body["subject"], "status": body["status"],
                    "metadata": body.get("metadata", {}), "publish_date": body.get("publish_date"),
-                   "archival_mode": body.get("archival_mode"), "creation_date": "2026-11-11T09:10:00Z"}
+                   "archival_mode": body.get("archival_mode"), "creation_date": "2026-11-11T09:10:00Z",
+                   # as the OpenAPI Email: the slug sent, else one made from the subject (F4)
+                   "slug": body.get("slug") or re.sub(r"[^a-z0-9]+", "-", body["subject"].lower()).strip("-")}
             if "filters" in body:
                 row["filters"] = body["filters"]
             self.email_rows.append(row)
@@ -541,8 +543,12 @@ def test_create_email_sends_known_fields_only_and_returns_what_the_provider_stor
                "archival_mode": "disabled"}
     got = c.create_email(payload, "k")
     assert got == {"id": "em0001", "status": "draft", "metadata": {"note_date": DAY},       # no filters key: none stored
-                   "archival_mode": "disabled"}                       # read back, for the echo (render/archival-not-echoed)
+                   "archival_mode": "disabled", "slug": "s"}          # read back, for the echo (render/archival-not-echoed)
     assert http.requests[-1][3] == payload and http.requests[-1][2]["x-idempotency-key"] == "k"
+    # provider-identity/duplicate-slug (F4): the slug is sent as given and read back for the echo check
+    slugged = {**payload, "slug": f"note-{DAY}-0123456789ab"}
+    assert c.create_email(slugged, "k1")["slug"] == f"note-{DAY}-0123456789ab"
+    assert http.requests[-1][3] == slugged
     http.faults[("POST", "/emails")] = [Resp(201, ["not", "an", "email"])]
     with pytest.raises(deliver.ProviderError):
         c.create_email(payload, "k2")

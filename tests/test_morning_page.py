@@ -28,7 +28,8 @@ from test_site_neutrality import BANNED
 DAY = json.loads((ROOT / "site" / "fixtures" / "morning.sample.json").read_text(encoding="utf-8"))
 MORNING_JS = ROOT / "site" / "static" / "morning.js"
 LISTS = [x["key"] for x in config.SITE["morning_note"]["lists"]]
-SEATS = [None, {"district": 7, "ward": None}, {"district": None, "ward": 6}, {"district": 7, "ward": 6},
+SEATS = [None, {"district": None, "ward": None}, {"district": 7, "ward": None}, {"district": None, "ward": 6},
+         {"district": 7, "ward": 6},
          {"district": 3, "ward": 2}, {"district": 12, "ward": None}, {"district": None, "ward": 2}]
 # Per-seat zoning feeds as T2's feed_list() shows them on the pages target (the fixture build has none).
 SEAT_FEEDS = [{"file": "feeds/zoning-district-07.xml", "kind": "zoning-seat", "seat": "district", "number": 7,
@@ -406,7 +407,10 @@ def test_js_select_matches_python_select_for_every_list_and_seat_combination():
     sel = lambda lists, seats: [e["id"].split("/")[2] for e in morning.select(DAY, lists, seats)]  # noqa: E731
     assert sel(["zoning"], {"district": 7, "ward": None}) == ["Z-1-2024", "CZ-5-2024"]
     assert sel(["zoning"], {"district": None, "ward": 2}) == ["Z-3-2024"]
-    assert sel(["zoning"], None) == []
+    # audience-reach/default-signup-seatless: no seat stored, every entry on the list (as the feeds show)
+    assert sel(["zoning"], None) == sel(["zoning"], {"district": None, "ward": None}) \
+        == ["Z-1-2024", "Z-2-2024", "Z-3-2024", "CZO-4-2024", "CZ-5-2024"]
+    assert sel(["seats"], None) == ["CZ-5-2024", "rc-9", "rc-1"]
     assert "CZO-4-2024" not in sel(["zoning"], {"district": 7, "ward": 6})
     assert sel(["seats"], {"district": None, "ward": 6}) == ["rc-1"]
 

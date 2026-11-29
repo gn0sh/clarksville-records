@@ -64,7 +64,9 @@ _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 # sender/transport/parse-differential: urlsplit drops tab and newline and other parsers read a backslash as "/", so
 # a URL holding any character outside printable ASCII, or a backslash, is refused before it is parsed at all
 _UNSAFE_URL = re.compile(r"[^\x21-\x7e]|\\")
-_EMAIL_FIELDS = frozenset({"subject", "body", "status", "publish_date", "filters", "metadata", "archival_mode"})
+# "slug" (F4): Buttondown's EmailInput.slug, [a-zA-Z0-9_-]{1,100}; deliver sends one per edition (edition_slug)
+_EMAIL_FIELDS = frozenset({"subject", "body", "status", "publish_date", "filters", "metadata", "archival_mode",
+                           "slug"})
 
 
 class _Response:
@@ -126,12 +128,12 @@ def _reduce_subscriber(row, method: str, template: str) -> dict:
 
 
 def _reduce_email(row, method: str, template: str) -> dict:
-    """{"id", "status", "metadata", "archival_mode"} (and "filters" when asked): what the day claim and the echo
-    check read (render/archival-not-echoed: an email stored on the public archive is taken back). A row without a
-    `metadata` key stays without it, so deliver fails closed on it."""
+    """{"id", "status", "metadata", "archival_mode", "slug"} (and "filters" when asked): what the day claim and the
+    echo check read (render/archival-not-echoed: an email stored on the public archive is taken back; F4: one stored
+    under another slug too). A row without a `metadata` key stays without it, so deliver fails closed on it."""
     if not isinstance(row, dict):
         raise _fail(method, template, "an email that is not an object")
-    return {k: row[k] for k in ("id", "status", "metadata", "archival_mode") if k in row}
+    return {k: row[k] for k in ("id", "status", "metadata", "archival_mode", "slug") if k in row}
 
 
 class Buttondown(Provider):

@@ -22,7 +22,7 @@ step of the update job and the note job), with no network and no secret:
    whole guard chain runs: the claim, the recipients, the stamps, each edition's create and its echo check. Each
    created email must reach exactly its subscriber, and a second run of the same plan must create nothing.
 
-One line per day:  D: SENT-WOULD n edition(s), m entries  |  D: NOTHING NEW (quiet|backfill)  |
+One line per day:  D: SENT-WOULD n edition(s), m entries  |  D: NOTHING NEW (quiet|backfill|unselectable)  |
 D: FAIL <stage>: <first error line>. Exit 1 when any day failed, 2 on a usage error (no data/, a bad date).
 Standard library and this repository's modules only. Nothing is written outside a temporary folder (or --keep).
 """
@@ -96,7 +96,7 @@ def pick_days(days: int | None, dates: list[str] | None, today: date) -> list[da
 def verdict(day: date, plan: dict | None = None, entries: int | None = None,
             failed: tuple[str, str] | None = None) -> str:
     """The day's one line. `failed`: (stage, text). Otherwise the plan decides: reason ok (or a rehearsal of a
-    disabled sender that still wrote editions) is a would-send; quiet and backfill are nothing new; any other
+    disabled sender that still wrote editions) is a would-send; quiet, backfill and unselectable are nothing new; any other
     reason is a failure of the plan stage."""
     d = day.isoformat()
     if failed is not None:
@@ -104,7 +104,7 @@ def verdict(day: date, plan: dict | None = None, entries: int | None = None,
         return f"{d}: FAIL {stage}: {first_line(text, 'failed')}"
     reason = (plan or {}).get("reason")
     editions = len((plan or {}).get("editions") or [])
-    if reason in ("quiet", "backfill"):
+    if reason in ("quiet", "backfill", "unselectable"):   # unselectable: plan-contract/send-true-no-edition
         return f"{d}: NOTHING NEW ({reason})"
     if reason == "ok" or (reason == "disabled" and editions):
         return f"{d}: SENT-WOULD {editions} edition(s), {entries if entries is not None else 0} entries"
