@@ -1,4 +1,4 @@
-"""The daily update's browser install and Tests steps (daily-update.yml, job update): security review bbc603a F1-F5,
+"""The daily update's browser install and Tests steps (daily-update.yml, job tests): security review bbc603a F1-F5,
 code review bbc603a #1, #2 and #6, and security re-check a84d19d R1-R3 (docs/architecture/
 ci-download-verify-invariant.md, T1-T12). The install step puts exactly tests/playwright/package-lock.json (npm ci
 --ignore-scripts) outside the checkout, then curls the two Chrome for Testing zips into a new, empty folder, checks them
@@ -47,11 +47,11 @@ NODE = shutil.which("node")   # the step's browsers.json check runs on node; the
 LINE = re.compile(r"[0-9a-f]{64}  (chromium|chromium_headless_shell)-[0-9]+/[A-Za-z0-9._/@+-]+")
 
 
-def _steps(job="update", wf=None) -> dict:
+def _steps(job="tests", wf=None) -> dict:
     return {s.get("name"): s for s in (wf or DAILY)["jobs"][job]["steps"]}
 
 
-def _names(job="update") -> list:
+def _names(job="tests") -> list:
     return [s.get("name") for s in DAILY["jobs"][job]["steps"]]
 
 
@@ -86,7 +86,7 @@ def test_the_install_step_is_pinned_scoped_and_untokened():
     assert run.count("browsers=ok") == 1 and "set -euo pipefail" in run
     # F4: Node 20 or newer, its version printed; no setup-node anywhere in the job
     assert 'echo "node $(node --version)"' in run and '[ "$major" -ge 20 ]' in run
-    assert not [s for s in DAILY["jobs"]["update"]["steps"] if "setup-node" in str(s.get("uses", ""))]
+    assert not [s for j in ("tests", "update") for s in DAILY["jobs"][j]["steps"] if "setup-node" in str(s.get("uses", ""))]
 
 
 def test_t1_no_playwright_install_and_exactly_two_pinned_curls():
@@ -151,13 +151,15 @@ def test_t3_the_zip_list_is_the_two_pinned_lines_and_agrees_with_the_lock_and_st
     assert cft in DAILY_PATH.read_text(encoding="utf-8").split(INSTALL)[0]
 
 
-def test_the_install_step_comes_right_before_the_tests_and_after_the_site_checks():
+def test_the_install_step_comes_right_before_the_tests_in_the_tests_job():
+    """Postmortem docs/postmortems/morning-note-misses.md fix 2: the install and the suite run in their own job (tests),
+    off the morning note's path; the update job runs no browser (its site check is told not to)."""
     names = _names()
     assert names.index(INSTALL) + 1 == names.index(TESTS)
     assert names.index(TESTS) + 1 == names.index(ISSUE)
-    assert names.index("Site checks") < names.index(INSTALL)
-    # nothing before the check runs a browser: the only earlier site check is told not to
-    assert "--no-browser" in _steps()["Site checks"]["run"]
+    assert names.index("Install system tools and Python packages") < names.index(INSTALL)
+    assert INSTALL not in _names("update") and TESTS not in _names("update") and ISSUE not in _names("update")
+    assert "--no-browser" in _steps("update")["Site checks"]["run"]
 
 
 def test_the_tests_step_finds_the_checked_playwright_and_reruns_failures_once():
@@ -251,9 +253,11 @@ def test_requirements_lock_holds_no_option_lines():
 
 
 def test_t12_both_pip_installs_take_hashed_wheels_only():
-    for wf in (DAILY, NATIONAL):
+    # daily-update.yml: one in update and the same line in tests (the suite's own job, postmortem fix 2)
+    for wf, n in ((DAILY, 2), (NATIONAL, 1)):
         pips = [ln for ln in _all_run_lines(wf) if "pip install" in ln]
-        assert len(pips) == 1 and "--require-hashes" in pips[0] and "--only-binary :all:" in pips[0], pips
+        assert len(pips) == n and len(set(pips)) == 1, pips
+        assert "--require-hashes" in pips[0] and "--only-binary :all:" in pips[0], pips
 
 
 # ------------------------------------------------------------------------------------------------ behaviour (F1, CR #1, R1)

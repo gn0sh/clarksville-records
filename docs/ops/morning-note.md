@@ -44,7 +44,21 @@ and 5).
   `MORNING_NOTE_SEND` is `true`, and then only after the step checks again, exactly, that the run is a
   `workflow_dispatch` with `send_note` true and `gn0sh` as both actors (otherwise it stops: nothing sent, the
   "morning note failed" issue opens). `permissions: contents: read` only, and no step uses the job's `GITHUB_TOKEN`
-  (the history check is the gate's). `BUTTONDOWN_API_KEY` is given to that last step only.
+  (the history check is the gate's). `BUTTONDOWN_API_KEY` is given to that last step only. A last step, "Record the
+  note's outcome (totals only)", runs whatever happened: it reads deliver's one summary line (status word and "emails
+  created N", copied to the log file by `tee`) and the plan's `reason` (a `python -I -S -c` standard-library `json`
+  read, no folder on `sys.path`, no key) and gives them, each checked against a fixed pattern, to the receipt job.
+- `tests` job (postmortem `docs/postmortems/morning-note-misses.md`, fix 2): the full test suite, browser tests
+  included, on the gate's commit and records-data head, beside `update`. Nothing on the note's path waits on it, so
+  a failing test never stops the data commit, the deploy or the note; it opens one issue titled **"Daily update:
+  tests failed"**, or comments on it if it is open. Every check that guards the site or the email stays blocking in
+  `update` and `note`.
+- `receipt` job (postmortem fix 1): on every "Daily update (morning note)" run, whatever happened, one comment on the
+  issue **"Morning note receipt"** ending with `@gn0sh`, so GitHub emails the owner, and the same in the run's
+  summary. One line: `SENT: <n> email(s) for <date>`, `NOTHING NEW for <date>: no new records on your lists`, or
+  `FAILED for <date> at <job> / <step>`, plus `Also: the test suite failed (the note was not affected)` when only
+  the tests failed. Fixed text: no record title, no subscriber data. `actions: read` and `issues: write` only; no
+  checkout. **No receipt by 07:15 site time means something is broken** (a dead clock included).
 - `note-failed` job: when the `note` job failed or was cancelled, opens one issue titled **"Daily update: morning note failed"**, or
   comments on it if it is open. A note failure never opens "Daily update failed" and never touches the site.
 - `clock-missed` job (ADR 0014): on the scheduled run only, on `main`, with `MORNING_NOTE_SEND` exactly `true`.
