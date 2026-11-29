@@ -15,6 +15,7 @@ from sitegen.national_guards import allowed_url
 
 LABELS = nat.load_labels()
 BUILT = datetime(2026, 11, 19, 15, 0, tzinfo=timezone.utc)
+ALL_BUILT = lambda _path: True  # noqa: E731  (page_directory's is_built: every page written)
 
 COVERED = {"gov": "place-4715160", "also": [], "body_name": "Clarksville City Council", "state": "TN",
            "status": "covered", "official_url": "https://clarksvilletn.portal.civicclerk.com/",
@@ -431,7 +432,7 @@ def test_11_3_8_pagedir_alias_is_the_union_of_also(tmp_path):
     a = changed(COVERED, also=["place-4715161", "place-4715162"], items="withheld")
     b = changed(CANT, also=["sdu-4703031"])
     d = load(tmp_path, a, b)
-    p = nat.page_directory(d, nat.GovFlags(), LABELS, built_at=BUILT, last_ok_at={})
+    p = nat.page_directory(d, nat.GovFlags(), LABELS, built_at=BUILT, last_ok_at={}, is_built=ALL_BUILT)
     assert p["alias"] == {"place-4715161": "place-4715160", "place-4715162": "place-4715160",
                           "sdu-4703031": "sdu-4703030"}
     assert set(p["alias"]) == {i for g in d.govs for i in g["also"]}
@@ -601,7 +602,7 @@ def test_labels_refuse_bad_key(tmp_path):
 def test_page_directory_shape():
     d, flags, labels = nat.load_all()
     last = {"place-4715160": "2026-11-19T14:02:00Z", "county-47125": "2026-11-17T14:02:00Z"}
-    p = nat.page_directory(d, flags, labels, built_at=BUILT, last_ok_at=last)
+    p = nat.page_directory(d, flags, labels, built_at=BUILT, last_ok_at=last, is_built=ALL_BUILT)
     assert set(p) == {"schema", "built", "root", "govs", "alias", "hide", "show", "rules", "lines", "labels",
                       "slots"}
     # AC2.11: New England towns outside Connecticut show in the city-or-town slot
@@ -630,36 +631,41 @@ def test_page_directory_shape():
                            is_built=lambda path: seen.append(path) or path == "city/")
     assert q["govs"]["place-4715160"]["full"] == "city/" and "full" not in q["govs"]["county-47125"]
     assert sorted(seen) == ["city/", "meetings/agendas.html"]
+    # is_built has no default (digest-full-link/is-built-default-open): a caller that never checks gets no link
+    with pytest.raises(TypeError, match="is_built"):
+        nat.page_directory(d, flags, labels, built_at=BUILT, last_ok_at=last)
 
 
 @pytest.mark.parametrize("last,stale", [(None, True), ("not a time", True), ("2026-11-16T14:59:00Z", True),
                                         ("2026-11-16T15:00:00Z", False), ("2026-11-19T14:00:00+00:00", False)])
 def test_page_directory_stale(last, stale):
     d = nat.Directory(govs=(dict(COVERED, checked=None),))
-    p = nat.page_directory(d, nat.GovFlags(), LABELS, built_at=BUILT, last_ok_at={"place-4715160": last})
+    p = nat.page_directory(d, nat.GovFlags(), LABELS, built_at=BUILT, last_ok_at={"place-4715160": last},
+                           is_built=ALL_BUILT)
     assert p["govs"]["place-4715160"]["stale"] is stale
 
 
 def test_page_directory_is_pure():
     d, flags, labels = nat.load_all()
     before = copy.deepcopy((d.govs, flags.lines, labels))
-    a = nat.page_directory(d, flags, labels, built_at=BUILT, last_ok_at={})
+    a = nat.page_directory(d, flags, labels, built_at=BUILT, last_ok_at={}, is_built=ALL_BUILT)
     a["govs"].clear()
     a["labels"].clear()
-    b = nat.page_directory(d, flags, labels, built_at=BUILT, last_ok_at={})
+    b = nat.page_directory(d, flags, labels, built_at=BUILT, last_ok_at={}, is_built=ALL_BUILT)
     assert b["govs"] and b["labels"] and (d.govs, flags.lines, labels) == before
 
 
 @pytest.mark.parametrize("root", ["/", "https://x/", "..", "./", "../x/"])
 def test_page_directory_refuses_bad_root(root):
     with pytest.raises(ValueError):
-        nat.page_directory(nat.Directory(govs=()), nat.GovFlags(), LABELS, built_at=BUILT, last_ok_at={}, root=root)
+        nat.page_directory(nat.Directory(govs=()), nat.GovFlags(), LABELS, built_at=BUILT, last_ok_at={},
+                           is_built=ALL_BUILT, root=root)
 
 
 def test_page_directory_refuses_naive_time():
     with pytest.raises(ValueError):
         nat.page_directory(nat.Directory(govs=()), nat.GovFlags(), LABELS, built_at=BUILT.replace(tzinfo=None),
-                           last_ok_at={})
+                           last_ok_at={}, is_built=ALL_BUILT)
 
 
 def test_bad_page_path_refused():
@@ -676,7 +682,7 @@ def test_embed_json_is_tojson_safe():
 
 def test_embedded_directory_stays_small():
     d, flags, labels = nat.load_all()
-    text = nat.embed_json(nat.page_directory(d, flags, labels, built_at=BUILT, last_ok_at={}))
+    text = nat.embed_json(nat.page_directory(d, flags, labels, built_at=BUILT, last_ok_at={}, is_built=ALL_BUILT))
     assert len(text.encode()) < 60_000          # 3.4: above about 60 KB it moves to digest/pagedir.json
 
 
@@ -737,7 +743,8 @@ def test_now_is_not_read():
     # the builder passes the build instant in; a later instant only changes `built` and `stale`
     d = nat.Directory(govs=(dict(COVERED, checked=None),))
     later = BUILT + timedelta(days=10)
-    p = nat.page_directory(d, nat.GovFlags(), LABELS, built_at=later, last_ok_at={"place-4715160": "2026-11-19T14:00:00Z"})
+    p = nat.page_directory(d, nat.GovFlags(), LABELS, built_at=later,
+                           last_ok_at={"place-4715160": "2026-11-19T14:00:00Z"}, is_built=ALL_BUILT)
     assert p["built"] == "2026-11-29" and p["govs"]["place-4715160"]["stale"] is True
 
 
