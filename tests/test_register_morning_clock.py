@@ -2,6 +2,7 @@
 decision 1) and of the clock's prompt (docs/ops/morning-clock.md). Task Scheduler exists only on Windows, so nothing
 here registers a task: these pin the one command, the refusals and the no-token rule so an edit cannot quietly break
 them. With PWSH set (tests/pwsh_twin.py), the script is also parsed by PowerShell."""
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -117,7 +118,9 @@ def test_powershell_51_compatible_and_no_bypass():
 
 @pytest.mark.skipif(not PWSH, reason="PWSH is not set: no PowerShell to parse the script")
 def test_powershell_parses_it():
-    cmd = ("$e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($args[0], [ref]$null, "
-           "[ref]$e); if ($e.Count) { $e | ForEach-Object { $_.Message }; exit 1 }")
-    r = subprocess.run([PWSH, "-NoProfile", "-Command", cmd, str(PS1_PATH)], capture_output=True, text=True)
+    # pwsh -Command does not fill $args from trailing arguments, so the path goes in through the environment.
+    cmd = ("$e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($env:PS1_TO_PARSE, "
+           "[ref]$null, [ref]$e); if ($e.Count) { $e | ForEach-Object { $_.Message }; exit 1 }")
+    r = subprocess.run([PWSH, "-NoProfile", "-Command", cmd], capture_output=True, text=True,
+                       env={**os.environ, "PS1_TO_PARSE": str(PS1_PATH)})
     assert r.returncode == 0, r.stdout + r.stderr
