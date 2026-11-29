@@ -95,6 +95,9 @@ Architecture `docs/architecture/daylight-national.md` 12.1 row 23, task D-ISO-7.
   the push job's fast-forward pushes still pass), with no bypass for the team's token or GitHub Actions, so only
   Brian can make that reset (he lifts the rule for it, then restores it). This is Brian's PC step, batched with the
   U3-0 ruleset ask (no second card).
+- The step is `scripts\national-data-setup.ps1` (ruleset file `scripts/national-data-ruleset.json`; tested twin
+  `scripts/national-data-setup.sh`), step 1 of the switch-on runbook `docs/ops/digest-switch-on.md`. Re-running it
+  after a reset restores the ruleset from the file.
 
 ## A rebuild-only run opens no "national pages degraded" issue (S2c nit c)
 Architecture 12.2, task D-ISO-13. Recorded as built; no code change.

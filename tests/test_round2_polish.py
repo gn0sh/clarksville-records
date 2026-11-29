@@ -13,7 +13,7 @@ import subprocess
 
 import pytest
 
-from conftest import FIXTURE, FIXTURE_DISTRICTS, FIXTURE_SEATS, ROOT, note_off, root_prefix
+from conftest import FIXTURE, FIXTURE_DISTRICTS, FIXTURE_SEATS, ROOT, note_off, root_prefix, site_pages_of
 from sitegen import bodies, config, localdates
 from sitegen.build import build
 from test_rpc_pages import rpc_cfg  # noqa: F401  (fixture: the RPC's fixture facts)
@@ -51,7 +51,7 @@ def rpc_site(tmp_path_factory, rpc_cfg):  # noqa: F811
 
 @pytest.fixture(scope="module")
 def rpc_pages(rpc_site):
-    return {p.relative_to(rpc_site).as_posix(): p.read_text(encoding="utf-8") for p in rpc_site.rglob("*.html")}
+    return site_pages_of(rpc_site)
 
 
 # ---- B onceover/stats/zero-qa-stats ---------------------------------------------------------------------------------
@@ -176,6 +176,8 @@ def crumb_of(page: str) -> list[tuple[str, str]]:
 
 def test_every_page_but_the_home_page_and_a_bodys_landing_page_has_one_crumb_above_its_h1(rpc_pages):
     hubs = {"index.html"}
+    if "digest/index.html" in rpc_pages:      # the Daylight Digest's home (switch on): each digest crumb starts there
+        hubs.add("digest/index.html")
     for rel, page in rpc_pages.items():
         here = re.search(r'<nav class="body-switch"[^>]*data-here="([^"]*)"', page)
         if here and here.group(1):
