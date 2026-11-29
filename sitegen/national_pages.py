@@ -825,7 +825,8 @@ def build_national(out_dir: Path, env, site: dict, directory: nat.Directory, fla
     last_ok = {gid: f.get("last_ok_at") for gid, f in feeds.items()}
 
     # the entry page: the page directory relative to digest/ (its own data-root), the script strings and settings
-    pagedir = nat.page_directory(directory, flags, labels, built_at=built_at, last_ok_at=last_ok, root="../")
+    pagedir = nat.page_directory(directory, flags, labels, built_at=built_at, last_ok_at=last_ok, root="../",
+                                 is_built=lambda path: built_page(out_dir, path))
     # M1 records no check run (national-freshness/checked-at-is-first-fetch): a daylight-platform government is never
     # marked stale, because nothing says when its source was last checked. The M2 collector's run stamp (task C3)
     # brings `last_ok_at`, and with it the stale flag, for the Legistar governments.

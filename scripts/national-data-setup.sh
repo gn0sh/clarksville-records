@@ -16,12 +16,16 @@
 #   the branch national-data at the seed, pushed as a new branch (never forced). The ruleset goes first, so the branch
 #        is never on GitHub without it (records-data's seed had that window: data-off-main/seed-window).
 # Refuses, changing nothing: a cloud session or CI; a seed that differs from the pins; main's pin not this seed's
-#   digest; more than one ruleset of R-N's name; a national-data whose history does not start at the seed (its one
+#   digest; a scripts/national-data-ruleset.json that is not main's copy, or that is not exactly "no deletion, no force
+#   push, no bypass, national-data only"; gh signed in as anyone but gn0sh; more than one ruleset of R-N's name; a national-data whose history does not start at the seed (its one
 #   root commit must be the seed: anything else is the team's to check, and a reset is Brian's, hard stop 2); a failed
 #   read.
 # Then it reads everything back: exactly one ruleset of R-N's name, equal to the file; the rules on national-data, from
 #   every ruleset, exactly deletion and non_fast_forward (any other rule could stop the national update's fast-forward
-#   push); national-data the seed, or commits on it. Any refused or failed read is NOT OK.
+#   push); national-data the seed, or commits on it that the gate accepts: only the national collector's files, and a
+#   listing attested by national-update.yml on main from a commit on main's first-parent line (the gate's own check;
+#   a head this run cannot show that for is NOT OK: the gate decides). A ruleset read without its bypass_actors (an
+#   answer to a caller without admin rights), or any other refused or failed read, is NOT OK.
 # After this run's own writes, each read that confirms one is read until it shows what was written (up to 10 reads,
 #   3 s apart: docs/architecture/read-after-write-invariant.md); with --check every read is read once.
 # --check: no writes on GitHub, only the checks. --seed: only the seed and main's pin (git fetch of main; nothing on
@@ -109,13 +113,30 @@ if [ "$mode" = seed ]; then
   exit 0
 fi
 
-# ---------------------------------------------------------------------------------------------- GitHub reads
+# ---------------------------------------------------------------------------------------------- the ruleset file
+# R-N is written from this checkout's file, so it must be main's reviewed copy (the bytes git would commit: a CRLF
+# checkout still matches) and say exactly what R-N is for, whatever else is in it (national-setup/local-ruleset-trusted).
 command -v jq >/dev/null 2>&1 || refuse "jq not found: install it, then run this again"
-command -v gh >/dev/null 2>&1 || refuse "GitHub CLI not found: install it, run gh auth login, then run this again"
-gh auth status >/dev/null 2>&1 || refuse "not signed in: run gh auth login (as $owner)"
+main_rs=$(git rev-parse --verify -q "refs/national-setup/main:scripts/national-data-ruleset.json") \
+  || refuse "main ($main_sha) has no scripts/national-data-ruleset.json (merge the reviewed setup first)"
+local_rs=$(git hash-object -- "$rsfile" 2>/dev/null) || refuse "could not read scripts/national-data-ruleset.json"
+[ "$local_rs" = "$main_rs" ] \
+  || refuse "scripts/national-data-ruleset.json differs from main's copy ($main_sha): check out main, then run this again"
+jq -e '.target == "branch" and .enforcement == "active" and .bypass_actors == []
+  and .rules == [{"type": "deletion"}, {"type": "non_fast_forward"}]
+  and .conditions.ref_name.include == ["refs/heads/national-data"] and .conditions.ref_name.exclude == []' \
+  "$rsfile" >/dev/null 2>&1 \
+  || refuse "scripts/national-data-ruleset.json is not exactly: active, branch national-data only, rules deletion and non_fast_forward, no bypass actors"
 ND_NAME=$(jq -r '.name // empty' "$rsfile" 2>/dev/null) || ND_NAME=""
 [ -n "$ND_NAME" ] || refuse "could not read scripts/national-data-ruleset.json"
 export ND_NAME
+
+# ---------------------------------------------------------------------------------------------- GitHub reads
+command -v gh >/dev/null 2>&1 || refuse "GitHub CLI not found: install it, run gh auth login, then run this again"
+gh auth status >/dev/null 2>&1 || refuse "not signed in: run gh auth login (as $owner)"
+# the repository's owner: another account could not write R-N, and could read it without its bypass list
+login=$(gh api user --jq '.login' 2>/dev/null) || refuse "could not read who gh is signed in as: run gh auth login (as $owner)"
+[ "$login" = "$owner" ] || refuse "gh is signed in as '$login', not $owner: run gh auth login (as $owner), then run this again"
 # The one whitelist (the same text as scripts/protect-main.sh): every comparison goes through it.
 wl='def wl: {name, target, enforcement, conditions,
   bypass_actors: ([.bypass_actors[]? | {actor_id, actor_type, bypass_mode}] | sort_by(.actor_type, .actor_id, .bypass_mode)),
@@ -129,8 +150,9 @@ ids_line() {   # the ids of the rulesets named R-N's name (any target), sorted, 
   printf '%s\n' "$x" | { grep . || true; } | sort | paste -sd, -
 }
 live_wl() {   # $1 id: the live ruleset into $work/live.json, printed whitelisted
-  gh api "repos/$repo/rulesets/$1" > "$work/live.json" 2>/dev/null && jq -e '.id' "$work/live.json" >/dev/null 2>&1 \
-    && jq -S -c "$wl" "$work/live.json"
+  # without bypass_actors in the answer (a caller without admin rights) the bypass list is unknown: not read
+  gh api "repos/$repo/rulesets/$1" > "$work/live.json" 2>/dev/null \
+    && jq -e '.id != null and has("bypass_actors")' "$work/live.json" >/dev/null 2>&1 && jq -S -c "$wl" "$work/live.json"
 }
 nd_types() {   # the rule types on national-data from every active ruleset, sorted and joined by ','
   local t
@@ -181,6 +203,41 @@ base_of() {   # $1 head
   base_ok=1
   if [ "$got" = "$SEED_COMMIT" ]; then desc="the pinned seed (no parents; listing sha256 $SEED_DIGEST)"
   else desc="$((n - 1)) commit(s) on the pinned seed $SEED_COMMIT"; fi
+}
+# national-data's head when it is not the seed: national-update.yml's gate check, run here (national-setup/
+# ok-on-unattested-head). Its tree holds only data/, data/ only the national collector's files (the gate's NPATHS,
+# the same line), and its listing is attested by national-update.yml on main from a commit on main's first-parent
+# line. Sets gate_digest; gate_why when it returns 1.
+NPATHS=$'^100644 blob [0-9a-f]{40}\tdata/national/(health\\.json|proposals\\.json|bodies/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})\\.json|cache/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})/[0-9]{1,12}\\.json)$'
+ND_SIGNER=https://github.com/gn0sh/clarksville-records/.github/workflows/national-update.yml@refs/heads/main
+ND_SOURCE_REF=refs/heads/main
+export ND_SIGNER ND_SOURCE_REF
+gate_ok() {   # $1 the head, fetched by base_of
+  local top total matched src s
+  gate_digest=""; gate_why="could not read the tree of $1"
+  top=$(git ls-tree "$1") || return 1
+  [[ "$top" =~ ^040000\ tree\ [0-9a-f]{40}$'\t'data$ ]] || { gate_why="data/ is not the only entry of its tree"; return 1; }
+  git ls-tree -r -z "$1" -- data > "$work/head-listing" || return 1
+  total=$(LC_ALL=C tr -cd '\000' < "$work/head-listing" | wc -c) || return 1
+  matched=$(LC_ALL=C grep -zacE -- "$NPATHS" "$work/head-listing") || [ $? = 1 ] || return 1
+  total=${total//[[:space:]]/}
+  if ! [ "$total" -ge 1 ] || [ "$matched" != "$total" ]; then
+    gate_why="data/ holds files that are not the national collector's: $matched of $total entries fit"; return 1
+  fi
+  gate_digest=$(sha256sum < "$work/head-listing") || return 1
+  gate_digest=${gate_digest%% *}
+  src=$(gh attestation verify "$work/head-listing" --repo "$repo" --cert-identity "$ND_SIGNER" --source-ref "$ND_SOURCE_REF" \
+        --predicate-type https://slsa.dev/provenance/v1 --deny-self-hosted-runners --limit 1000 --format json \
+        --jq '.[] | .verificationResult.signature.certificate | select(.buildSignerURI == $ENV.ND_SIGNER and .sourceRepositoryRef == $ENV.ND_SOURCE_REF) | .sourceRepositoryDigest') \
+    || { gate_why="its listing (sha256 $gate_digest) is not attested by national-update.yml on main (or gh could not verify it)"; return 1; }
+  [ "$(git rev-parse --is-shallow-repository)" = false ] \
+    || { gate_why="this checkout is shallow, so main's first-parent line is unknown (git fetch --unshallow origin)"; return 1; }
+  git rev-list --first-parent refs/national-setup/main > "$work/mainline" || { gate_why="could not read main's history"; return 1; }
+  for s in $src; do
+    if [[ "$s" =~ ^[0-9a-f]{40}$ ]] && grep -Fxq -- "$s" "$work/mainline"; then return 0; fi
+  done
+  gate_why="its listing (sha256 $gate_digest) is attested by national-update.yml on main, but by no run of a commit on main's first-parent line"
+  return 1
 }
 
 head=$(read_branch) || refuse "could not read branch $branch on origin"
@@ -299,7 +356,12 @@ elif [ "$pushed" = 1 ] && [ "$now" = "$SEED_COMMIT" ]; then
   echo "national-data: $now, $desc."
 elif [ "$pushed" = 1 ]; then
   problem "national-data reads $now after the push, not the seed $SEED_COMMIT"
-elif [ "$base_ok" = 1 ]; then echo "national-data: $now, $desc."
+elif [ "$base_ok" = 1 ] && [ "$now" = "$SEED_COMMIT" ]; then echo "national-data: $now, $desc."
+elif [ "$base_ok" = 1 ] && gate_ok "$now"; then
+  desc="$desc, its listing (sha256 $gate_digest) attested by national-update.yml on main from a commit on main's first-parent line"
+  echo "national-data: $now, $desc."
+elif [ "$base_ok" = 1 ]; then
+  problem "national-data at $now is $desc, and head is not the seed: the gate decides, and this run could not show it would accept this head: $gate_why"
 else problem "national-data at $now is $desc (a reset is Brian's decision, hard stop 2)"; fi
 
 if [ "$problems" = 0 ]; then

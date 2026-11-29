@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from qa.site_checks import DIGEST  # noqa: E402,F401  (the Digest's pages: their own header variant, notice, policy)
+from qa.site_checks import DIGEST_FRAME as GEO_FRAME  # noqa: E402
 from sitegen.build import build  # noqa: E402
 
 FIXTURE = ROOT / "site" / "fixtures" / "facts.sample.json"
@@ -86,8 +88,7 @@ def built(tmp_path_factory):
 # The Daylight Digest's geo frame (national.enabled): a framed document that only digest/index.html loads, sandboxed,
 # not a page a visitor opens. qa.site_checks.site_pages leaves it out of the site-wide checks and its own check
 # (digest/csp, tests/test_digest_site_checks.py) holds it instead; the page-wide tests here do the same.
-GEO_FRAME = "digest/geo-frame.html"
-DIGEST = "digest/"                     # the Digest's pages (switch on): their own header variant, notice and policy
+# GEO_FRAME and DIGEST are qa.site_checks' own names (imported above), so the two never drift apart.
 
 
 def site_pages_of(out: Path) -> dict[str, str]:

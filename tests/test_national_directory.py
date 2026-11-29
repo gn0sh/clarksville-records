@@ -624,6 +624,12 @@ def test_page_directory_shape():
     assert p["labels"] == labels and p["alias"] == {}
     # no curated `why` or `source` text and no item text reaches the browser
     assert "why" not in json.dumps(p) and "source" not in json.dumps(p) and "items" not in json.dumps(p)
+    # the full Daylight link only to a page the build wrote (digest-full-link/lookup-unbuilt)
+    seen = []
+    q = nat.page_directory(d, flags, labels, built_at=BUILT, last_ok_at=last,
+                           is_built=lambda path: seen.append(path) or path == "city/")
+    assert q["govs"]["place-4715160"]["full"] == "city/" and "full" not in q["govs"]["county-47125"]
+    assert sorted(seen) == ["city/", "meetings/agendas.html"]
 
 
 @pytest.mark.parametrize("last,stale", [(None, True), ("not a time", True), ("2026-11-16T14:59:00Z", True),

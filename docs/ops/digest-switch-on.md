@@ -19,14 +19,31 @@ as gn0sh. The cloud session can't write rulesets (`docs/ops/u3-positive-control.
 - Brian's approval of the Digest copy is recorded (PR #89 "switch-on prerequisite"), and R1's gates Q1, Q2 and S1
   (`docs/tasks/daylight-national.md`) are done or waived in the thread.
 - No step is run between 08:30 and 10:30 UTC (2:30 to 4:30 AM CT), so nothing meets the 09:07 UTC daily run.
+- The rollback PR (branch `claude/digest-switch-off`, below) is open and reviewed alongside the switch-on PR, so a
+  rollback is a merge and a rebuild, with no new review in the middle of an incident.
+
+## 0. Brian's one settings check (about 30 seconds)
+Open https://github.com/gn0sh/clarksville-records/settings/actions and scroll to **Workflow permissions**.
+- Success: **Read repository contents and packages permissions** is selected (the default token is read-only;
+  `docs/ops/u3-positive-control.md`, "Accepted: F5"). Change nothing.
+- If **Read and write permissions** is selected: stop and say so in the thread. Don't change it yourself here.
 
 ## 1. Create `national-data` and its ruleset (about 1 minute)
+First the read-only seed check (it writes nothing on GitHub):
 ```
 git checkout main
 git pull --ff-only
+powershell -NoProfile -File scripts\national-data-setup.ps1 -Seed
+```
+- Success: the last line starts `OK: the seed is commit 3eba78a54bd4ab88fbbe49affa9992dcaadc38d7`. Anything else:
+  stop and paste the output in the thread.
+
+Then the setup:
+```
 powershell -NoProfile -File scripts\national-data-setup.ps1
 ```
-It builds the seed from git alone, checks it against the pin in `main`'s `national-update.yml`, creates the ruleset
+It refuses unless gh is signed in as gn0sh and `scripts\national-data-ruleset.json` is `main`'s copy. It builds the
+seed from git alone, checks it against the pin in `main`'s `national-update.yml`, creates the ruleset
 "national-data: no deletion or force push" (no bypass), then pushes the seed as the new branch `national-data`.
 - Success: the last line starts `OK: national-data is ready for the national update:
   3eba78a54bd4ab88fbbe49affa9992dcaadc38d7, the pinned seed`, and the exit code is 0.
@@ -37,9 +54,14 @@ It builds the seed from git alone, checks it against the pin in `main`'s `nation
 
 ## 2. Dispatch the first national update (about 3 minutes)
 ```
+(Get-Date).ToUniversalTime().ToString('u')
 gh workflow run national-update.yml --repo gn0sh/clarksville-records --ref main
-gh run list --repo gn0sh/clarksville-records --workflow national-update.yml --limit 1
-gh run watch <run id from the line above> --repo gn0sh/clarksville-records
+gh run list --repo gn0sh/clarksville-records --workflow national-update.yml --event workflow_dispatch --user gn0sh --limit 3 --json databaseId,createdAt,status --jq '.[] | [.databaseId, .createdAt, .status] | @tsv'
+```
+The first line prints the time now (UTC). Pick the run whose `createdAt` is after that time; an older line is an
+earlier run, never this one. If no line is newer yet, wait 10 seconds and run the `gh run list` line again. Then:
+```
+gh run watch <that run's id> --repo gn0sh/clarksville-records
 ```
 Brian dispatches it himself: the collect job runs only for a dispatch by gn0sh (or the schedule).
 - Success: jobs gate, collect and push are green and report is skipped. The gate's log says `national-data
@@ -54,6 +76,9 @@ Brian dispatches it himself: the collect job runs only for a dispatch by gn0sh (
 powershell -NoProfile -File scripts\national-data-setup.ps1 -Check
 ```
 - Success: the last line starts `OK: national-data is ready for the national update:` (still the seed after step 2).
+- Later, once national-data has commits on the seed, `-Check` is OK only if it can show what the gate checks: the
+  head's listing attested by `national-update.yml` on `main`, from a commit on `main`'s first-parent line. Otherwise
+  it says `head is not the seed: the gate decides` and is NOT OK; paste the output in the thread.
 
 ## 4. Merge the switch-on PR (hard stop 1: only after Brian's typed OK in the thread)
 The manager posts the PR number, its reviewed head sha and the review report paths. Brian runs:
@@ -66,9 +91,14 @@ powershell -NoProfile -File scripts\merge-reviewed.ps1 <PR> <reviewed head sha> 
 ## 5. Daily deploy
 Wait for the 09:07 UTC (3:07 AM CT) daily run, or start a rebuild-only run at once (no fetching, no note):
 ```
+(Get-Date).ToUniversalTime().ToString('u')
 gh workflow run daily-update.yml --repo gn0sh/clarksville-records --ref main -f collect=false
-gh run list --repo gn0sh/clarksville-records --workflow daily-update.yml --limit 1
-gh run watch <run id from the line above> --repo gn0sh/clarksville-records
+gh run list --repo gn0sh/clarksville-records --workflow daily-update.yml --event workflow_dispatch --user gn0sh --limit 3 --json databaseId,createdAt,status --jq '.[] | [.databaseId, .createdAt, .status] | @tsv'
+```
+As in step 2: pick the run whose `createdAt` is after the time the first line printed (wait 10 seconds and list again
+if none is), then:
+```
+gh run watch <that run's id> --repo gn0sh/clarksville-records
 ```
 - Success: the run is green through the deploy job. Its step "Find the newest attested national-data" says `No
   national-data commit among the newest 10 is attested by national-update.yml on main (the seed never is): no national
@@ -99,9 +129,15 @@ gnoshcodes.com. If the domain is somewhere else, say where in the thread and the
 - Undo (with the rollback below, or on its own): delete both URL Forwarding entries on the same page.
 
 ## Rollback: switch the Digest off
-The switch is one line. The team opens a reviewed PR from `main` that sets `national: {enabled: false}` in
-`config/site.yml` and puts `test_shipped_switch_is_off` back in `tests/test_national_pages.py` (the revert of the
-switch-on PR). Brian merges it with `scripts\merge-reviewed.ps1` as in step 4, then runs the deploy of step 5.
+The switch is one line, and its revert is ready before the switch-on: branch `claude/digest-switch-off`, head
+`SWITCH_OFF_SHA`, one commit on the switch-on branch that sets `national: {enabled: false}` in `config/site.yml` and
+puts `test_shipped_switch_is_off` back in `tests/test_national_pages.py` (nothing else). Its PR is reviewed alongside
+the switch-on PR (see "Before you start"); the manager posts its number and the review report paths. Brian runs:
+```
+powershell -NoProfile -File scripts\merge-reviewed.ps1 <switch-off PR> SWITCH_OFF_SHA <code review> <security review> <QA report>
+```
+then the rebuild of step 5. If `main` has moved so the PR no longer merges cleanly, the team rebases it and it gets a
+delta review first.
 - Success: https://daylight.gnoshcodes.com/digest/ returns 404 and the front page has no Digest line. The off build is
   byte for byte the build without the feature (`tests/test_national_pages.py`).
 - `national-data` and its ruleset stay. They are harmless off: the daily deploy reads national data only while the

@@ -85,6 +85,25 @@ def out(data):
 R = "repos/gn0sh/clarksville-records"
 if a[:2] == ["auth", "status"]:
     sys.exit(0)
+SIGNER = "https://github.com/gn0sh/clarksville-records/.github/workflows/national-update.yml@refs/heads/main"
+if a[:2] == ["attestation", "verify"]:
+    # the gate's flags, exactly (national-update.yml): anything else is a different check
+    want = ["--repo", "gn0sh/clarksville-records", "--cert-identity", SIGNER, "--source-ref", "refs/heads/main",
+            "--predicate-type", "https://slsa.dev/provenance/v1", "--deny-self-hosted-runners", "--limit", "1000",
+            "--format", "json", "--jq"]
+    rest = a[3:]
+    assert rest[:-1] == want, rest
+    import hashlib
+    digest = hashlib.sha256(open(a[2], "rb").read()).hexdigest()
+    log({"method": "VERIFY", "path": "attestation", "argv": a, "digest": digest})
+    found = st.get("attest", {}).get(digest)
+    if not found:
+        save(); sys.stderr.write("stub: no attestations found\n"); sys.exit(1)
+    certs = [{"verificationResult": {"signature": {"certificate": {
+        "buildSignerURI": e.get("signer", SIGNER) if isinstance(e, dict) else SIGNER,
+        "sourceRepositoryRef": e.get("ref", "refs/heads/main") if isinstance(e, dict) else "refs/heads/main",
+        "sourceRepositoryDigest": e["sha"] if isinstance(e, dict) else e}}}} for e in found]
+    out(certs)
 assert a[0] == "api", a
 args = [x for x in a[1:] if x not in ("--paginate", "--silent")]
 method = "GET"
@@ -98,9 +117,14 @@ log({"method": method, "path": path, "argv": a})
 f = st.get("fail", {}).get(key)
 if f == "all" or (isinstance(f, list) and n in f):
     save(); sys.stderr.write("gh: Resource not accessible by integration (HTTP 403)\n"); sys.exit(1)
+if path == "user":
+    out({"login": st.get("login", "gn0sh"), "id": 1})
 def view(rs):
-    return {**rs, "source_type": "Repository", "source": "gn0sh/clarksville-records", "node_id": "RRS_x",
-            "_links": {"self": {"href": "https://api.github.com/x"}}, "current_user_can_bypass": "never"}
+    v = {**rs, "source_type": "Repository", "source": "gn0sh/clarksville-records", "node_id": "RRS_x",
+         "_links": {"self": {"href": "https://api.github.com/x"}}, "current_user_can_bypass": "never"}
+    if st.get("hide_bypass"):               # GitHub's answer to a caller without admin rights: no bypass list
+        v.pop("bypass_actors", None)
+    return v
 def branch_exists():
     r = subprocess.run(["git", "--git-dir", os.environ["ND_ORIGIN"], "rev-parse", "--verify", "-q",
                         "refs/heads/national-data"], capture_output=True)
@@ -159,17 +183,31 @@ class Fx:
     """origin (bare) whose main holds <wf> as .github/workflows/national-update.yml, a clone of it to run in, the stub
     gh and sleep first on PATH, and the stub's state."""
 
-    def __init__(self, tmp_path, wf=REAL_NAT, **state):
+    def __init__(self, tmp_path, wf=REAL_NAT, main_rs=RS_FILE.read_bytes(), local_rs=None, **state):
+        """main_rs: main's scripts/national-data-ruleset.json (None: main has none); local_rs: the file beside the
+        scripts this run uses (None: the real scripts/ and its file; else copies of the scripts beside these bytes)."""
         self.tmp = tmp_path
         self.origin = tmp_path / "origin.git"
         _git(tmp_path, "init", "-q", "--bare", str(self.origin))
-        src = tmp_path / "src"
+        src = self.src = tmp_path / "src"
         _git(tmp_path, "init", "-q", "-b", "main", str(src))
         (src / ".github" / "workflows").mkdir(parents=True)
         (src / ".github" / "workflows" / "national-update.yml").write_text(wf, encoding="utf-8")
+        if main_rs is not None:
+            (src / "scripts").mkdir()
+            (src / "scripts" / RS_FILE.name).write_bytes(main_rs)
         _git(src, "add", "-A")
         _git(src, *ID, "commit", "-q", "-m", "main")
         _git(src, "push", "-q", str(self.origin), "main:refs/heads/main")
+        self.main = _git(src, "rev-parse", "HEAD")
+        self.sh, self.ps1 = SH, PS1
+        if local_rs is not None:
+            copy = tmp_path / "scripts-copy"
+            copy.mkdir()
+            for f in (SH, PS1):
+                shutil.copy(f, copy / f.name)
+            (copy / RS_FILE.name).write_bytes(local_rs)
+            self.sh, self.ps1 = copy / SH.name, copy / PS1.name
         self.work = tmp_path / "work"
         _git(tmp_path, "clone", "-q", str(self.origin), str(self.work))
         self.bindir = tmp_path / "bin"
@@ -203,9 +241,9 @@ class Fx:
 
     def run(self, *args, **env_over):
         if TWIN["now"] == "sh":
-            cmd = ["bash", str(SH), *args]
+            cmd = ["bash", str(self.sh), *args]
         else:
-            cmd = pwsh_twin.argv(PS1, pwsh_twin.flags(list(args), PS_FLAGS))
+            cmd = pwsh_twin.argv(self.ps1, pwsh_twin.flags(list(args), PS_FLAGS))
         r = subprocess.run(cmd, cwd=self.work, capture_output=True, text=True, env=self.env(**env_over), timeout=300)
         if TWIN["now"] == "ps1":
             out = r.stdout.replace("scripts\\", "scripts/")
@@ -223,6 +261,24 @@ class Fx:
     def head(self):
         r = _git(self.origin, "rev-parse", "--verify", "-q", "refs/heads/national-data", check=False)
         return r or None
+
+    def side_commit(self):
+        """A commit pushed to origin's main as a side branch merged in: on main's history, not its first-parent line."""
+        _git(self.src, "checkout", "-q", "-b", "side", "HEAD")
+        (self.src / "side.txt").write_text("side\n")
+        _git(self.src, "add", "-A")
+        _git(self.src, *ID, "commit", "-q", "-m", "side")
+        side = _git(self.src, "rev-parse", "HEAD")
+        _git(self.src, "checkout", "-q", "main")
+        _git(self.src, *ID, "merge", "-q", "--no-ff", "-m", "merge side", "side")
+        _git(self.src, "push", "-q", str(self.origin), "main:refs/heads/main")
+        self.main = _git(self.src, "rev-parse", "HEAD")
+        return side
+
+    def listing_digest(self, rev):
+        listing = subprocess.run(["git", "ls-tree", "-r", "-z", rev, "--", "data"], cwd=self.origin,
+                                 capture_output=True, check=True).stdout
+        return hashlib.sha256(listing).hexdigest()
 
     def push_orphan(self, files, parent=None):
         """A commit holding <files> (on <parent> if given) pushed to origin's national-data, forced (the test only)."""
@@ -388,18 +444,69 @@ def test_check_before_setup_is_not_ok_and_writes_nothing(tmp_path):
     assert fx.writes() == [] and fx.head() is None
 
 
-def test_commits_on_the_seed_are_ok_and_never_pushed_over(tmp_path):
-    """After the national update's first push, national-data is commits on the seed: still OK, and a re-run of the
-    setup pushes nothing."""
-    fx = Fx(tmp_path)
+def _next(fx):
+    """The national update's first push, as the test makes it: a commit on the seed with one more body file."""
     assert fx.run().returncode == 0
-    nxt = fx.push_orphan({"data/national/bodies/place-4164900.json": "{}\n"}, parent=True)
+    return fx.push_orphan({"data/national/bodies/place-4164900.json": "{}\n"}, parent=True)
+
+
+def test_commits_on_the_seed_are_ok_only_when_the_gate_would_accept_them_and_never_pushed_over(tmp_path):
+    """After the national update's first push, national-data is commits on the seed. OK only with the gate's own
+    check (national-setup/ok-on-unattested-head): its listing attested by national-update.yml on main, from a commit
+    on main's first-parent line. A re-run of the setup pushes nothing either way."""
+    fx = Fx(tmp_path)
+    nxt = _next(fx)
+    digest = fx.listing_digest(nxt)
+    for args in ((), ("--check",)):                  # not attested: NOT OK, nothing changed (exit 1)
+        r = fx.run(*args)
+        assert r.returncode == 1, r.stdout
+        assert (f"NOT OK: national-data at {nxt} is 1 commit(s) on the pinned seed {SEED_COMMIT}, and head is not the "
+                "seed: the gate decides, and this run could not show it would accept this head: its listing (sha256 "
+                f"{digest}) is not attested by national-update.yml on main (or gh could not verify it)") in r.stdout
+        assert "OK: national-data is ready" not in r.stdout and fx.head() == nxt
+    verify = [c for c in fx.calls() if c.get("method") == "VERIFY"]
+    assert verify and all(c["digest"] == digest for c in verify)       # the bytes the gate verifies
+    fx.set_state(**{**fx.st(), "attest": {digest: [fx.main]}})
     for args in ((), ("--check",)):
         r = fx.run(*args)
         assert r.returncode == 0, r.stdout
-        assert f"national-data: {nxt}, 1 commit(s) on the pinned seed {SEED_COMMIT}." in r.stdout
+        assert (f"national-data: {nxt}, 1 commit(s) on the pinned seed {SEED_COMMIT}, its listing (sha256 {digest}) "
+                "attested by national-update.yml on main from a commit on main's first-parent line.") in r.stdout
+        assert _last(r).startswith(f"OK: national-data is ready for the national update: {nxt}, 1 commit(s)")
         assert fx.head() == nxt
     assert len(fx.writes()) == 1
+
+
+@pytest.mark.parametrize("how", ["side-commit", "other-signer", "other-ref", "not-a-sha"])
+def test_an_attestation_the_gate_would_not_count_is_not_ok(tmp_path, how):
+    fx = Fx(tmp_path)
+    nxt = _next(fx)
+    digest = fx.listing_digest(nxt)
+    entry = {"side-commit": lambda: fx.side_commit(),
+             "other-signer": lambda: {"sha": fx.main, "signer": "https://github.com/gn0sh/clarksville-records/"
+                                      ".github/workflows/daily-update.yml@refs/heads/main"},
+             "other-ref": lambda: {"sha": fx.main, "ref": "refs/heads/other"},
+             "not-a-sha": lambda: "main"}[how]()
+    fx.set_state(**{**fx.st(), "attest": {digest: [entry]}})
+    r = fx.run("--check")
+    assert r.returncode == 1, r.stdout
+    assert "head is not the seed: the gate decides" in r.stdout and "OK: national-data is ready" not in r.stdout
+    assert ("is attested by national-update.yml on main, but by no run of a commit on main's first-parent line"
+            in r.stdout)
+
+
+def test_a_head_holding_other_files_is_not_ok(tmp_path):
+    """The gate's tree check: data/ only the national collector's files (its NPATHS), and only data/ at the top."""
+    fx = Fx(tmp_path)
+    assert fx.run().returncode == 0
+    bad = fx.push_orphan({"data/national/notes.txt": "x\n"}, parent=True)
+    fx.set_state(**{**fx.st(), "attest": {fx.listing_digest(bad): [fx.main]}})
+    r = fx.run("--check")
+    assert r.returncode == 1 and "data/ holds files that are not the national collector's: 2 of 3 entries fit" in r.stdout
+    top = fx.push_orphan({"README.md": "x\n"}, parent=True)
+    fx.set_state(**{**fx.st(), "attest": {fx.listing_digest(top): [fx.main]}})
+    r = fx.run("--check")
+    assert r.returncode == 1 and "data/ is not the only entry of its tree" in r.stdout, r.stdout
 
 
 def test_a_national_data_not_from_the_seed_is_refused(tmp_path):
@@ -456,7 +563,8 @@ def test_a_failed_read_after_the_writes_is_not_ok_with_exit_2(tmp_path):
     assert r.returncode == 2, r.stdout
     assert "Rules on national-data: could not read the state, not 'deletion,non_fast_forward', after 10 reads." in r.stdout
     assert "NOT OK: could not read the rules on national-data (a refused or failed read counts as NOT OK)" in r.stdout
-    assert f"This run changed: created ruleset 101 (R-N); created branch national-data at the seed {SEED_COMMIT}." in r.stdout
+    assert (f"This run changed: created ruleset 101 (R-N); created branch national-data at the seed {SEED_COMMIT}."
+            in r.stdout)
     assert _last(r).startswith("NOT OK: 1 problem(s) above. Run this again with --check in a minute")
     assert sum(1 for c in fx.calls() if c.get("method") == "SLEEP") == 9
 
@@ -496,6 +604,69 @@ def test_a_refused_push_stops_with_exit_2_and_says_what_changed(tmp_path):
     assert len([c for c in fx.calls() if "post_body" in c]) == 1
 
 
+def _rs_bytes(**over):
+    return (json.dumps({**json.loads(json.dumps(RS)), **over}, indent=2) + "\n").encode()
+
+
+def test_a_ruleset_file_that_is_not_mains_copy_is_refused(tmp_path):
+    """national-setup/local-ruleset-trusted: R-N is written only from main's reviewed copy of the file."""
+    fx = Fx(tmp_path, local_rs=_rs_bytes(bypass_actors=[{"actor_id": 5, "actor_type": "RepositoryRole",
+                                                          "bypass_mode": "always"}]))
+    for args in ((), ("--check",)):
+        r = fx.run(*args)
+        assert r.returncode == 1, r.stdout
+        assert _last(r) == (f"REFUSED: scripts/national-data-ruleset.json differs from main's copy ({fx.main}): check "
+                            "out main, then run this again. Nothing was changed on GitHub.")
+    assert fx.run("--seed").returncode == 0                      # the seed check reads no ruleset file
+    assert fx.calls() == [] and fx.head() is None
+    (tmp_path / "none").mkdir()
+    fx2 = Fx(tmp_path / "none", main_rs=None)
+    r = fx2.run()
+    assert r.returncode == 1 and "has no scripts/national-data-ruleset.json (merge the reviewed setup first)" in _last(r)
+    assert fx2.calls() == [] and fx2.head() is None
+
+
+@pytest.mark.parametrize("over", [
+    {"bypass_actors": [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}]},
+    {"rules": [{"type": "deletion"}]},
+    {"rules": [{"type": "deletion"}, {"type": "non_fast_forward"}, {"type": "required_signatures"}]},
+    {"conditions": {"ref_name": {"include": ["refs/heads/national-data", "refs/heads/main"], "exclude": []}}},
+    {"conditions": {"ref_name": {"include": ["~ALL"], "exclude": []}}},
+    {"enforcement": "evaluate"},
+], ids=["bypass", "one-rule", "extra-rule", "two-refs", "all-refs", "evaluate"])
+def test_a_ruleset_file_that_is_not_exactly_r_n_is_refused_even_on_main(tmp_path, over):
+    body = _rs_bytes(**over)
+    fx = Fx(tmp_path, main_rs=body, local_rs=body)
+    r = fx.run()
+    assert r.returncode == 1, r.stdout
+    assert _last(r) == ("REFUSED: scripts/national-data-ruleset.json is not exactly: active, branch national-data only, "
+                        "rules deletion and non_fast_forward, no bypass actors. Nothing was changed on GitHub.")
+    assert fx.calls() == [] and fx.head() is None
+
+
+def test_another_gh_account_is_refused(tmp_path):
+    fx = Fx(tmp_path, login="someone-else")
+    for args in ((), ("--check",)):
+        r = fx.run(*args)
+        assert r.returncode == 1 and _last(r) == ("REFUSED: gh is signed in as 'someone-else', not gn0sh: run gh auth "
+                                                  "login (as gn0sh), then run this again. Nothing was changed on GitHub.")
+    assert fx.writes() == [] and fx.head() is None
+    assert [c["path"] for c in fx.calls()] == ["user", "user"]
+
+
+def test_a_ruleset_read_without_its_bypass_list_is_unread(tmp_path):
+    """GitHub leaves bypass_actors out for a caller without admin rights: the bypass list is unknown, so NOT OK."""
+    fx = Fx(tmp_path)
+    assert fx.run().returncode == 0
+    fx.set_state(**{**fx.st(), "hide_bypass": True})
+    r = fx.run("--check")
+    assert r.returncode == 1, r.stdout
+    assert "NOT OK: could not read ruleset 101 (R-N) (a refused or failed read counts as NOT OK)" in r.stdout
+    r = fx.run()
+    assert r.returncode == 1 and _last(r).startswith("REFUSED: could not read ruleset 101"), r.stdout
+    assert len(fx.writes()) == 1
+
+
 @pytest.mark.parametrize("args", [["--nope"], ["--check", "--seed"], ["--seed", "--check"], ["check"]])
 def test_unknown_arguments_stop_before_anything(tmp_path, args):
     fx = Fx(tmp_path)
@@ -519,7 +690,8 @@ def test_both_twins_share_the_lines_filters_and_helpers():
     assert not re.search(r"--jq '[^']*\"", ps1)
     assert "[CmdletBinding(PositionalBinding = $false)]" in ps1 and "param([switch]$Check, [switch]$Seed)" in ps1
     assert "ExecutionPolicy Bypass" not in ps1
-    jq = lambda t: sorted(re.findall(r"--jq '([^']*)'", t))
+    def jq(t):
+        return sorted(re.findall(r"--jq '([^']*)'", t))
     assert jq(sh) == jq(ps1)
     for ln in ["REFUSED: ", ". Nothing was changed on GitHub.", "could not build the seed commit with git",
                "the gate would refuse this seed", "pins no single 64-hex NATIONAL_DATA_SEED_DIGEST",
@@ -540,6 +712,26 @@ def test_both_twins_share_the_lines_filters_and_helpers():
                "--cacheinfo", "ls-remote", "--exit-code", "--max-parents=0"]:
         assert ln in sh, ln
         assert ln in ps1, ln
+    # the gate's own check (national-setup/ok-on-unattested-head): its NPATHS line and its attestation flags
+    gate_np = re.search(r"(?m)^\s*(NPATHS=\$'[^\n]*')$", REAL_NAT).group(1)
+    assert gate_np in sh.splitlines()
+    ps_np = re.search(r"(?m)^\$NPATHS = '([^']*)'$", ps1).group(1)
+    assert ps_np == gate_np[len("NPATHS=$'"):-1].replace("\\\\", "\\")
+    for ln in ["attestation verify", "--source-ref", "--predicate-type https://slsa.dev/provenance/v1",
+               "--deny-self-hosted-runners --limit 1000 --format json",
+               "https://github.com/gn0sh/clarksville-records/.github/workflows/national-update.yml@refs/heads/main",
+               "--first-parent", "--is-shallow-repository",
+               "head is not the seed: the gate decides", "api user --jq '.login'",
+               "differs from main's copy", "refs/national-setup/main:scripts/national-data-ruleset.json"]:
+        assert ln in sh, ln
+        assert ln in ps1, ln
+    assert "--jq '.[] | .verificationResult.signature.certificate | select(.buildSignerURI == $ENV.ND_SIGNER and " \
+        ".sourceRepositoryRef == $ENV.ND_SOURCE_REF) | .sourceRepositoryDigest'" in sh
+    # the .ps1 removes its temporary folder on every exit: the whole run after it is in one try/finally
+    assert ps1.rstrip().endswith("} finally {\n    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction "
+                                 "SilentlyContinue\n}")
+    i = ps1.index("New-Item -ItemType Directory -Path $work")
+    assert ps1.count("\ntry {\n") == 1 and ps1.index("\ntry {\n") > i
     # read_until / ReadUntil and the whitelist: the same text as protect-main's
     def block(text, start, end="\n}\n"):
         i = text.index(start)

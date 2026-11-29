@@ -25,7 +25,7 @@ import zoneinfo
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Mapping, NamedTuple
+from typing import Callable, Mapping, NamedTuple
 
 import yaml
 from jinja2.utils import htmlsafe_json_dumps
@@ -638,10 +638,12 @@ def gov_page(gov: dict) -> str:
 
 
 def page_directory(directory: Directory, flags: GovFlags, labels: Mapping[str, str], *, built_at: datetime,
-                   last_ok_at: Mapping[str, str | None], root: str = "../") -> dict:
+                   last_ok_at: Mapping[str, str | None], root: str = "../",
+                   is_built: Callable[[str], bool] = lambda _path: True) -> dict:
     """The page directory (3.4) the lookup page embeds: pure, from the loaded files. `built_at` is the build's instant
     (aware); `last_ok_at` maps a covered government's id to its JSON's `last_ok_at` (missing or None: stale). `page`
-    and `full` are relative to `root`, the page's own data-root."""
+    and `full` are relative to `root`, the page's own data-root. `is_built` says whether a site path is a page this build
+    wrote: `full` (the full Daylight link) is given only then (digest-full-link/lookup-unbuilt)."""
     if built_at.tzinfo is None:
         raise ValueError("built_at must carry a time zone")
     if not isinstance(root, str) or not ROOT_RE.fullmatch(root):
@@ -653,7 +655,7 @@ def page_directory(directory: Directory, flags: GovFlags, labels: Mapping[str, s
         if g["status"] == "covered":
             last = _parse_instant(last_ok_at.get(g["gov"]))
             entry["page"] = gov_page(g)
-            if g.get("platform") == "daylight":
+            if g.get("platform") == "daylight" and is_built(g["daylight"]["full_url"]):
                 entry["full"] = g["daylight"]["full_url"]
             entry["stale"] = last is None or built_at - last > STALE_AFTER
         else:

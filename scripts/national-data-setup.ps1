@@ -18,12 +18,16 @@
 #   the branch national-data at the seed, pushed as a new branch (never forced). The ruleset goes first, so the branch
 #        is never on GitHub without it (records-data's seed had that window: data-off-main/seed-window).
 # Refuses, changing nothing: a cloud session or CI; a seed that differs from the pins; main's pin not this seed's
-#   digest; more than one ruleset of R-N's name; a national-data whose history does not start at the seed (its one
+#   digest; a scripts\national-data-ruleset.json that is not main's copy, or that is not exactly "no deletion, no force
+#   push, no bypass, national-data only"; gh signed in as anyone but gn0sh; more than one ruleset of R-N's name; a national-data whose history does not start at the seed (its one
 #   root commit must be the seed: anything else is the team's to check, and a reset is Brian's, hard stop 2); a failed
 #   read.
 # Then it reads everything back: exactly one ruleset of R-N's name, equal to the file; the rules on national-data, from
 #   every ruleset, exactly deletion and non_fast_forward (any other rule could stop the national update's fast-forward
-#   push); national-data the seed, or commits on it. Any refused or failed read is NOT OK.
+#   push); national-data the seed, or commits on it that the gate accepts: only the national collector's files, and a
+#   listing attested by national-update.yml on main from a commit on main's first-parent line (the gate's own check;
+#   a head this run cannot show that for is NOT OK: the gate decides). A ruleset read without its bypass_actors (an
+#   answer to a caller without admin rights), or any other refused or failed read, is NOT OK.
 # After this run's own writes, each read that confirms one is read until it shows what was written (up to 10 reads,
 #   3 s apart: docs/architecture/read-after-write-invariant.md); with -Check every read is read once.
 # -Check: no writes on GitHub, only the checks. -Seed: only the seed and main's pin (git fetch of main; nothing on
@@ -83,6 +87,10 @@ $top = [string]$script:gitOut[0]
 try { Set-Location -LiteralPath $top -ErrorAction Stop } catch { Refuse "could not enter $top" }
 $work = Join-Path ([IO.Path]::GetTempPath()) ('national-setup-' + [Guid]::NewGuid().ToString('N'))
 try { New-Item -ItemType Directory -Path $work -ErrorAction Stop | Out-Null } catch { Refuse 'could not make a temporary folder' }
+# Everything after this runs inside try, so the finally block at the end removes $work on every exit (an exit, a
+# Refuse or Stopped, an error, Ctrl+C), as the .sh's EXIT trap does. Not indented, so the shared helpers keep the text
+# the tests compare with protect-main's.
+try {
 function Sha256Hex([byte[]]$b) {
     $h = [Security.Cryptography.SHA256]::Create().ComputeHash($b)
     return (-join @($h | ForEach-Object { $_.ToString('x2') }))
@@ -150,16 +158,6 @@ if ($Seed) {
     exit 0
 }
 
-# ---------------------------------------------------------------------------------------------- GitHub reads
-if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { Refuse 'GitHub CLI not found: install it (winget install GitHub.cli), run gh auth login, then run this again' }
-gh auth status *> $null
-if ($LASTEXITCODE -ne 0) { Refuse "not signed in: run gh auth login (as $owner)" }
-function ReadJsonFile($path) {
-    try { return ([IO.File]::ReadAllText($path, $utf8) | ConvertFrom-Json) } catch { return $null }
-}
-$rsBody = ReadJsonFile $rsfile
-if ($null -eq $rsBody -or [string]::IsNullOrEmpty([string]$rsBody.name)) { Refuse 'could not read scripts\national-data-ruleset.json' }
-$env:ND_NAME = [string]$rsBody.name
 # The one whitelist (the same as scripts\protect-main.ps1): every comparison goes through it.
 function Wl($o) {
     $actors = @(foreach ($a in $o.bypass_actors) {
@@ -198,6 +196,35 @@ function Extras($o) {
         if (@('actor_id', 'actor_type', 'bypass_mode') -cnotcontains $p.Name) { $bad += ('bypass_actors.' + $p.Name) } } }
     return ($bad -join ',')
 }
+
+# ---------------------------------------------------------------------------------------------- the ruleset file
+# R-N is written from this checkout's file, so it must be main's reviewed copy (the bytes git would commit: a CRLF
+# checkout still matches) and say exactly what R-N is for, whatever else is in it (national-setup/local-ruleset-trusted).
+if (-not (GitDo @('rev-parse', '--verify', '-q', 'refs/national-setup/main:scripts/national-data-ruleset.json')) -or $script:gitOut.Count -ne 1) { Refuse "main ($mainSha) has no scripts\national-data-ruleset.json (merge the reviewed setup first)" }
+$mainRs = [string]$script:gitOut[0]
+if (-not (GitDo @('hash-object', '--', $rsfile)) -or $script:gitOut.Count -ne 1) { Refuse 'could not read scripts\national-data-ruleset.json' }
+if ([string]$script:gitOut[0] -cne $mainRs) { Refuse "scripts\national-data-ruleset.json differs from main's copy ($mainSha): check out main, then run this again" }
+function ReadJsonFile($path) {
+    try { return ([IO.File]::ReadAllText($path, $utf8) | ConvertFrom-Json) } catch { return $null }
+}
+$rsBody = ReadJsonFile $rsfile
+if ($null -eq $rsBody -or [string]::IsNullOrEmpty([string]$rsBody.name)) { Refuse 'could not read scripts\national-data-ruleset.json' }
+$rsHas = @($rsBody.PSObject.Properties | ForEach-Object { $_.Name })
+if ([string]$rsBody.target -cne 'branch' -or [string]$rsBody.enforcement -cne 'active' -or $rsHas -cnotcontains 'bypass_actors' -or
+    (Canon $rsBody.bypass_actors) -cne '[]' -or (Canon $rsBody.rules) -cne '[{"type":"deletion"},{"type":"non_fast_forward"}]' -or
+    (Canon $rsBody.conditions.ref_name.include) -cne '["refs/heads/national-data"]' -or (Canon $rsBody.conditions.ref_name.exclude) -cne '[]') {
+    Refuse 'scripts\national-data-ruleset.json is not exactly: active, branch national-data only, rules deletion and non_fast_forward, no bypass actors'
+}
+$env:ND_NAME = [string]$rsBody.name
+
+# ---------------------------------------------------------------------------------------------- GitHub reads
+if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { Refuse 'GitHub CLI not found: install it (winget install GitHub.cli), run gh auth login, then run this again' }
+gh auth status *> $null
+if ($LASTEXITCODE -ne 0) { Refuse "not signed in: run gh auth login (as $owner)" }
+# the repository's owner: another account could not write R-N, and could read it without its bypass list
+$login = (gh api user --jq '.login' 2> $null) -join "`n"
+if ($LASTEXITCODE -ne 0) { Refuse "could not read who gh is signed in as: run gh auth login (as $owner)" }
+if ($login -cne $owner) { Refuse "gh is signed in as '$login', not ${owner}: run gh auth login (as $owner), then run this again" }
 function IdsLine {   # the ids of the rulesets named R-N's name (any target), sorted, joined by ','; $null if unread
     $ids = @(gh api --paginate "repos/$repo/rulesets?per_page=100" --jq '.[] | select(.name == $ENV.ND_NAME) | .id' | Where-Object { $_ })
     if ($LASTEXITCODE -ne 0) { return $null }
@@ -209,6 +236,8 @@ function LiveWl([string]$id) {   # the live ruleset into $script:liveRs, returne
     if ($LASTEXITCODE -ne 0) { return $null }
     try { $o = $raw | ConvertFrom-Json } catch { return $null }
     if ($null -eq $o -or $null -eq $o.id) { return $null }
+    # without bypass_actors in the answer (a caller without admin rights) the bypass list is unknown: not read
+    if (@($o.PSObject.Properties | ForEach-Object { $_.Name }) -cnotcontains 'bypass_actors') { return $null }
     $script:liveRs = $o
     return (CanonRs $o)
 }
@@ -264,6 +293,37 @@ function BaseOf([string]$h) {
     if ($got -ceq $SEED_COMMIT) { $script:desc = "the pinned seed (no parents; listing sha256 $SEED_DIGEST)" }
     else { $script:desc = "$($n - 1) commit(s) on the pinned seed $SEED_COMMIT" }
     return $true
+}
+# national-data's head when it is not the seed: national-update.yml's gate check, run here (national-setup/
+# ok-on-unattested-head). Its tree holds only data/, data/ only the national collector's files (the gate's NPATHS),
+# and its listing is attested by national-update.yml on main from a commit on main's first-parent line. The listing's
+# bytes are rebuilt from ls-tree's lines (each a plain path, then a NUL), as the seed's are. Sets $script:gateDigest;
+# $script:gateWhy when it returns $false.
+$NPATHS = '^100644 blob [0-9a-f]{40}\tdata/national/(health\.json|proposals\.json|bodies/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})\.json|cache/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})/[0-9]{1,12}\.json)$'
+$env:ND_SIGNER = 'https://github.com/gn0sh/clarksville-records/.github/workflows/national-update.yml@refs/heads/main'
+$env:ND_SOURCE_REF = 'refs/heads/main'
+function GateOk([string]$h) {
+    $script:gateDigest = ''; $script:gateWhy = "could not read the tree of $h"
+    if (-not (GitDo @('ls-tree', $h))) { return $false }
+    if ($script:gitOut.Count -ne 1 -or [string]$script:gitOut[0] -cnotmatch "^040000 tree [0-9a-f]{40}`tdata$") { $script:gateWhy = 'data/ is not the only entry of its tree'; return $false }
+    if (-not (GitDo @('ls-tree', '-r', $h, '--', 'data'))) { return $false }
+    $lines = @($script:gitOut)
+    $matched = @($lines | Where-Object { [string]$_ -cmatch $NPATHS }).Count
+    if ($lines.Count -lt 1 -or $matched -ne $lines.Count) { $script:gateWhy = "data/ holds files that are not the national collector's: $matched of $($lines.Count) entries fit"; return $false }
+    $bytes = $ascii.GetBytes((@($lines | ForEach-Object { [string]$_ + [char]0 })) -join '')
+    $script:gateDigest = Sha256Hex $bytes
+    $f = Join-Path $work 'head-listing'
+    [IO.File]::WriteAllBytes($f, $bytes)
+    $src = @(gh attestation verify $f --repo $repo --cert-identity $env:ND_SIGNER --source-ref $env:ND_SOURCE_REF --predicate-type https://slsa.dev/provenance/v1 --deny-self-hosted-runners --limit 1000 --format json --jq '.[] | .verificationResult.signature.certificate | select(.buildSignerURI == $ENV.ND_SIGNER and .sourceRepositoryRef == $ENV.ND_SOURCE_REF) | .sourceRepositoryDigest')
+    if ($LASTEXITCODE -ne 0) { $script:gateWhy = "its listing (sha256 $($script:gateDigest)) is not attested by national-update.yml on main (or gh could not verify it)"; return $false }
+    if (-not (GitDo @('rev-parse', '--is-shallow-repository')) -or ([string]$script:gitOut[0]) -cne 'false') { $script:gateWhy = "this checkout is shallow, so main's first-parent line is unknown (git fetch --unshallow origin)"; return $false }
+    if (-not (GitDo @('rev-list', '--first-parent', 'refs/national-setup/main'))) { $script:gateWhy = "could not read main's history"; return $false }
+    $mainline = @($script:gitOut | ForEach-Object { [string]$_ })
+    foreach ($x in $src) {
+        if ([string]$x -cmatch '^[0-9a-f]{40}$' -and $mainline -ccontains [string]$x) { return $true }
+    }
+    $script:gateWhy = "its listing (sha256 $($script:gateDigest)) is attested by national-update.yml on main, but by no run of a commit on main's first-parent line"
+    return $false
 }
 
 $head = ReadBranch
@@ -386,7 +446,12 @@ elseif ($pushed -and $now -ceq $SEED_COMMIT) {
     Write-Host "national-data: $now, $($script:desc)."
 }
 elseif ($pushed) { Problem "national-data reads $now after the push, not the seed $SEED_COMMIT" }
-elseif ($script:baseOk) { Write-Host "national-data: $now, $($script:desc)." }
+elseif ($script:baseOk -and $now -ceq $SEED_COMMIT) { Write-Host "national-data: $now, $($script:desc)." }
+elseif ($script:baseOk -and (GateOk $now)) {
+    $script:desc = "$($script:desc), its listing (sha256 $($script:gateDigest)) attested by national-update.yml on main from a commit on main's first-parent line"
+    Write-Host "national-data: $now, $($script:desc)."
+}
+elseif ($script:baseOk) { Problem "national-data at $now is $($script:desc), and head is not the seed: the gate decides, and this run could not show it would accept this head: $($script:gateWhy)" }
 else { Problem "national-data at $now is $($script:desc) (a reset is Brian's decision, hard stop 2)" }
 
 if ($script:problems -eq 0) {
@@ -400,3 +465,6 @@ if ($script:changed) {
 }
 Write-Host "NOT OK: $($script:problems) problem(s) above. Nothing was changed on GitHub. Send this output to the team."
 exit 1
+} finally {
+    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+}

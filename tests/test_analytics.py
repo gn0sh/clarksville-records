@@ -107,7 +107,7 @@ def test_on_every_page_loads_count_js_and_connect_src_is_the_one_origin(on_site)
         else:
             assert pol["connect-src"] == [WEATHER, ORIGIN], rel
         assert pol["script-src"][0] == "'self'", rel
-        assert "gc.zgo.at" not in html, p   # no provider script
+        assert "gc.zgo.at" not in html, rel   # no provider script
 
 
 def test_on_site_passes_the_external_check_and_the_check_catches_drift(on_site, tmp_path):
