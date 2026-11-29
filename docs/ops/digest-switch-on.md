@@ -21,8 +21,9 @@ as gn0sh. The cloud session can't write rulesets (`docs/ops/u3-positive-control.
 - No step is run between 08:30 and 10:30 UTC (2:30 to 4:30 AM CT), so nothing meets the 09:07 UTC daily run.
 - The rollback is not reviewed ahead of the switch-on: `scripts/merge-reviewed.ps1` squash-merges, so a rollback
   branch cut before step 4 no longer shares history with `main` afterwards. The team re-cuts it right after step 4
-  (step 4a) and gets it delta-reviewed before step 5, so a rollback is still a merge and a rebuild, with no new
-  review in the middle of an incident.
+  (step 4a) and checks it byte for byte against an already-reviewed diff. Once the manager has posted that re-cut
+  in the thread, a rollback is a merge and a rebuild, with no new review in the middle of an incident. Until
+  that post, a rollback is the same revert, done by the team then.
 
 ## 0. Brian's one settings check (about 30 seconds)
 Open https://github.com/gn0sh/clarksville-records/settings/actions and scroll to **Workflow permissions**.
@@ -83,6 +84,18 @@ powershell -NoProfile -File scripts\national-data-setup.ps1 -Check
   it says `head is not the seed: the gate decides` and is NOT OK; paste the output in the thread.
 
 ## 4. Merge the switch-on PR (hard stop 1: only after Brian's typed OK in the thread)
+Run this step only after that day's scheduled daily-update run has started. The manager checks:
+```
+gh run list --repo gn0sh/clarksville-records --workflow daily-update.yml --event schedule --limit 1
+```
+Today's run must show in progress or done. That run is scheduled for 13:07 UTC but starts 6 to 12 hours late
+(ADR 0014), and the morning clock runs it at 09:07 UTC. So the team has until the next morning's 09:07 UTC run for
+step 4a.
+
+Know this before you give your OK: the Digest may go live before the rollback is posted. Any daily-update run after
+this merge deploys `main` with the switch on. Until the rollback is posted, a rollback is the same revert, done by
+the team then.
+
 The manager posts the PR number, its reviewed head sha and the review report paths. Brian runs:
 ```
 powershell -NoProfile -File scripts\merge-reviewed.ps1 <PR> <reviewed head sha> <code review> <security review> <QA report>
@@ -94,15 +107,17 @@ powershell -NoProfile -File scripts\merge-reviewed.ps1 <PR> <reviewed head sha> 
 Right after the switch-on squash merge, the team re-cuts branch `claude/digest-switch-off` as one commit on the new
 `main`: `git revert <switch-on squash merge sha>`. Its diff must be exactly `config/site.yml` (`national: {enabled:
 false}`) and `test_shipped_switch_is_off` back in `tests/test_national_pages.py`; anything more stops the step. The
-PR gets a delta review (reviewer and security on the revert commit), then the manager posts in the thread its PR
-number, its reviewed head sha and the review report paths.
+review is a byte check: `git diff <switch-on squash sha> <re-cut head>` must equal, byte for byte, the
+already-reviewed rollback diff (`git diff 129b1f9690dbbd62bb4987d26f8926122059f194
+6ebb87f7d5b46b2bd334cbe7346ac7c0d5a37527`: `config/site.yml` and `test_shipped_switch_is_off`). The manager posts in
+the thread the PR number, the re-cut's head sha and the result of that check.
 - Why: the rollback branch cut before step 4 sat on the unsquashed switch-on branch. After the squash merge it
   conflicts in `config/site.yml`, and `tests/test_national_pages.py` can merge without a conflict to the "on" test,
   so the rollback would pass its tests while leaving the switch on.
-- Brian starts step 5 only after that post. But the next daily run (09:07 UTC from the morning clock, ADR 0014;
-  13:07 UTC GitHub's backstop) deploys whatever `main` holds, so step 4 is done only when the team can re-cut at
-  once (in the afternoon Central time, for example). If the post is not in by 08:30 UTC, the switch deploys
-  without a reviewed rollback: the manager says so in the thread, and a rollback then needs its review first.
+- Brian starts step 5 only after that post. But any daily run after step 4 (09:07 UTC from the morning clock;
+  scheduled 13:07 UTC, starts 6 to 12 h late, ADR 0014) deploys whatever `main` holds. That is why step 4 waits
+  for that day's scheduled run to start. If the post is not in by 08:30 UTC, the switch deploys without a
+  reviewed rollback: the manager says so in the thread, and a rollback then needs its review first.
 
 ## 5. Daily deploy
 Wait for the 09:07 UTC (3:07 AM CT) daily run, or start a rebuild-only run at once (no fetching, no note):
@@ -145,11 +160,11 @@ gnoshcodes.com. If the domain is somewhere else, say where in the thread and the
 - Undo (with the rollback below, or on its own): delete both URL Forwarding entries on the same page.
 
 ## Rollback: switch the Digest off
-The switch is one line, and its revert is ready before the deploy: branch `claude/digest-switch-off`, re-cut in step
-4a as one commit on `main` (the revert of the switch-on squash merge) that sets `national: {enabled: false}` in
-`config/site.yml` and puts `test_shipped_switch_is_off` back in `tests/test_national_pages.py` (nothing else). The
-manager posted its number, its reviewed head sha and the review report paths in step 4a (a sha written here would go
-stale). Brian runs:
+The switch is one line. Once the manager has posted the step 4a re-cut, its revert is ready: branch
+`claude/digest-switch-off`, one commit on `main` (the revert of the switch-on squash merge) that sets `national:
+{enabled: false}` in `config/site.yml` and puts `test_shipped_switch_is_off` back in `tests/test_national_pages.py`
+(nothing else). The manager posted its PR number, its head sha and the byte-check result in step 4a (a sha written
+here would go stale). If that post is not in yet, the team does the same revert then. Brian runs:
 ```
 powershell -NoProfile -File scripts\merge-reviewed.ps1 <switch-off PR> <reviewed head sha> <code review> <security review> <QA report>
 ```
