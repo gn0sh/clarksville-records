@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from conftest import FIXTURE, FIXTURE_DISTRICTS, FIXTURE_SEATS, note_off, parse
+from conftest import FIXTURE, FIXTURE_DISTRICTS, FIXTURE_SEATS, note_off, parse, site_pages_of
 from qa import site_checks
 from qa.common import load_facts
 from sitegen import config, feeds, unofficial, views
@@ -39,7 +39,7 @@ def built(tmp_path_factory, _note_off):
 
 @pytest.fixture(scope="module")
 def pages(built):
-    return {p.relative_to(built).as_posix(): p.read_text(encoding="utf-8") for p in built.rglob("*.html")}
+    return site_pages_of(built)
 
 
 def feed_files(built):

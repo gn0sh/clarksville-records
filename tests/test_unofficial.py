@@ -37,8 +37,11 @@ def test_config_problems_are_refused():
 def test_every_built_page_carries_the_notice_tag_meta_and_title(built, pages):
     assert pages
     for rel, html in pages.items():
-        assert NOTICE in " ".join(re.sub(r"<[^>]+>", " ", html.split("<body", 1)[1]).replace("&#39;", "'").split()), rel
-        assert html.count(f'content="{NOTICE}"') == 2, rel          # description and og:description
+        # a Daylight Digest page prints the digest notice (config/site.yml unofficial.digest_notice) wherever the site
+        # prints its notice: the Digest covers every government, not only the four the Clarksville notice names
+        notice = unofficial.load()["digest_notice"] if rel.startswith("digest/") else NOTICE
+        assert notice in " ".join(re.sub(r"<[^>]+>", " ", html.split("<body", 1)[1]).replace("&#39;", "'").split()), rel
+        assert html.count(f'content="{notice}"') == 2, rel          # description and og:description
         assert re.search(r"<title>Daylight \(independent, unofficial\) \| [^<]+</title>", html), rel
         assert re.search(r'<meta property="og:title" content="Daylight \(independent, unofficial\) \| [^"]+">', html), rel
         assert '<p class="unofficial-tag">Independent, unofficial</p>' in html, rel
@@ -228,7 +231,7 @@ def test_morning_preview_and_sign_up_carry_the_email_line(tmp_path, monkeypatch)
     assert "morning/index.html" in pages
     for rel in ("morning/index.html", "alerts.html"):
         assert f'<p class="small mn-unofficial">{line}</p>' in pages[rel], rel
-    assert site_checks.check_unofficial(tmp_path / "site", pages)[0] == []
+    assert site_checks.check_unofficial(tmp_path / "site", site_checks.site_pages(pages))[0] == []
 
 
 def test_the_404_page_is_built_with_the_notice_and_root_relative_links(built, pages):

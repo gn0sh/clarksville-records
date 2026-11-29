@@ -10,10 +10,10 @@ as gn0sh. The cloud session can't write rulesets (`docs/ops/u3-positive-control.
   runbook) is merged, so step 1 runs reviewed code from `main`.
 - The switch-on PR (branch `claude/digest-switch-on`) is open, reviewed (code review, security review, QA), and its
   body shows `REQUIRE_BROWSER=1 python -m pytest -q tests/test_national_browser.py tests/test_national_pages.py
-  tests/test_national_isolation.py` passing plus the full preflight (`docs/ops/preflight.md`). Open at its first
-  push (832b3800): with the shipped switch on, 32 Clarksville tests that build the fixture site from the shipped
-  config fail (digest/ pages enter their page sets; they pass with the switch off), which would hold every daily
-  deploy at its Tests step. That PR merges only once the full suite passes with the switch on. Browser prerequisite
+  tests/test_national_isolation.py` passing plus the full preflight (`docs/ops/preflight.md`). The full suite must
+  pass with the switch on, or the daily run's Tests step holds every Clarksville deploy: the prep PR makes the
+  Clarksville tests digest-aware and fixes the two product gaps they found (a full-pages link only to a page the
+  build wrote; the Menu group on the 404 page too), so it merges first. Browser prerequisite
   (`docs/reviews/browser-test-gate-b2d55c7.md`): the daily run installs the pinned Chromium (PR #89), so a switch-on
   build fails closed without it.
 - Brian's approval of the Digest copy is recorded (PR #89 "switch-on prerequisite"), and R1's gates Q1, Q2 and S1
@@ -83,9 +83,20 @@ Open https://daylight.gnoshcodes.com/digest/ on the PC and on the iPhone.
   Clarksville pages look as before (only the Menu's Digest group and the front-page line are new).
 - Then the team adds `/digest/` to `monitor.config.json` in gn0sh/gnosh-uptime (playbook step 6).
 
-## 7. Domain forwarding
-Per README section 3. The manager fills in the exact steps here before sending this runbook: that section was not found
-in this repository at 19f74adf. A new domain or a paid forwarding service is hard stop 3.
+## 7. Domain forwarding: daylightdigest.org (about 3 minutes, only after step 6 passes)
+Free URL forwarding at the registrar, from daylightdigest.org to https://daylight.gnoshcodes.com/digest/ (the digest
+preview README, section 3; Brian bought the domain on Nov 20 and it renews automatically). No new repo or hosting, and
+no cost. It goes in only today, because before step 6 the target page doesn't exist. Assumed registrar: Porkbun, like
+gnoshcodes.com. If the domain is somewhere else, say where in the thread and the team rewrites these steps.
+1. On https://porkbun.com, open Account, then Domain Management.
+2. On the daylightdigest.org row, tap **Details**, then **URL Forwarding**.
+3. Add the first entry: Hostname blank; Forward traffic to `https://daylight.gnoshcodes.com/digest/`; Type
+   **Permanent (301)**; Include path **No**; Wildcard **Yes**. Tap **Submit**.
+4. Add a second entry the same way with Hostname `www`. Tap **Submit**.
+- Success: opening daylightdigest.org (and www.daylightdigest.org) on the iPhone lands on the Find page,
+  https://daylight.gnoshcodes.com/digest/. Forwarding can take a few minutes to start.
+- If Porkbun asks for any payment, stop: a paid forwarding service is hard stop 3.
+- Undo (with the rollback below, or on its own): delete both URL Forwarding entries on the same page.
 
 ## Rollback: switch the Digest off
 The switch is one line. The team opens a reviewed PR from `main` that sets `national: {enabled: false}` in

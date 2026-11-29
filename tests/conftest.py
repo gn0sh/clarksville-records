@@ -83,9 +83,24 @@ def built(tmp_path_factory):
     return out
 
 
+# The Daylight Digest's geo frame (national.enabled): a framed document that only digest/index.html loads, sandboxed,
+# not a page a visitor opens. qa.site_checks.site_pages leaves it out of the site-wide checks and its own check
+# (digest/csp, tests/test_digest_site_checks.py) holds it instead; the page-wide tests here do the same.
+GEO_FRAME = "digest/geo-frame.html"
+DIGEST = "digest/"                     # the Digest's pages (switch on): their own header variant, notice and policy
+
+
+def site_pages_of(out: Path) -> dict[str, str]:
+    """{site path: html} of every page a visitor opens under `out` (all but GEO_FRAME), as the `pages` fixture."""
+    return {p.relative_to(out).as_posix(): p.read_text(encoding="utf-8") for p in out.rglob("*.html")
+            if p.relative_to(out).as_posix() != GEO_FRAME}
+
+
 @pytest.fixture(scope="session")
 def pages(built):
-    return {p.relative_to(built).as_posix(): p.read_text(encoding="utf-8") for p in built.rglob("*.html")}
+    """Every page a visitor opens in the fixture build (all but GEO_FRAME), as the site checks see them."""
+    return {p.relative_to(built).as_posix(): p.read_text(encoding="utf-8") for p in built.rglob("*.html")
+            if p.relative_to(built).as_posix() != GEO_FRAME}
 
 
 def at_width(html: str, phone: bool) -> str:
