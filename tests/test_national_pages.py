@@ -356,7 +356,7 @@ def test_switch_on_changes_existing_pages_only_by_the_three_fragments(sites, pag
             assert after == before, rel
             continue
         text = after.decode()
-        root = "../" * rel.count("/")
+        root = "/" if rel == "404.html" else "../" * rel.count("/")     # the 404 page's links start at "/"
         menu = npg.menu_fragment(root, page_labels)
         assert text.count(menu) == 1, rel
         text = text.replace(menu, "", 1)
@@ -369,6 +369,7 @@ def test_switch_on_changes_existing_pages_only_by_the_three_fragments(sites, pag
         assert text == before.decode(), rel
     changed = [r for r in off if r.endswith(".html") and on[r] != off[r]]
     assert "index.html" in changed and "about.html" in changed and "method.html" in changed
+    assert "404.html" in changed            # the Menu group is on every page, the 404 page's root-absolute one too
 
 
 def test_method_page_names_the_digest_keys_and_links_how(sites, page_labels):
@@ -424,8 +425,13 @@ def test_fragment_insertion_fails_closed():
         npg.apply_site_fragments({"method.html": "<p>no sentence</p>"}, labels)
     with pytest.raises(npg.NationalBuildError):
         npg.apply_site_fragments({"method.html": npg.METHOD_SENTENCE * 2}, labels)
-    with pytest.raises(npg.NationalBuildError):
-        npg.menu_fragment("/", labels)
+    for bad in ("//", "/a/", "../x/", "./", "/../", ""):      # a run of '../', or exactly "/" (the 404 page); "" is the root
+        if bad == "":
+            assert 'href="digest/index.html"' in npg.menu_fragment(bad, labels)
+            continue
+        with pytest.raises(npg.NationalBuildError):
+            npg.menu_fragment(bad, labels)
+    assert 'href="/digest/index.html"' in npg.menu_fragment("/", labels)
 
 
 # --- CSP per file (section 6, 4.0) ---------------------------------------------------------------------------------
@@ -852,7 +858,15 @@ def test_morning_note_and_full_pages_only_on_clarksville_bodies(tmp_path, loaded
                                   checked_at=BUILT_AT)
     site = _SITE_CTX()
     site["morning_note"] = {"signup_href": "alerts.html#note"}
+    # the full Daylight link only to a page this build wrote (npg.built_page): none yet, then the county's agendas
+    out = tmp_path / "bare"
+    npg.build_national(out, build_mod.make_env(), site, directory, flags, labels, page_labels, feeds,
+                       built_at=BUILT_AT, counter=None)
+    html = (out / "digest" / "tn" / f"{COUNTY_ID}.html").read_text(encoding="utf-8")
+    assert 'href="../../alerts.html#note"' in html and "meetings/agendas.html" not in html
     out = tmp_path / "site"
+    (out / "meetings").mkdir(parents=True)
+    (out / "meetings" / "agendas.html").write_text("<!doctype html>\n", encoding="utf-8")
     npg.build_national(out, build_mod.make_env(), site, directory, flags, labels, page_labels, feeds,
                        built_at=BUILT_AT, counter=None)
     html = (out / "digest" / "tn" / f"{COUNTY_ID}.html").read_text(encoding="utf-8")

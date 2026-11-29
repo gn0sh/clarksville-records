@@ -122,7 +122,8 @@ FIELD_RE = re.compile(r"\{([a-z]+)\}")
 
 # The three fragments added to existing pages (7a (b), (c); design 9a): fixed text but for the page's own `root` prefix.
 MENU_ANCHOR = "    </ul>\n  </nav>\n</footer>"
-MENU_ROOT_RE = re.compile(r'<nav id="site-nav" class="site-nav" aria-label="All pages" data-root="((?:\.\./)*)"')
+# data-root: a run of "../", or "/" on the 404 page (served for any address, so its links start at the site root)
+MENU_ROOT_RE = re.compile(r'<nav id="site-nav" class="site-nav" aria-label="All pages" data-root="((?:\.\./)*|/)"')
 FRONT_PAGE = "index.html"
 NOTE_INVITE_RE = re.compile(r'\s*<section class="note-invite".*?</section>', re.S)
 FRONT_START = '<section class="find" aria-labelledby="find-h">'
@@ -282,9 +283,10 @@ def label_html(text: str, href: str | None = None, *, ext: bool = False, sr: str
 # --- the three fragments on existing pages (7a) --------------------------------------------------------------------------
 
 def menu_fragment(root: str, labels: Mapping[str, str]) -> str:
-    """The Menu group, inserted as the last entry of the footer list that static/nav.js copies into the drawer."""
-    if not nat.ROOT_RE.fullmatch(root):
-        raise NationalBuildError(f"root must be a run of '../', not {root!r}")
+    """The Menu group, inserted as the last entry of the footer list that static/nav.js copies into the drawer.
+    `root`: the page's prefix, a run of '../', or '/' on the 404 page (its links start at the site root)."""
+    if root != "/" and not nat.ROOT_RE.fullmatch(root):
+        raise NationalBuildError(f"root must be a run of '../' or '/', not {root!r}")
     g = escape(labels["menu.group"])
     return (f'      <li><span class="nav-group">{g}</span>\n'
             f'        <ul class="nav-years" aria-label="{g}">\n'
@@ -739,8 +741,16 @@ class Pages:
         return [{"href": hrefs[k], "label": self.L[k]} for k in keys]
 
 
+def built_page(out_dir: Path, path: str) -> bool:
+    """True when the Clarksville build wrote the page at site path `path` ("city/" is city/index.html). A Clarksville
+    body's "full Daylight pages" link (daylight.full_url) is printed only then, so a build without that body's pages
+    (no city data, no county agendas: the fixture build) never links a missing file (the site checks' links)."""
+    rel = path + "index.html" if path.endswith("/") else path
+    return (out_dir / rel).is_file()
+
+
 def _gov_files(pages: "Pages", g: Mapping, feed: dict, flags: nat.GovFlags, labels: Mapping[str, str],
-               morning: str | None, today: date) -> tuple[str, str, str, str]:
+               morning: str | None, today: date, out_dir: Path) -> tuple[str, str, str, str]:
     """(page path, page HTML, JSON path, JSON text) of one covered government, from its bound feed only. The page
     prints only meetings dated `today` (the build day in the site's zone) or later, so a feed that has gone stale (a
     copied M2 file, an old run) never shows a past meeting as "coming up" or "Next meeting" (AC4.1); the JSON is the
@@ -759,7 +769,8 @@ def _gov_files(pages: "Pages", g: Mapping, feed: dict, flags: nat.GovFlags, labe
         newest=newest_day(feed.get("checked_at")),
         meetings=meetings, layout=meeting_layout(meetings), summary=page_summary(meetings, L),
         topic_note=any(e["topics"] for m in meetings for e in m["entries"]),
-        full_href=g["daylight"]["full_url"] if daylight else None, morning=morning if daylight else None)
+        full_href=g["daylight"]["full_url"] if daylight and built_page(out_dir, g["daylight"]["full_url"]) else None,
+        morning=morning if daylight else None)
     return rel, html, rel[:-len(".html")] + ".json", feed_json(feed)
 
 
@@ -799,13 +810,13 @@ def build_national(out_dir: Path, env, site: dict, directory: nat.Directory, fla
         gid = g["gov"]
         try:
             feed, n = bind_feed(feeds[gid], g)
-            gov_files[gid] = _gov_files(pages, g, feed, flags, labels, morning, today)
+            gov_files[gid] = _gov_files(pages, g, feed, flags, labels, morning, today, out_dir)
         except Exception as exc:
             _warn(g, RENDER_ERROR, exc)
             if states is not None:
                 states[gid] = RENDER_ERROR
             feed, _n = bind_feed(ncopy.stale_feed(g), g)
-            gov_files[gid] = _gov_files(pages, g, feed, flags, labels, morning, today)
+            gov_files[gid] = _gov_files(pages, g, feed, flags, labels, morning, today, out_dir)
         else:
             if bind_counts is not None:
                 bind_counts[gid] = n
