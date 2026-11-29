@@ -39,9 +39,13 @@ On Nov 29 the plan was ready 21 minutes in; the note then waited 63 minutes for 
    live on a real morning. Each change opened a new failure (dropped schedule run, safety refusal).
 5. **Verified by reading, not by running.** No fix was rehearsed on real data before it went live. PR #94 merged
    with no end-to-end run; PR #100 fixed one test while 9,000 still gate the note.
-6. **Complexity.** daily-update.yml is 1,955 lines (2,100+ with PR #98), and the `clock/` family has had four hits.
+6. **Steps sent to Brian unverified.** The same habit as cause 5, aimed at Brian: steps, menus and settings handed to
+   him without first running them or checking they exist. That sends him on wild goose chases. Rule (Brian, Nov 29):
+   prove every step yourself before it reaches him (run scripts on his PC up to the part only he can do, check that
+   each menu or setting really exists). If a step can't be verified, say so, and send one ask that works.
+7. **Complexity.** daily-update.yml is 1,955 lines (2,100+ with PR #98), and the `clock/` family has had four hits.
    Each fix added locks, and the locks became new failure points.
-7. **Possible hidden collector gaps.** Issue #70 (RPC step failed) has 6 comments, and RPC's newest first fetch is
+8. **Possible hidden collector gaps.** Issue #70 (RPC step failed) has 6 comments, and RPC's newest first fetch is
    Nov 18. A collector that fails can show up as a green "nothing new". Judgment call, medium confidence.
 
 ## The fix (in order)
