@@ -20,7 +20,8 @@
 # Refuses, changing nothing: a cloud session or CI; an origin (fetch or push URL, as git expands it) that is not
 #   github.com/gn0sh/clarksville-records (git reads main and pushes the seed there; gh writes that repository); a seed that differs from the pins; main's pin not this seed's
 #   digest; a scripts\national-data-ruleset.json that is not main's copy, or that is not exactly "no deletion, no force
-#   push, no bypass, national-data only"; gh signed in as anyone but gn0sh; more than one ruleset of R-N's name; a national-data whose history does not start at the seed (its one
+#   push, no bypass, national-data only"; gh signed in as anyone but gn0sh; more than one ruleset of R-N's name, or one
+#   that is not for branch national-data alone (never written over); a national-data whose history does not start at the seed (its one
 #   root commit must be the seed: anything else is the team's to check, and a reset is Brian's, hard stop 2); a failed
 #   read.
 # Then it reads everything back: exactly one ruleset of R-N's name, equal to the file; the rules on national-data, from
@@ -397,6 +398,12 @@ if ($Check) {
         if (-not (Extras $script:liveRs) -and $liveNow -ceq (CanonRs $rsBody)) {
             Write-Host "R-N: ruleset $ids matches scripts\national-data-ruleset.json; not written."
         } else {
+            # a ruleset of R-N's name that is not for national-data alone is not R-N: never written over (national-setup/
+            # put-over-same-name)
+            $tLive = Canon $script:liveRs.target; $incLive = Canon $script:liveRs.conditions.ref_name.include
+            if ($tLive -cne '"branch"' -or $incLive -cne '["refs/heads/national-data"]') {
+                Refuse "ruleset $ids is named '$($env:ND_NAME)' but is not for branch national-data alone (target $($tLive.Trim('"')), include $incLive): it is not R-N, so it is not written over; rename or delete it in Settings > Rules > Rulesets, then run this again"
+            }
             Write-Host "R-N: ruleset $ids differs from scripts\national-data-ruleset.json, updating it."
             gh api -X PUT "repos/$repo/rulesets/$ids" --input $rsfile --silent
             if ($LASTEXITCODE -ne 0) { Stopped "updating R-N (ruleset $ids) failed (see the message above); it may be unchanged" }

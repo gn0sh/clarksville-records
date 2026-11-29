@@ -554,6 +554,28 @@ def test_a_differing_ruleset_is_restored_and_check_reports_it(tmp_path):
     assert fx.head() == SEED_COMMIT and "ruleset 7 blocks its deletion" in _last(r)
 
 
+@pytest.mark.parametrize("over, shown", [
+    ({"target": "tag"}, "target tag, include [\"refs/heads/national-data\"]"),
+    ({"conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}}},
+     "target branch, include [\"~DEFAULT_BRANCH\"]"),
+    ({"conditions": {"ref_name": {"include": ["refs/heads/national-data", "refs/heads/main"], "exclude": []}}},
+     "target branch, include [\"refs/heads/national-data\",\"refs/heads/main\"]"),
+    ({"conditions": {}}, "target branch, include null"),
+])
+def test_a_ruleset_of_the_name_for_anything_else_is_never_written_over(tmp_path, over, shown):
+    """Same name, but not for branch national-data alone: not R-N, so no PUT and no push (national-setup/
+    put-over-same-name); -Check reports it as differing."""
+    fx = Fx(tmp_path, rulesets=[_rs(**over)])
+    r = fx.run()
+    assert r.returncode == 1 and _last(r) == (
+        "REFUSED: ruleset 7 is named 'national-data: no deletion or force push' but is not for branch national-data "
+        "alone (%s): it is not R-N, so it is not written over; rename or delete it in Settings > Rules > Rulesets, "
+        "then run this again. Nothing was changed on GitHub." % shown), r.stdout
+    assert fx.writes() == [] and fx.head() is None
+    r = fx.run("--check")
+    assert r.returncode == 1 and "NOT OK: R-N: ruleset 7 does not match" in r.stdout and fx.writes() == []
+
+
 def test_two_rulesets_of_the_name_are_refused(tmp_path):
     fx = Fx(tmp_path, rulesets=[_rs(7), _rs(8)])
     r = fx.run()
@@ -809,7 +831,9 @@ def test_both_twins_share_the_lines_filters_and_helpers():
                "(a refused or failed read counts as NOT OK)", "problem(s) above. Nothing was changed on GitHub.",
                "refs/national-setup/main", "this checkout has no remote origin: run this in a clone of github.com/",
                "(https://github\\.com/|git@github\\.com:|ssh://git@github\\.com/)gn0sh/clarksville-records(\\.git)?/?$",
-               "fetch URL", "push URL", "not github.com/", "get-url", "--push", "--all",
+               "fetch URL", "push URL", "but is not for branch national-data alone (target ",
+               "it is not R-N, so it is not written over; rename or delete it in Settings > Rules > Rulesets",
+               "not github.com/", "get-url", "--push", "--all",
                "commit.gpgSign=false", "i18n.commitEncoding=UTF-8", "--no-gpg-sign", "--no-filters",
                "--cacheinfo", "ls-remote", "--exit-code", "--max-parents=0"]:
         assert ln in sh, ln
