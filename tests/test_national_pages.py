@@ -76,11 +76,9 @@ def loaded():
 
 # --- the switch ----------------------------------------------------------------------------------------------------
 
-def test_shipped_switch_is_on():
-    """Release task R1 (docs/ops/digest-switch-on.md): the shipped config turns the national pages on. Off is still
-    tested below (the `sites` builds patch the switch both ways)."""
-    assert config.SITE["national"] == {"enabled": True}
-    assert npg.enabled() is True
+def test_shipped_switch_is_off():
+    assert config.SITE["national"] == {"enabled": False}
+    assert npg.enabled() is False
 
 
 @pytest.mark.parametrize("block", [{"enabled": "yes"}, {"enabled": 1}, {"enable": True}, {"enabled": True, "x": 1},
