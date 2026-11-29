@@ -286,6 +286,8 @@ CASES = {
                                 [f"FAILED for {DAY} at update / Collect (polite fetch, parse, verify)"]),
     "nov-29-quiet": (_route(NOTE_STATUS="no-send", NOTE_EMAILS="0", NOTE_DATE=DAY, NOTE_REASON="quiet"), None,
                      [f"NOTHING NEW for {DAY}: no new records on your lists"]),
+    "unselectable": (_route(NOTE_STATUS="no-send", NOTE_EMAILS="0", NOTE_DATE=DAY, NOTE_REASON="unselectable"), None,
+                     [f"NOTHING NEW for {DAY}: no new records on your lists"]),
     "sent-day": (_route(NOTE_STATUS="sent", NOTE_EMAILS="3", NOTE_DATE="2026-11-26", NOTE_REASON="ok"), None,
                  ["SENT: 3 email(s) for 2026-11-26"]),
     "claimed-zero": (_route(NOTE_STATUS="claimed", NOTE_EMAILS="0", NOTE_DATE=DAY, NOTE_REASON="ok"), None,
