@@ -18,3 +18,17 @@ Run these from the repository folder and paste the output in the pull request (p
 5. Build and site checks:
    `python -m sitegen --facts data/facts.json --out build/site`, then
    `python -m qa.site_checks --site build/site --facts data/facts.json --store data/store --no-browser`.
+
+## Morning note rehearsal (note-reliability)
+
+Any pull request that touches `sender/`, `sitegen/morning*.py`, `config/site.yml` or the morning note path of
+`.github/workflows/daily-update.yml` (the "Plan the morning note" step, the note job) must paste the output of:
+
+    python scripts/note-replay.py --days 7
+
+after step 2 (it needs `data/`). It builds the real site once (about a minute; `--full` builds each day, slower)
+and runs, for each of the last 7 days, the plan stage and the dry-run deliver stage exactly as the workflow runs them,
+then the live deliver logic against the tests' in-memory provider (`qa/fake_provider.py`) at 06:50 that day, with
+made-up subscribers. No network, no secret. One line per day: `SENT-WOULD n edition(s), m entries`,
+`NOTHING NEW (quiet|backfill)` or `FAIL <stage>: <error>`; any FAIL exits 1 and blocks the merge. Other days:
+`--date YYYY-MM-DD` (repeatable); keep the sites and plans to read: `--keep <empty folder>`.
