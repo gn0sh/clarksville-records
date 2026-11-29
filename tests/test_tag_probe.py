@@ -162,6 +162,8 @@ def run(http, capsys, argv=(), answers=("yes", "yes"), address=ADDR, env=None):
 
     def ask(prompt):
         prompts.append(prompt)
+        if typed == [None]:
+            raise AssertionError("asked for an address under --pick")
         return typed.pop(0)
 
     code = tp.main(list(argv), env={tp.KEY_ENV: KEY} if env is None else env, opener=http,
@@ -595,7 +597,7 @@ def test_restore_tags_and_dry_run_do_not_mix(capsys):
         tp.main(["--dry-run", "--restore-tags", "note-a"], env={tp.KEY_ENV: KEY}, ask=lambda _p: ADDR)
 
 
-@pytest.mark.parametrize("address", ["", "not-an-address", "a/b@example.com", "a..b@example.com", "x@y",
+@pytest.mark.parametrize("address", ["not-an-address", "a/b@example.com", "a..b@example.com", "x@y",
                                      "a@b.com\r\nHost: evil", "a%40b@example.com"])
 def test_bad_addresses_are_refused_before_any_request(capsys, address):
     http = FakeButtondown([person()])
@@ -603,13 +605,31 @@ def test_bad_addresses_are_refused_before_any_request(capsys, address):
                    sleep=lambda _s: None)
     cap = capsys.readouterr()
     assert code == 2 and http.requests == [] and http.form_posts == []
-    assert address.strip() == "" or address not in cap.out + cap.err
+    assert address not in cap.out + cap.err
 
 
 def test_needs_key(capsys):
-    assert tp.main([], env={}, ask=lambda _p: ADDR) == 2
-    assert tp.main([], env={tp.KEY_ENV: "short"}, ask=lambda _p: ADDR) == 2
-    assert "short" not in capsys.readouterr().err
+    def no_request(*_a, **_k):
+        raise AssertionError("a request without a key")
+    for env, typed in (({}, ""), ({}, "short"), ({tp.KEY_ENV: "short"}, KEY)):
+        prompts = []
+        code = tp.main([], env=env, opener=no_request, ask=lambda _p: ADDR,
+                       ask_key=lambda p, typed=typed: prompts.append(p) or typed)
+        assert code == 2 and len(prompts) == (0 if env else 1)
+    cap = capsys.readouterr()
+    assert "short" not in cap.out + cap.err and "or type it when asked (nothing was sent)" in cap.err
+
+
+def test_a_key_typed_hidden_is_used_when_the_environment_has_none(capsys):
+    http = FakeButtondown([person()])
+    prompts = []
+    code = tp.main(["--dry-run"], env={}, opener=http, ask=lambda _p: ADDR, confirm=lambda _t: "",
+                   sleep=lambda _s: None, monotonic=lambda: 1000.0, ask_key=lambda p: prompts.append(p) or KEY)
+    cap = capsys.readouterr()
+    no_address_in(cap.out + cap.err)
+    assert code == 0 and "dry run: nothing was posted or changed" in cap.out
+    assert prompts == ["Buttondown API key (typed hidden, never shown or saved): "]
+    assert all(r[2].get("authorization") == f"Token {KEY}" for r in http.requests)
 
 
 @pytest.mark.parametrize("fault, text", [
@@ -865,3 +885,155 @@ def test_the_after_post_line_follows_a_refused_post_too(capsys):
     http = FakeButtondown([person()], form="none", form_status=400, location=None)
     code, out, _err, _s, _a = run(http, capsys, answers=("yes", "no"))
     assert code == 0 and tp.AFTER_POST in out and FIX_CMD in out
+
+
+# national/tag-probe-pick: no address typed, the probe picks the one team inbox that qualifies
+GMAIL_SUB = "sub_0005"
+OTHER = "someone.else@example.org"                     # not a team inbox: never in the table
+
+
+def gmail_person(tags=TAGS, **kw):
+    return person(tags=tags, email=GMAIL_ADDR, id_=GMAIL_SUB, **kw)
+
+
+def picked(http, capsys, argv=("--pick",), answers=("yes", "yes")):
+    """A pick run: with --pick no address prompt at all; the masked table, never an address."""
+    code, out, err, sleeps, asked = run(http, capsys, argv, answers=answers, address=None)
+    assert "probe.person" not in out + err and "someone.else" not in out + err
+    return code, out, err, sleeps, asked
+
+
+def table(out):
+    return [ln for ln in out.splitlines() if re.match(r"  \d+\. ", ln)]
+
+
+def first_by_hash():
+    return min((sha(ADDR), SUB), (sha(GMAIL_ADDR), GMAIL_SUB))
+
+
+def test_pick_one_qualifying_row_is_used_through_the_exact_path(capsys):
+    http = FakeButtondown([person(), person(email=OTHER, id_="sub_0007")])
+    code, out, err, _s, asked = picked(http, capsys, ("--dry-run", "--pick"))
+    assert code == 0, err
+    assert table(out) == [f"  1. {MASKED}: exact rows 1, variants 0, note- tag yes, type regular -> qualifies"]
+    assert out.startswith("team inbox rows in Buttondown (1, in a fixed order):\n")
+    assert "picked row 1: the only one that qualifies\n" + MATCHED in out
+    assert "dry run: nothing was posted or changed" in out and asked == []
+    # the pick's one unfiltered listing, then the exact path: filtered lookup, read by id, unfiltered variant check
+    paths = [(urlsplit(r[1]).path, urlsplit(r[1]).query) for r in http.requests]
+    assert paths == [("/v1/subscribers", ""), ("/v1/subscribers", f"email_address={ADDR.replace('@', '%40')}"),
+                     (f"/v1/subscribers/{SUB}", ""), ("/v1/subscribers", "")]
+    assert http.form_posts == [] and http.calls("PATCH") == []
+
+
+def test_pick_is_the_default_when_the_address_prompt_is_left_empty(capsys):
+    http = FakeButtondown([person()], form="adds")
+    code, out, err, _s, asked = run(http, capsys, address="")
+    assert code == 0, err
+    assert "picked row 1: the only one that qualifies" in out and "RESTORED" in out
+    assert len(asked) == 1 and "Post the live form once" in asked[0]       # the same typed "yes" before the post
+    (_m, fields, _h, _t), = http.form_posts
+    assert fields == [("email", ADDR), ("tag", "req-probe")]
+    assert http.subs[SUB]["tags"] == TAGS
+
+
+def test_pick_still_needs_yes_before_posting(capsys):
+    http = FakeButtondown([person()])
+    code, out, _err, _s, asked = picked(http, capsys, answers=("no",))
+    assert code == 0 and "stopped: nothing was posted or changed" in out and len(asked) == 1
+    assert out.index("picked row 1") < out.index(MATCHED) < out.index("subscriber found: confirmed")
+    assert http.form_posts == [] and http.calls("PATCH") == []
+
+
+def test_pick_one_of_two_rows_qualifies(capsys):
+    http = FakeButtondown([person(), gmail_person(tags=["req-county-47125"])])
+    code, out, err, _s, _a = picked(http, capsys, ("--dry-run", "--pick"))
+    assert code == 0, err
+    rows = table(out)
+    assert len(rows) == 2 and sum(r.endswith("-> qualifies") for r in rows) == 1
+    assert any("pro***@gmail.com (no + part)" in r and "does not qualify (no note- tag)" in r for r in rows)
+    assert "the only one that qualifies" in out and MATCHED in out
+
+
+def test_pick_several_qualifying_uses_the_first_by_hash_and_says_so(capsys):
+    http = FakeButtondown([gmail_person(), person()], form="adds")
+    code, out, err, _s, _a = picked(http, capsys)
+    assert code == 0, err
+    first_hash, first_id = first_by_hash()
+    rows = table(out)
+    assert len(rows) == 2 and all(r.endswith("-> qualifies") for r in rows)
+    assert "picked row 1: 2 rows qualify, so the first in the fixed order (sorted by hash) is used" in out
+    want = ADDR if first_id == SUB else GMAIL_ADDR
+    assert f"matched exactly one subscriber: {tp.mask(want)}" in out
+    (_m, fields, _h, _t), = http.form_posts
+    assert fields[0] == ("email", want)
+    assert [urlsplit(r[1]).path for r in http.calls("PATCH")] == [f"/v1/subscribers/{first_id}"]
+
+
+def test_pick_order_is_fixed_whatever_the_listing_order(capsys):
+    outs = []
+    for subs in ([gmail_person(), person()], [person(), gmail_person()]):
+        code, out, _err, _s, _a = picked(FakeButtondown(subs), capsys, ("--dry-run", "--pick"))
+        assert code == 0
+        outs.append(out)
+    assert outs[0] == outs[1]
+
+
+@pytest.mark.parametrize("subs, why", [
+    ([person(), variant("probe.person+digest1@example.com")], "1 variant"),
+    ([plus_person()], "no note- tag"),
+    ([person(tags=["req-county-47125"])], "no note- tag"),
+    ([person(type_="unactivated")], "type not regular"),
+    ([person(tags=["note-zoning", "req-probe"])], "already has req-probe"),
+    ([person(), {**person(email="probe.person@EXAMPLE.com"), "id": "sub_0003"}], "2 exact rows"),
+])
+def test_pick_refuses_when_nothing_qualifies(capsys, subs, why):
+    http = FakeButtondown(subs, form="replaces", form_lands="variant")
+    code, out, err, _s, asked = picked(http, capsys)
+    assert code == 1 and asked == []
+    rows = table(out)
+    assert rows and not any(r.endswith("-> qualifies") for r in rows) and any(why in r for r in rows)
+    assert "no team inbox row qualifies" in err and "nothing was posted or changed" in err
+    # nothing posted, nothing changed, nothing read beyond the one listing
+    assert [r[0] for r in http.requests] == ["GET"] and urlsplit(http.requests[0][1]).query == ""
+    assert http.form_posts == [] and http.calls("PATCH") == []
+    assert "picked" not in out and "matched" not in out
+
+
+def test_the_first_team_inbox_case_is_refused_with_both_reasons(capsys):
+    # the Nov 29 case: the inbox's only row is its "+digest1" variant beside the exact row without a note- tag
+    http = FakeButtondown([person(tags=["req-county-47125"]), plus_person()])
+    code, out, err, _s, _a = picked(http, capsys, ("--dry-run", "--pick"))
+    assert code == 1 and "no team inbox row qualifies" in err
+    rows = table(out)
+    assert len(rows) == 2 and all("1 variant" in r and "no note- tag" in r for r in rows)
+    assert any("has a + part" in r for r in rows) and any("(no + part)" in r for r in rows)
+
+
+def test_pick_with_no_team_row_refuses(capsys):
+    http = FakeButtondown([person(email=OTHER)])
+    code, out, err, _s, _a = picked(http, capsys)
+    assert code == 1 and out == "" and "shows no row at a team inbox" in err and "nothing was posted" in err
+    assert http.form_posts == [] and len(http.requests) == 1
+
+
+@pytest.mark.parametrize("fault, text", [
+    (Resp(401, {"detail": ADDR}), "Buttondown refused the key (check it)"),
+    (OSError("reset " + ADDR + " " + KEY), "could not list the subscribers to pick a team inbox"),
+    (Resp(200, {"results": [{"id": "sub_0001"}], "next": None, "count": 1}),
+     "could not list the subscribers to pick a team inbox"),
+])
+def test_pick_listing_errors_are_fixed_text(capsys, fault, text):
+    http = FakeButtondown([person()], faults={("GET", "/subscribers"): [fault]})
+    code, out, err, _s, _a = picked(http, capsys)
+    assert code == 1 and out == "" and err == f"error: {text} (nothing was posted or changed)\n"
+    assert http.form_posts == []
+
+
+@pytest.mark.parametrize("argv, address", [(["--pick", "--restore-tags", "note-a"], None),
+                                           (["--restore-tags", "note-a"], "")])
+def test_restore_tags_never_picks(capsys, argv, address):
+    http = FakeButtondown([person()])
+    code, out, err, _s, _a = run(http, capsys, argv, address=address)
+    assert code == 2 and out == "" and "--restore-tags needs the address typed" in err
+    assert http.requests == [] and http.form_posts == []

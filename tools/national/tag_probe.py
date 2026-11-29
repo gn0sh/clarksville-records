@@ -2,9 +2,12 @@
 subscriber's tags? (architecture daylight-national, risk R-A: if it replaces, the morning-note `note-` tags are wiped.)
 
 Run ONCE, on Brian's PC, against the LIVE `daylight` newsletter, with ONE team address that is already a confirmed
-subscriber and holds at least one `note-` tag. It needs his Buttondown key in the environment variable
-BUTTONDOWN_API_KEY. Steps in PowerShell, from the repository folder; the key and the address are typed hidden
-(the address once per run) and never on a command line, so neither is in the shell history:
+subscriber and holds at least one `note-` tag. The simplest way: double-click scripts\\pc\\digest-tag-probe.cmd. It
+runs `--dry-run --pick` and, only if that ends well, the real run with `--pick`; each asks for the key typed hidden
+(getpass) and picks the team inbox itself (below), so nothing is typed but the key and "yes". By hand: the key comes
+from the environment variable BUTTONDOWN_API_KEY, or, when that is not set, is asked for typed hidden. Steps in
+PowerShell, from the repository folder; the key and the address are typed hidden (the address once per run; press
+Enter on it to let the probe pick) and never on a command line, so neither is in the shell history:
     python -m pip install -r requirements.txt          (once; into the Python itself, not --user: -I skips the user folder)
     $env:BUTTONDOWN_API_KEY = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString "Buttondown key")).Password
     python -I tools\\national\\tag_probe.py --dry-run      (finds the subscriber and reads its tags; changes nothing;
@@ -44,6 +47,16 @@ the exact row reads NO-CHANGE. So before the confirmation (and in the dry run) i
 and refuses, nothing posted, when any row other than the exact one has the same bare form, or when that listing does
 not show the exact row. The refusal names the reason and a count, never an address. `--restore-tags` posts nothing
 and writes only by the exact row's id, so it skips this check.
+
+Pick (national/tag-probe-pick; the first team inbox had a "+" variant and no note- tag, and Brian should not have to
+guess which inbox to type): with `--pick`, or when the address prompt is left empty, it lists GET /v1/subscribers once,
+unfiltered, keeps the rows whose bare form hashes into TEAM_INBOX_SHA256 and prints one masked line per row: its exact
+row count, its variant count (same bare form, not exactly it), whether it has a note- tag, and its type. A row
+qualifies when it is the only exact row, has no variant, has a note- tag, is regular, and has no req-probe tag yet.
+Exactly one: it is used. Several: the first in a fixed order (sorted by the hash, then the id) is used, and it says
+so. None: it refuses with the table, nothing posted or changed. The chosen row's address then goes through the same
+exact-match path as a typed one (the same checks, the masked confirmation and the typed "yes" before the post).
+`--restore-tags` never picks (after a REPLACES the right row no longer qualifies): it needs the address typed.
 
 It never prints, logs or writes the full address or the key and writes no file. It prints the address masked as above,
 the subscriber's tag names (a team address: note- and req- names) and metadata key counts, never metadata values. The
@@ -246,6 +259,57 @@ class ProbeButtondown(Buttondown):
         return row
 
 
+def pick_rows(rows: list) -> list[dict]:
+    """The team-inbox rows of one unfiltered listing, judged for the probe (national/tag-probe-pick), in a fixed order:
+    by the bare form's hash, then by id. Each: {"address", "hash", "exact", "variants", "note", "type", "probe",
+    "usable", "ok"}. A row without an address fails the whole listing: it could hide a variant."""
+    t = "/subscribers"
+    groups: dict[str, list[tuple[str, dict]]] = {}
+    for raw in rows:
+        if not isinstance(raw, dict):
+            raise _fail("GET", t, "a subscriber that is not an object")
+        said = raw["email_address"] if "email_address" in raw else raw.get("email")
+        if not isinstance(said, str) or said.count("@") != 1:
+            raise _fail("GET", t, "a subscriber without an address")
+        h = hashlib.sha256(bare(said).encode("utf-8")).hexdigest()
+        if h in TEAM_INBOX_SHA256:
+            groups.setdefault(h, []).append((said, _reduce_subscriber(raw, "GET", t)))
+    out = []
+    for h in sorted(groups):
+        members = groups[h]
+        for said, row in sorted(members, key=lambda m: m[1]["id"]):
+            exact = sum(1 for s, _r in members if same_address(s, said))
+            tags = row.get("tags") or []
+            note = any(x.startswith(NOTE_PREFIX) for x in tags)
+            usable = bool(_EMAIL.fullmatch(said)) and ".." not in said
+            item = {"address": said, "hash": h, "exact": exact, "variants": len(members) - exact, "note": note,
+                    "type": row.get("type"), "probe": PROBE_TAG in tags, "usable": usable}
+            item["ok"] = (exact == 1 and item["variants"] == 0 and note and item["type"] == "regular"
+                          and not item["probe"] and usable)
+            out.append(item)
+    return out
+
+
+def pick_line(i: int, item: dict) -> str:
+    """One masked table line: never the address, only mask() of it."""
+    why = []
+    if item["exact"] != 1:
+        why.append(f"{item['exact']} exact rows")
+    if item["variants"]:
+        why.append(f"{item['variants']} variant{'s' if item['variants'] != 1 else ''}")
+    if not item["note"]:
+        why.append("no note- tag")
+    if item["type"] != "regular":
+        why.append("type not regular")
+    if item["probe"]:
+        why.append(f"already has {PROBE_TAG}")
+    if not item["usable"]:
+        why.append("an address the probe cannot use")
+    verdict_ = "qualifies" if item["ok"] else f"does not qualify ({', '.join(why)})"
+    return (f"  {i}. {mask(item['address'])}: exact rows {item['exact']}, variants {item['variants']}, note- tag "
+            f"{'yes' if item['note'] else 'no'}, type {name(str(item['type']))} -> {verdict_}")
+
+
 def post_form(opener, address: str) -> tuple[int, str]:
     """POST the public form once: `email`, then one `tag` (the national page's fields and order), with the page's
     Origin and no Referer. Returns (HTTP status, the Location path or a placeholder): a 302 is Buttondown's answer for
@@ -333,11 +397,13 @@ def _same_meta(before, after) -> bool:
 
 
 def manual_fix(original: list[str], when: str = "") -> list[str]:
-    """The exact fix: one copy-paste command (key still set) and the same list for the dashboard."""
+    """The exact fix: one copy-paste command (it asks for the key unless it is set) and the same list for the
+    dashboard."""
     names = sorted(set(original))
     lines = []
     if all(_NAME.fullmatch(t) for t in names):
-        lines.append(f"manual fix{when} (PowerShell, key still set; type the address when asked): "
+        lines.append(f"manual fix{when} (PowerShell, from the repository folder; type the key if asked, and the "
+                     "address shown masked above, in full, when asked): "
                      f"{RUN_STEP} --restore-tags \"{','.join(names)}\"")
     lines.append(f"or in Buttondown, open this subscriber and set its tags to exactly these {len(names)}: "
                  f"{', '.join(name(t) for t in names)} (remove {PROBE_TAG} if it is there)")
@@ -386,8 +452,34 @@ def _tags(row: dict) -> list[str]:
 def _ask_address(ask) -> str | None:
     """The address, typed once (hidden); None when nothing was typed. A typo cannot pick another record unnoticed:
     only an exact match is used, and it is shown masked before anything changes."""
-    typed = (ask("Team test address (typed hidden, shown masked before anything changes): ") or "").strip()
+    typed = (ask("Team test address (typed hidden, shown masked before anything changes; press Enter to let the "
+                 "probe pick the team inbox): ") or "").strip()
     return typed or None
+
+
+def _pick(bd: Buttondown, sleep) -> tuple[str | None, str | None]:
+    """(the chosen address, None) or (None, the refusal text). Prints the masked table and the choice."""
+    try:
+        rows = pick_rows(_patient(lambda: bd._listing("/subscribers", "/subscribers"), sleep))
+    except (Exception, KeyboardInterrupt) as e:      # noqa: BLE001  fixed text only
+        return None, _api_error(e, "list the subscribers to pick a team inbox") + " (nothing was posted or changed)"
+    if not rows:
+        return None, ("the subscriber list shows no row at a team inbox; sign a team inbox up on the Alerts form "
+                      "first (nothing was posted or changed)")
+    print(f"team inbox rows in Buttondown ({len(rows)}, in a fixed order):")
+    for i, item in enumerate(rows, 1):
+        print(pick_line(i, item))
+    good = [(i, item) for i, item in enumerate(rows, 1) if item["ok"]]
+    if not good:
+        return None, ("no team inbox row qualifies (it needs exactly one row, no variant, a note- tag, type regular "
+                      f"and no {PROBE_TAG}); fix one in Buttondown or on the Alerts form, see the table above "
+                      "(nothing was posted or changed)")
+    (i, item) = good[0]
+    if len(good) == 1:
+        print(f"picked row {i}: the only one that qualifies")
+    else:
+        print(f"picked row {i}: {len(good)} rows qualify, so the first in the fixed order (sorted by hash) is used")
+    return item["address"], None
 
 
 def _confirm(confirm, text: str) -> bool:
@@ -443,9 +535,9 @@ def _settle(bd, sub_id, original, reads, sleep, gap):
 
 
 def main(argv: list[str] | None = None, env=None, opener=None, ask=None, confirm=None, sleep=time_mod.sleep,
-         monotonic=time_mod.monotonic) -> int:
-    """`opener`, `ask(prompt)` (the hidden address prompt), `confirm(prompt)`, `sleep` and `monotonic` are for
-    tests."""
+         monotonic=time_mod.monotonic, ask_key=None) -> int:
+    """`opener`, `ask(prompt)` (the hidden address prompt), `confirm(prompt)`, `sleep`, `monotonic` and
+    `ask_key(prompt)` (the hidden key prompt, used only when the environment holds no key) are for tests."""
     ap = argparse.ArgumentParser(
         prog="tag_probe.py",
         description=("Q2 probe (risk R-A). Run ONCE on Brian's PC, against the LIVE daylight newsletter, with ONE team "
@@ -456,33 +548,57 @@ def main(argv: list[str] | None = None, env=None, opener=None, ask=None, confirm
                      "(prints RESTORED, or RESTORE FAILED with the exact fix). A NO-CHANGE is inconclusive until R-B's "
                      "live-page post. The address is typed hidden, once per run; only a subscriber with exactly that "
                      "address is used, shown masked before anything changes; the address and the key are never "
-                     "printed in full or written to a file."),
+                     "printed in full or written to a file. With --pick, or an empty address, it picks the team "
+                     "inbox itself: it lists the team inbox rows masked, uses the one that qualifies (several: the "
+                     "first by hash) and refuses when none does. The key comes from the environment or is typed "
+                     "hidden when asked."),
         epilog=STEPS)
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true",
                       help="find the subscriber and read its tags only: no form post, no change")
     mode.add_argument("--restore-tags", metavar="TAGS",
                       help="set the subscriber's tags to exactly this comma-separated list (the manual fix); no post")
+    ap.add_argument("--pick", action="store_true",
+                    help="do not ask for an address: pick the one team inbox that qualifies (the default when the "
+                         "address prompt is left empty); not with --restore-tags")
     args = ap.parse_args(argv)
+    if args.pick and args.restore_tags is not None:
+        return _err("--restore-tags needs the address typed, it never picks (nothing was sent)", 2)
     env = os.environ if env is None else env
     key = env.get(KEY_ENV, "")
+    if not key:
+        try:
+            key = ((ask_key or getpass.getpass)("Buttondown API key (typed hidden, never shown or saved): ")
+                   or "").strip()
+        except (EOFError, KeyboardInterrupt):
+            key = ""
     if not _KEY.fullmatch(key):
-        return _err(f"set {KEY_ENV} to your Buttondown API key", 2)
+        return _err(f"set {KEY_ENV} to your Buttondown API key, or type it when asked (nothing was sent)", 2)
     ask = ask or getpass.getpass
     confirm = confirm or input
-    try:
-        address = _ask_address(ask)
-    except (EOFError, KeyboardInterrupt):
-        return _err("no address typed", 2)
+    address = None
+    if not args.pick:
+        try:
+            address = _ask_address(ask)
+        except (EOFError, KeyboardInterrupt):
+            return _err("no address typed", 2)
+    opener = opener if opener is not None else make_opener()
+    last = None
     if address is None:
-        return _err("no address was typed (nothing was sent)", 2)
+        if args.restore_tags is not None:
+            return _err("--restore-tags needs the address typed, it never picks (nothing was sent)", 2)
+        picker = Buttondown(key, opener=opener, sleep=sleep, monotonic=monotonic)
+        address, why = _pick(picker, sleep)
+        if address is None:
+            return _err(why)
+        last = picker._last
     if not _EMAIL.fullmatch(address) or ".." in address:
         return _err("that is not a usable email address (nothing was sent)", 2)
     if not team_inbox(address):
         return _err("that address is not one of the team inboxes this probe may use; check it for a typo "
                     "(nothing was sent)", 2)
-    opener = opener if opener is not None else make_opener()
     bd = ProbeButtondown(key, address, opener=opener, sleep=sleep, monotonic=monotonic)
+    bd._last = last                                  # the pick's request counts for the pacing
 
     # 1. find exactly that address; refuse unless one subscriber has it, then read that one by its id
     try:
