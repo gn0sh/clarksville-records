@@ -830,7 +830,7 @@ def test_both_twins_share_the_lines_filters_and_helpers():
                "could not push the seed to national-data (see git's message above)",
                "(a refused or failed read counts as NOT OK)", "problem(s) above. Nothing was changed on GitHub.",
                "refs/national-setup/main", "this checkout has no remote origin: run this in a clone of github.com/",
-               "(https://github\\.com/|git@github\\.com:|ssh://git@github\\.com/)gn0sh/clarksville-records(\\.git)?/?$",
+               "(git@github\\.com:|https://github\\.com/|ssh://git@github\\.com/)gn0sh/clarksville-records(\\.git)?/?$",
                "fetch URL", "push URL", "but is not for branch national-data alone (target ",
                "it is not R-N, so it is not written over; rename or delete it in Settings > Rules > Rulesets",
                "not github.com/", "get-url", "--push", "--all",
