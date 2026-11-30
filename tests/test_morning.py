@@ -263,7 +263,9 @@ def test_zoning_matches_by_district_and_by_ward_never_neither(site):
     assert z16 in ids(morning.select(n, ["zoning"], {"district": 16, "ward": None}))
     assert z16 in ids(morning.select(n, ["zoning"], {"district": None, "ward": 3}))
     assert z16 not in ids(morning.select(n, ["zoning"], {"district": 15, "ward": 4}))
-    assert z16 not in ids(morning.select(n, ["zoning"], {}))
+    # audience-reach/default-signup-seatless: no seat stored at all takes every zoning entry, placed or not
+    zoning = {e["id"] for e in n["entries"] if "zoning" in e["lists"]}
+    assert ids(morning.select(n, ["zoning"], {})) == zoning and {z16, zo} <= zoning
     for d_ in range(1, 22):
         for w in range(1, 13):
             assert zo not in ids(morning.select(n, ["zoning"], {"district": d_, "ward": w}))
@@ -290,7 +292,8 @@ def test_seats_follow_the_body_of_each_stored_seat(site):
     county = {e["id"] for e in n["entries"] if e["seat_body"] == "district"}
     assert county and ids(morning.select(n, ["seats"], {"district": 3})) == county
     assert ids(morning.select(n, ["seats"], {"ward": 3})) == set()     # no council in this build
-    assert ids(morning.select(n, ["seats"], {})) == set()
+    # audience-reach/default-signup-seatless: no seat stored takes every entry on the seats list
+    assert ids(morning.select(n, ["seats"], {})) == {e["id"] for e in n["entries"] if "seats" in e["lists"]}
 
 
 def test_budget_and_contracts_by_membership_only(site):

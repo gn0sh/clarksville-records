@@ -26,7 +26,7 @@ _CACHE: dict = {}
 
 def cfg_with(enabled=True, site_url=SITE_URL, max_editions=500, **sender) -> dict:
     """The shipped config with the sender switched on and a site URL. Day D's RPC agenda (a real one, 27 cases
-    printing 7 districts and 3 wards) gives 191 editions; the plan stage no longer counts them (max_editions is the
+    printing 7 districts and 3 wards) gives 199 editions; the plan stage no longer counts them (max_editions is the
     deliver stage's, over editions that have a recipient)."""
     cfg = copy.deepcopy(config.SITE)
     cfg["alerts"]["site_url"] = site_url
@@ -338,7 +338,8 @@ def test_a_plan_over_the_size_ceiling_fails_the_run(msite, built, monkeypatch, t
 
 
 def test_the_fixtures_rpc_agenda_day_plans_with_the_shipped_config(msite, tmp_path, capsys):
-    """A real RPC agenda day (27 cases printing 7 districts and 3 wards) gives 191 editions and about 2.7 MB of
+    """A real RPC agenda day (27 cases printing 7 districts and 3 wards) gives 199 editions (191 before the
+    seatless shapes took every zoning and seats entry, audience-reach/default-signup-seatless) and about 2.7 MB of
     files: more than the old cap of 80 editions and the 2 MB artifact check, well under the ceiling. Every shape
     of that day fits under the shipped max_editions (400 since 2026-11-17), so even a whole list of distinct
     shapes is sent, not refused."""
@@ -347,7 +348,7 @@ def test_the_fixtures_rpc_agenda_day_plans_with_the_shipped_config(msite, tmp_pa
     cfg["morning_note"]["sender"]["enabled"] = True       # the shipped max_editions and everything else
     cfg["morning_note"]["sender"]["link_hosts"] += "," + TEST_HOSTS       # but the fixture's links
     built = plan_mod.build(msite, D, cfg)
-    assert 80 < len(built["plan"]["editions"]) == 191 < cfg["morning_note"]["sender"]["max_editions"]
+    assert 80 < len(built["plan"]["editions"]) == 199 < cfg["morning_note"]["sender"]["max_editions"]
     assert 2_000_000 < plan_mod.size_of(built) < common.MAX_PLAN_BYTES
     assert main(["plan", "--date", D.isoformat(), "--site", str(msite), "--out", str(tmp_path / "o"), "--rehearse"]) == 0
     assert (tmp_path / "o" / D.isoformat() / "plan.json").is_file()
@@ -450,5 +451,5 @@ def test_no_sender_module_imports_anything_that_can_open_a_connection(path):
 
 def test_the_sender_package_is_only_the_modules_this_task_defines():
     assert sorted(p.name for p in (ROOT / "sender").glob("*.py")) == [
-        "__init__.py", "__main__.py", "buttondown.py", "common.py", "deliver.py", "plan.py", "render.py",
+        "__init__.py", "__main__.py", "audience.py", "buttondown.py", "common.py", "deliver.py", "plan.py", "render.py",
         "settings.py"]

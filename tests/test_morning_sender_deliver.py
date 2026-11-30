@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from conftest import shipped_with
+from qa.fake_provider import Fake  # noqa: F401  (one copy: scripts/note-replay.py runs against it too)
 from sitegen import config
 from sender import common, deliver, plan as plan_mod, render, settings as settings_mod
 from test_morning import D, inputs  # noqa: F401
@@ -52,87 +53,6 @@ def sub(n: int, lists=("budget",), district=None, ward=None, type_="regular", **
         tags.append(f"{common.seat_tag_prefix('ward')}{ward}")
     return {"id": f"sub-{n:04d}-secret", "email_address": f"person{n}@example.com", "type": type_, "tags": tags,
             "metadata": dict(meta), "ip_address": "192.0.2.10", "notes": "made-up fixture person"}
-
-
-class Fake(deliver.Provider):
-    """An in-memory provider. `fail`: {method name: exception or [exceptions, then success]}."""
-
-    def __init__(self, subscribers=(), emails=(), fail=None, echo=None):
-        self.echo = echo        # echo(stored row) -> what create_email returns: a provider that stored something else
-        self.stuck = False      # unschedule() answers but the email stays scheduled
-        self.after_listing = None
-        self.unscheduled = []
-        self.subs = {s["id"]: copy.deepcopy(s) for s in subscribers}
-        self.email_rows = [copy.deepcopy(e) for e in emails]
-        self.fail = {k: (list(v) if isinstance(v, list) else v) for k, v in (fail or {}).items()}
-        self.calls, self.created, self.sent_drafts, self.keys = [], [], [], []
-
-    def _hit(self, name):
-        self.calls.append(name)
-        f = self.fail.get(name)
-        if isinstance(f, list):
-            if f:
-                e = f.pop(0)
-                if e is not None:
-                    raise e
-        elif f is not None:
-            raise f
-
-    def emails(self, since):
-        self._hit("emails")
-        self.since = since
-        return copy.deepcopy(self.email_rows)
-
-    def subscribers(self):
-        self._hit("subscribers")
-        rows = copy.deepcopy(list(self.subs.values()))
-        if self.after_listing:
-            self.after_listing(self.subs)       # what subscribers change between the listing and the writes
-        return rows
-
-    def subscriber(self, subscriber_id):
-        self._hit("subscriber")
-        return copy.deepcopy(self.subs.get(subscriber_id))
-
-    def set_metadata(self, subscriber_id, metadata, idempotency_key):
-        self._hit("set_metadata")
-        self.keys.append(idempotency_key)
-        self.subs[subscriber_id]["metadata"] = copy.deepcopy(metadata)
-
-    def create_email(self, payload, idempotency_key):
-        self._hit("create_email")
-        self.keys.append(idempotency_key)
-        row = {"id": f"em-{len(self.email_rows) + 1}", "status": payload["status"],
-               "metadata": copy.deepcopy(payload["metadata"]), "archival_mode": payload["archival_mode"]}
-        if "filters" in payload:
-            row["filters"] = copy.deepcopy(payload["filters"])
-        self.email_rows.append(row)
-        self.created.append(copy.deepcopy(payload))
-        return self.echo(copy.deepcopy(row)) if self.echo else copy.deepcopy(row)
-
-    def unschedule(self, email_id, idempotency_key):
-        self._hit("unschedule")
-        self.keys.append(idempotency_key)
-        self.unscheduled.append(email_id)
-        for row in self.email_rows:
-            if row["id"] == email_id:
-                if not self.stuck:
-                    row["status"] = "draft"
-                return copy.deepcopy(row)
-        return None
-
-    def send_draft(self, email_id, subscriber_ids, idempotency_key):
-        self._hit("send_draft")
-        self.keys.append(idempotency_key)
-        self.sent_drafts.append((email_id, list(subscriber_ids)))
-
-    def audience(self, payload) -> set:
-        """Who a created `stamp` email reaches, as the provider would work it out from its filter."""
-        rules = payload["filters"]["filters"]
-        assert payload["filters"]["predicate"] == "and" and payload["filters"]["groups"] == [] and len(rules) == 1
-        r = rules[0]
-        assert r["field"] == "subscriber.metadata.note_edition" and r["operator"] == "equals"
-        return {s["id"] for s in self.subs.values() if s["metadata"].get("note_edition") == r["value"]}
 
 
 @pytest.fixture(scope="module")
@@ -200,7 +120,7 @@ def test_a_plan_for_another_day_sends_nothing(plan, now):
         assert (res.code, res.status) == (3, "missed") and fake.calls == []            # still Nov 11 in the site's zone, but late
         return
     res, _ = go(plan, fake, now=now)
-    assert (res.code, res.status) == (0, "wrong-date") and fake.calls == []
+    assert (res.code, res.status) == (2, "wrong-date") and fake.calls == []      # F9: non-zero, so it is seen
 
 
 def test_the_day_is_judged_in_the_sites_zone_not_utc(plan):
@@ -230,7 +150,7 @@ def test_a_plan_with_another_time_zone_sends_nothing(plan):
 
 
 def test_max_editions_counts_only_editions_with_a_recipient_before_the_first_write(plan):
-    """The plan holds every edition any shape could get (191 on day D); max_editions bounds the emails this run
+    """The plan holds every edition any shape could get (199 on day D); max_editions bounds the emails this run
     would create, so it counts the editions that have a recipient, and stops before any write."""
     assert len(plan["editions"]) > 3
     for mode in ("stamp", "ids"):
@@ -245,7 +165,7 @@ def test_max_editions_counts_only_editions_with_a_recipient_before_the_first_wri
 
 def busy_day(plan, n: int = 190) -> list[dict]:
     """n made-up subscribers, each alone in an edition of their own: the busiest day we have measured (day D's real
-    RPC agenda, 27 cases printing 7 districts and 3 wards, plans 191 editions) with the whole list on."""
+    RPC agenda, 27 cases printing 7 districts and 3 wards, plans 199 editions) with the whole list on."""
     first = {}
     for sig, key in sorted(plan["signatures"].items()):
         first.setdefault(key, sig)
@@ -274,12 +194,14 @@ def test_a_190_edition_day_is_sent_whole_with_the_shipped_limits(plan, mode):
         assert sorted(len(ids) for _, ids in fake.sent_drafts) == [1] * 190
     # sender/run-time-budget: the run fits the note job. Every request at the client's pace (buttondown.py
     # MIN_INTERVAL, read from the file: this suite never imports the client): the busy day in under half the
-    # timeout, and a run at both caps (2 listings, 1 request per email, 2 per stamped recipient) inside it
+    # timeout, and a run at both caps (2 listings, 1 request per email, 3 per recipient: read by id, re-read, stamp)
+    # inside it at that pace only (with a 0.4 s round trip the caps do not fit: test_morning_sender_buttondown.py
+    # test_the_run_time_budget_counts_the_round_trip)
     pace = float(re.search(r"(?m)^MIN_INTERVAL = ([0-9.]+)", (ROOT / "sender" / "buttondown.py").read_text()).group(1))
     job = yaml.safe_load((ROOT / ".github" / "workflows" / "daily-update.yml").read_text(encoding="utf-8"))
     budget = job["jobs"]["note"]["timeout-minutes"] * 60 / 2
     assert pace > 0 and len(fake.calls) * pace < budget
-    assert (2 + shipped.max_editions + 2 * shipped.max_recipients) * pace < budget * 2
+    assert (2 + shipped.max_editions + 3 * shipped.max_recipients) * pace < budget * 2
     again, _ = go(plan, fake, s=settings(mode=mode))
     assert (again.status, again.editions, len(fake.created)) == ("sent", 0, 190)      # never twice
 
@@ -404,9 +326,9 @@ def test_the_shared_patterns_take_ascii_digits_only():
         assert "\\d" not in rx.pattern
 
 
-@pytest.mark.parametrize("reason", ["quiet", "backfill", "disabled"])
+@pytest.mark.parametrize("reason", ["quiet", "backfill", "disabled", "unselectable"])
 def test_every_no_send_reason_the_plan_stage_writes_is_accepted(plan, reason):
-    assert deliver.REASONS == ("ok", "quiet", "backfill", "disabled")
+    assert deliver.REASONS == ("ok", "quiet", "backfill", "disabled", "unselectable")
     res, text = go({**plan, "send": False, "reason": reason}, Fake(), live=False)
     assert res.status == "dry-run" and f"({reason})" in text
 
@@ -432,7 +354,8 @@ def test_stamp_sends_one_scheduled_email_per_edition_to_exactly_its_people(plan)
         assert p["metadata"] == {"note_date": DAY, "note_edition": stamp(key), "note_sha256": plan["note_sha256"],
                                  "note_plan": deliver.plan_digest(plan)}
         assert (p["subject"], p["body"]) == (editions[key]["subject"], editions[key]["body"])
-        assert sorted(p) == ["archival_mode", "body", "filters", "metadata", "publish_date", "status", "subject"]
+        assert sorted(p) == ["archival_mode", "body", "filters", "metadata", "publish_date", "slug", "status", "subject"]
+        assert p["slug"] == f"note-{DAY}-{key}"                                    # F4: unique per email
     assert [p["metadata"]["note_edition"] for p in fake.created] == sorted(by_key)    # in key order
     assert not fake.sent_drafts and len(set(fake.keys)) == len(fake.keys) == 7        # 4 stamps + 3 emails
 
@@ -562,9 +485,81 @@ def test_an_edition_with_no_recipient_creates_no_email(plan):
     fake = Fake([sub(1, ["budget"])])
     res, _ = go(plan, fake)
     assert (res.editions, res.recipients) == (1, 1) and len(fake.created) == 1
-    fake = Fake([sub(5, ["budget"], type_="unactivated"), sub(7, []), sub(8, [], district=3)])   # a seat, no list
-    res, _ = go(plan, fake)
-    assert (res.status, res.editions) == ("sent", 0) and fake.created == [] and "set_metadata" not in fake.calls
+    quiet = {**plan, "signatures": {g: k for g, k in plan["signatures"].items() if g.split("|")[0] != "budget"}}
+    fake = Fake([sub(5, ["contracts"], type_="unactivated"), sub(6, ["budget"]), sub(7, []), sub(8, [], district=3)])
+    res, _ = go(quiet, fake)
+    # receipt/sent-zero-false-failed: confirmed recipients, none of whom an edition selects: its own green status
+    assert (res.code, res.status, res.editions) == (0, "none-due", 0) and fake.created == []
+    assert "set_metadata" not in fake.calls
+
+
+@pytest.mark.parametrize("mode", ["stamp", "ids"])
+def test_recipients_with_seat_tags_only_end_no_list_tags_not_none_due(plan, mode):
+    """receipt/none-due-masks-tag-loss (security delta S1): confirmed recipients who carry seat tags and no list tag
+    select no edition, ever, so a form that dropped the list tags would read NOTHING NEW every day under `none-due`.
+    The run fails instead (exit 2, its own status, the receipt's FAILED), totals only, before any write."""
+    fake = Fake([sub(5, ["budget"], type_="unactivated"), sub(7, [], district=3), sub(8, [], ward=2),
+                 sub(9, [], district=4, ward=7)])
+    res, text = go(plan, fake, s=settings(mode=mode))
+    assert (res.code, res.status, res.editions, res.recipients) == (2, "no-list-tags", 0, 0), text
+    assert fake.created == [] and fake.sent_drafts == [] and "set_metadata" not in fake.calls
+    assert text.startswith(f"morning note {DAY}: no-list-tags (") and "seat tags only" in text
+    assert "sub-000" not in text and "example.com" not in text
+    # one confirmed recipient with a list tag is enough: a day whose plan selects none of them is none-due again
+    quiet = {**plan, "signatures": {g: k for g, k in plan["signatures"].items() if g.split("|")[0] != "budget"}}
+    fake = Fake([sub(6, ["budget"]), sub(7, [], district=3)])
+    res = go(quiet, fake, s=settings(mode=mode))[0]
+    assert (res.code, res.status) == (0, "none-due")
+
+
+@pytest.mark.parametrize("mode", ["stamp", "ids"])
+def test_recipients_no_edition_selects_end_none_due_not_sent_zero(plan, mode):
+    """receipt/sent-zero-false-failed (fresh review, should-fix 2): the plan has editions, the audience is not empty,
+    and no subscriber's lists and seats get an edition: deliver ends `none-due` (exit 0, the receipt's NOTHING NEW),
+    never `sent` with 0 emails (the receipt's FAILED). Nothing is created, stamped or sent."""
+    # the same editions, and no shape that picked budget alone maps to one (its records are not new today)
+    quiet = {**plan, "signatures": {g: k for g, k in plan["signatures"].items() if g.split("|")[0] != "budget"}}
+    assert quiet["editions"] and len(quiet["signatures"]) < len(plan["signatures"])
+    fake = Fake([sub(1, ["budget"]), sub(2, ["budget"], district=4), sub(3, [], ward=2)])
+    res, text = go(quiet, fake, s=settings(mode=mode))
+    assert (res.code, res.status, res.editions, res.recipients) == (0, "none-due", 0, 0), text
+    assert fake.created == [] and fake.sent_drafts == [] and "set_metadata" not in fake.calls
+    assert text == (f"morning note {DAY}: none-due (no recipient's lists and seats select an edition of today's "
+                    "plan); emails created 0; recipients in total 0")
+
+
+def test_stamp_mode_runs_the_stray_check_before_none_due(plan, monkeypatch):
+    """audience/none-due-skips-stray-check (security delta S2): in `stamp` mode the stray check runs before the
+    none-due return, on the held stamps (one of today's stamps among them), with its outcome unchanged: with no
+    edition to mail, a stamp of today outside its audience reaches nothing, so the day stays none-due, no write."""
+    quiet = {**plan, "signatures": {g: k for g, k in plan["signatures"].items() if g.split("|")[0] != "budget"}}
+    held_stamp = stamp(key_for(plan, ["contracts"]))
+    fake = Fake([sub(1, ["budget"], note_edition=held_stamp), sub(2, ["budget"])])
+    seen = []
+    real = deliver._strays
+
+    def spy(held, by_key, expected, done):
+        seen.append((sorted(v for _sid, v in held if isinstance(v, str)), dict(by_key), set(done)))
+        return real(held, by_key, expected, done)
+
+    monkeypatch.setattr(deliver, "_strays", spy)
+    res, text = go(quiet, fake, s=settings(mode="stamp"))
+    assert (res.code, res.status, res.editions) == (0, "none-due", 0), text
+    assert seen == [([held_stamp], {}, set())]
+    assert fake.created == [] and "set_metadata" not in fake.calls
+    # ids mode has no stamps, so no stray check
+    seen.clear()
+    assert go(quiet, Fake([sub(2, ["budget"])]), s=settings(mode="ids"))[0].status == "none-due" and seen == []
+
+
+def test_a_rerun_after_every_edition_went_stays_sent_not_none_due(plan):
+    """receipt/sent-zero-false-failed, control: a second run of a plan whose editions were all created is `sent`
+    with 0 new emails (the editions were due and went), not `none-due`; no audience at all stays `sent` 0 too."""
+    fake = Fake(people(plan))
+    assert go(plan, fake)[0].editions == 3
+    assert go(plan, fake, now=AT_5 + timedelta(hours=1))[0].status == "sent"
+    res, _ = go(plan, Fake([]))
+    assert (res.code, res.status) == (0, "sent")
 
 
 # ------------------------------------------------------------------ who may be mailed
@@ -931,7 +926,7 @@ def test_a_day_claimed_by_a_different_note_sends_nothing(plan):
     other = {"id": "em-9", "status": "scheduled", "metadata": {"note_date": DAY, "note_edition": f"{DAY}.aaaaaaaaaaaa", "note_sha256": "0" * 64}}
     fake = Fake(people(plan), emails=[other])
     res, _ = go(plan, fake)
-    assert (res.code, res.status, res.editions) == (0, "claimed", 0) and fake.calls == ["emails"]
+    assert (res.code, res.status, res.editions) == (deliver.CLAIMED_EXIT, "claimed", 0) and fake.calls == ["emails"]
     # one email of ours and one of another plan on the same day: still nothing
     ours = {"id": "em-8", "status": "scheduled", "metadata": {"note_date": DAY, "note_edition": f"{DAY}.bbbbbbbbbbbb", "note_sha256": plan["note_sha256"]}}
     fake = Fake(people(plan), emails=[ours, other])
@@ -941,14 +936,14 @@ def test_a_day_claimed_by_a_different_note_sends_nothing(plan):
 def test_another_plan_of_the_same_note_claims_the_day(plan):
     """sender/claim-plan-identity: a second plan of the same note (other code or config: here one edition lists an
     extra entry) has the same note digest but another plan digest, so it takes nothing of the first plan's as its
-    own and sends nothing."""
+    own and sends nothing, and fails (note-claim/recovery-green-no-send: exit 3, so a person sees it)."""
     fake = Fake(people(plan))
     assert go(plan, fake)[0].editions == 3
     other = copy.deepcopy(plan)
     other["editions"][0]["entry_ids"].append("county/item/x/2026-11-16-formal")
     assert deliver.plan_digest(other) != deliver.plan_digest(plan) and other["note_sha256"] == plan["note_sha256"]
     res, _ = go(other, fake)
-    assert (res.code, res.status, res.editions, len(fake.created)) == (0, "claimed", 0, 3)
+    assert (res.code, res.status, res.editions, len(fake.created)) == (3, "claimed", 0, 3)
     assert {p["metadata"]["note_plan"] for p in fake.created} == {deliver.plan_digest(plan)}
     assert go(plan, fake)[0].status == "sent" and len(fake.created) == 3          # the first plan: nothing twice
 

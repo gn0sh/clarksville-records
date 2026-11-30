@@ -46,7 +46,7 @@ TEXT_KEYS = ("agenda_item", "vote", "vote_unconfirmed", "agenda", "minutes", "bu
 PAGE_KEYS = {"heading": (), "about": (), "legend": (), "state_off": (), "feeds_heading": (), "no_feed": (),
              "seats_hint": (), "seats_link": (), "preview_link": (), "email_label": (), "submit": (),
              "sent_line": ("{provider}",), "privacy_label": (), "preview_title": (),
-             "seats_include": (), "seats_sent": ("{provider}", "{box}"), "method_heading": (),
+             "seats_include": (), "seats_unticked": (), "seats_sent": ("{provider}", "{box}"), "method_heading": (),
              "method_sent": ("{provider}", "{box}"), "method_unsubscribe": (), "method_change": (),
              "method_logo": (), "method_signup_link": (),
              "front_pitch": (), "front_button": (),
@@ -911,7 +911,13 @@ def own_text(note: dict) -> list[str]:
 
 
 def _seat_match(e: dict, key: str, seats: dict) -> bool:
+    """audience-reach/default-signup-seatless (manager decision, 2026-11-29): with no district and no ward stored,
+    "zoning" and "seats" take every entry on that list, as the site's feeds show every feed of the list when no seats
+    are saved (config page.seats_hint). Before, the form's default picks without saved seats selected nothing, ever.
+    With a seat stored, the printed-seat match below. morning.js seatMatch mirrors it."""
     district, ward = seats.get("district"), seats.get("ward")
+    if key in ("zoning", "seats") and district is None and ward is None:
+        return True
     if key == "zoning":
         return (district is not None and e["district"] == district) or (ward is not None and e["ward"] == ward)
     if key == "seats":
