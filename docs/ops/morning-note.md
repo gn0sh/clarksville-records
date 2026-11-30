@@ -61,7 +61,8 @@ and 5).
   issue **"Morning note receipt"** ending with `@gn0sh`, so GitHub emails the owner, and the same in the run's
   summary. One line: `SENT: <n> email(s) for <date>`, `NOTHING NEW for <date>: no new records on your lists`
   (a quiet, backfill or unselectable plan, or deliver's `none-due`: new records, and no subscriber's lists or seats
-  select any of them), or `FAILED for <date> at <job> / <step>` (a `sent` with 0 emails is a FAILED line), plus `Also: the test suite failed (the note was not affected)` when only
+  select any of them), or `FAILED for <date> at <job> / <step>` (a `sent` with 0 emails is a FAILED line, and so is
+  deliver's `no-list-tags`: subscribers with seat tags but no list tag, receipt/none-due-masks-tag-loss), plus `Also: the test suite failed (the note was not affected)` when only
   the tests failed. Fixed text: no record title, no subscriber data. `actions: read` and `issues: write` only; no
   checkout. **No receipt by 07:15 site time means something is broken** (a dead clock included).
   The issue is public, so the job locks it when it creates it (and again if it finds it unlocked): only people with
@@ -402,7 +403,9 @@ Results and corrections to the probe file's manual answers: `docs/platform-facts
    link in its confirmation or first email, sign up again with one other list and another ward, confirm, and check
    it shows only the new tags. If the old tags stay, the Method page's `method_change` line is wrong: change it by
    PR before `MORNING_NOTE_SEND` is set. A note job that finds confirmed subscribers but no `note-` tag fails as
-   `no-tags` (sender/tags-silent-zero).
+   `no-tags` (sender/tags-silent-zero); one that finds seat tags but no list tag (`note-<list>`) on any of them
+   fails as `no-list-tags` (receipt/none-due-masks-tag-loss; `python -m sender audience-check` says
+   `RESULT: NO-LIST-TAGS`).
 5. The site deploy is live (`RECORDS_DEPLOY_ENABLED` is `true`): the note job needs a successful deploy.
 6. `main` is protected (step 2.0): `scripts/protect-main.ps1` run from Brian's PC prints "OK" for R1'', R-D and R-T
    with R2 off (ADR 0011), and the last scheduled run's `push` job pushed `records-data`; no data PR is opened

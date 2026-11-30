@@ -7,10 +7,12 @@ row, and prints counts only: no address, no id, no tag other than the sender's o
 It writes nothing and sends nothing; it reads no plan and no email.
 
 The last line is the verdict, as deliver would decide it:
-    RESULT: OK        confirmed subscribers, and at least one carries a note- tag (deliver can build an audience)
+    RESULT: OK        confirmed subscribers, and at least one carries a note- list tag (deliver can build an audience)
     RESULT: NO-TAGS   confirmed subscribers, and none carries a note- tag (deliver would end "no-tags")
+    RESULT: NO-LIST-TAGS  confirmed subscribers with seat tags only, none with a list tag (deliver would end
+                      "no-list-tags", receipt/none-due-masks-tag-loss: seats alone select no edition)
     RESULT: EMPTY     no confirmed subscriber at all
-Exit 0 for OK, 2 for NO-TAGS, EMPTY or a usage error (no key, a bad config), 1 when a read failed.
+Exit 0 for OK, 2 for NO-TAGS, NO-LIST-TAGS, EMPTY or a usage error (no key, a bad config), 1 when a read failed.
 """
 from __future__ import annotations
 
@@ -46,6 +48,8 @@ def summary(rows, settings: Settings, listing_counts: dict | None = None) -> tup
         return lines + ["RESULT: EMPTY"], 2
     if not tagged:
         return lines + ["RESULT: NO-TAGS"], 2
+    if not any(r.lists for r in confirmed):
+        return lines + ["RESULT: NO-LIST-TAGS"], 2
     return lines + ["RESULT: OK"], 0
 
 

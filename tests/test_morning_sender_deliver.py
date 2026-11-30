@@ -485,11 +485,31 @@ def test_an_edition_with_no_recipient_creates_no_email(plan):
     fake = Fake([sub(1, ["budget"])])
     res, _ = go(plan, fake)
     assert (res.editions, res.recipients) == (1, 1) and len(fake.created) == 1
-    fake = Fake([sub(5, ["budget"], type_="unactivated"), sub(7, []), sub(8, [], district=3)])   # a seat, no list
-    res, _ = go(plan, fake)
+    quiet = {**plan, "signatures": {g: k for g, k in plan["signatures"].items() if g.split("|")[0] != "budget"}}
+    fake = Fake([sub(5, ["contracts"], type_="unactivated"), sub(6, ["budget"]), sub(7, []), sub(8, [], district=3)])
+    res, _ = go(quiet, fake)
     # receipt/sent-zero-false-failed: confirmed recipients, none of whom an edition selects: its own green status
     assert (res.code, res.status, res.editions) == (0, "none-due", 0) and fake.created == []
     assert "set_metadata" not in fake.calls
+
+
+@pytest.mark.parametrize("mode", ["stamp", "ids"])
+def test_recipients_with_seat_tags_only_end_no_list_tags_not_none_due(plan, mode):
+    """receipt/none-due-masks-tag-loss (security delta S1): confirmed recipients who carry seat tags and no list tag
+    select no edition, ever, so a form that dropped the list tags would read NOTHING NEW every day under `none-due`.
+    The run fails instead (exit 2, its own status, the receipt's FAILED), totals only, before any write."""
+    fake = Fake([sub(5, ["budget"], type_="unactivated"), sub(7, [], district=3), sub(8, [], ward=2),
+                 sub(9, [], district=4, ward=7)])
+    res, text = go(plan, fake, s=settings(mode=mode))
+    assert (res.code, res.status, res.editions, res.recipients) == (2, "no-list-tags", 0, 0), text
+    assert fake.created == [] and fake.sent_drafts == [] and "set_metadata" not in fake.calls
+    assert text.startswith(f"morning note {DAY}: no-list-tags (") and "seat tags only" in text
+    assert "sub-000" not in text and "example.com" not in text
+    # one confirmed recipient with a list tag is enough: a day whose plan selects none of them is none-due again
+    quiet = {**plan, "signatures": {g: k for g, k in plan["signatures"].items() if g.split("|")[0] != "budget"}}
+    fake = Fake([sub(6, ["budget"]), sub(7, [], district=3)])
+    res = go(quiet, fake, s=settings(mode=mode))[0]
+    assert (res.code, res.status) == (0, "none-due")
 
 
 @pytest.mark.parametrize("mode", ["stamp", "ids"])

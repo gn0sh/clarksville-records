@@ -377,6 +377,15 @@ CASES = {
                                  [_job("note", SETUP + [("Deliver the morning note", "failure"),
                                                         (OUTCOME_STEP, "success")])],
                                  [f"FAILED for {DAY} at note / Deliver the morning note"]),
+    # receipt/none-due-masks-tag-loss: seat tags only, no list tag; deliver exits 2, so the note job fails
+    "no-list-tags": (_route(NOTE_RESULT="failure", NOTE_STATUS="no-list-tags", NOTE_EMAILS="0", NOTE_DATE=DAY,
+                            NOTE_REASON="ok"),
+                     [_job("note", SETUP + [("Deliver the morning note", "failure"), (OUTCOME_STEP, "success")])],
+                     [f"FAILED for {DAY} at note / Deliver the morning note"]),
+    "no-list-tags-even-with-a-green-note": (_route(NOTE_STATUS="no-list-tags", NOTE_EMAILS="0", NOTE_DATE=DAY,
+                                                   NOTE_REASON="ok"), None,
+                                            [f"FAILED for {DAY} at note / Deliver the morning note "
+                                             "(status no-list-tags, 0 emails created)"]),
     "quiet-but-sender-disabled": (_route(NOTE_STATUS="disabled", NOTE_EMAILS="0", NOTE_DATE=DAY, NOTE_REASON="quiet"),
                                   None, [f"FAILED for {DAY} at note / Deliver the morning note "
                                          "(status disabled, 0 emails created)"]),

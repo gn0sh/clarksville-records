@@ -774,6 +774,9 @@ Notes for the security review (each is a judgment call unless marked):
   - *receipt/sent-zero-false-failed:* confirmed recipients of whom no shape selects an edition (new records, none
     on anyone's lists), with nothing of the plan created that day, end the run `none-due` (exit 0), which the
     receipt reports as NOTHING NEW; `sent` with 0 emails stays FAILED on the receipt.
+  - *receipt/none-due-masks-tag-loss (security delta S1):* `none-due` needs at least one recipient with a list tag.
+    Recipients with seat tags only (seats alone select no edition) end the run exit 2, `no-list-tags`, totals only,
+    so the receipt says FAILED; a separate status from `no-tags` because the seat tags did arrive.
   - *plan-contract/send-true-no-edition:* a note with entries that no shape selects is a plan with `send: false`,
     reason `unselectable` (deliver: a no-send, exit 0), not `send: true` with no edition (which deliver refuses).
   - *Opus F9:* `wrong-date` (a plan for another day) exits 2, not 0.

@@ -80,6 +80,15 @@ def test_no_note_tag_in_any_read_by_id_is_no_tags(capsys, http):
     assert "confirmed with a note- tag (read by id): 0" in out
 
 
+def test_seat_tags_only_is_no_list_tags(capsys, http):
+    """receipt/none-due-masks-tag-loss: seat tags arrived and no list tag did; deliver would end "no-list-tags"."""
+    for r in http.subs.values():
+        r["tags"] = [t for t in r["tags"] if t.startswith(("note-district-", "note-ward-"))] or ["note-ward-1"]
+    code, out, _err = run(capsys, http)
+    assert code == 2 and out.splitlines()[-1] == "RESULT: NO-LIST-TAGS"
+    assert "confirmed with a note- tag (read by id): 4" in out and "note-budget 0" in out
+
+
 def test_no_confirmed_subscriber_is_empty(capsys, http):
     for r in http.subs.values():
         r["type"] = "unactivated"

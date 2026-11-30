@@ -28,8 +28,10 @@ Order of work, each check stopping before the first write:
     no list, nobody and no provider call. Never subscriber metadata or tags for that: a subscriber writes both
     through the public form. Confirmed recipients of whom none selects an edition of the plan, with nothing of
     this plan created today, end the run green with its own status ("none-due", exit 0; the receipt says NOTHING
-    NEW, receipt/sent-zero-false-failed): new records, none on anyone's lists. "sent" with 0 emails stays a failure
-    on the receipt.
+    NEW, receipt/sent-zero-false-failed): new records, none on anyone's lists. That holds only when at least one of
+    them carries a list tag: recipients with seat tags only end it non-zero ("no-list-tags", exit 2,
+    receipt/none-due-masks-tag-loss; the receipt says FAILED), since seats alone never select an edition. "sent"
+    with 0 emails stays a failure on the receipt.
  6. per edition, in key order, by `mode` (`stamp` or `ids`). The email the provider says it stored must echo the
     status, claim metadata and filter that were sent (`ids`: no filter), or it is taken back to a draft and the run
     fails before anything else is sent (audience/provider-echo).
@@ -177,7 +179,7 @@ class Recipient:
 class Outcome:
     code: int               # the process exit code
     status: str             # dry-run | disabled | no-send | wrong-date | missed | claimed | held | no-tags |
-    #                         none-due | reread-mismatch | sent | failed | ...
+    #                         no-list-tags | none-due | reread-mismatch | sent | failed | ...
     editions: int = 0       # emails created by this run
     recipients: int = 0     # recipients of those emails, in total
 
@@ -762,6 +764,12 @@ def run(plan, settings: Settings, provider: Provider | None = None, live: bool =
         # lists and seats have no new record today), with nothing of the plan created earlier today: a quiet day for
         # these readers, not a failure. Its own status (not "sent" with 0 emails, which the receipt calls FAILED).
         if audience and not by_key and not created:
+            # receipt/none-due-masks-tag-loss: none-due only when someone carries a list tag. Seat tags alone select
+            # no edition ever (an edition is a list), so a form that dropped the list tags would read NOTHING NEW
+            # every day; it fails instead, under its own status (the seats arrived, unlike "no-tags").
+            if not any(r.lists for r in audience):
+                return end(2, "no-list-tags", why="confirmed recipients, and none carries a note- list tag (seat tags "
+                                                  "only): the sign-up form's list tags did not arrive")
             return end(0, "none-due", why="no recipient's lists and seats select an edition of today's plan")
 
         reread = {"asked": 0, "kept": 0}
