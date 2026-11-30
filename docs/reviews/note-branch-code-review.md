@@ -25,3 +25,15 @@ Tests: 9 note-path files, 1560 passed, 1 failed (finding 3; passes alone).
 Findings 1-6 closed (d76548fd, 883db636, 0bd6bca5, f8f4c64e, efd7e464, b0b4c823); 681d2e73 sound; merge of main
 byte-identical to #104. Tests: 1234 passed, 57 skipped, 0 failed (note-path files). Accepted limit: none-due cannot tell
 "nothing due" from a plan/deliver signature disagreement; both share common.signature, covered by recovery/replay tests.
+
+## Delta re-review at b62a5379 (2026-11-30): APPROVE
+f5122e8a (S1 no-list-tags) correct; 48cc243a (S2 order) correct, behaviour unchanged; b62a5379 (--ask-key, launcher)
+correct: key asked only off-env on a tty, via getpass, never printed. Nit pc-launcher/paste-hint: in the old console
+right-click pastes into a hidden prompt. Tests: 625 passed (deliver, receipt, audience-check, buttondown, recovery).
+
+## Full suite (2026-11-30)
+At 48cc243a: 9267 passed, 604 skipped, 1 error (session tripwire: data/ committee-agendas changed). Root cause
+tests/writes-real-data: collector/tests/test_shrink_guard.py `county` fixture ran the real county_committees step online
+against montgomerytn.gov (also tests/test_rpc_daily.py `county_run`, offline). Present on main since 4c5cd910. Fixed
+(test files only: fake the unfaked steps, shut the network). At 48cc243a + fix: 9267 passed, 604 skipped, 0 errors,
+nothing new under data/ or build/ (76 min, was 92). b62a5379 (launcher) adds only audience-check tests: 57 passed.

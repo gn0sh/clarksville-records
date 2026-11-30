@@ -34,3 +34,7 @@ Tests run by reviewer: 419 passed (audience_check, sender buttondown/recovery/pl
   self-heals at the next receipt.
 Held: workflow diff only adds the step timeout and the relock; permissions/needs/if unchanged; receipt NOTHING NEW only for
 none-due with a successful note job; slug notice prints a count only; BUILD_ENV only in children; main merge benign.
+
+## Delta re-confirm at 48cc243a (2026-11-30): OK
+S1 closed (no-list-tags exit 2 fails the note job, receipt FAILED; audience-check NO-LIST-TAGS fixed text). S2 closed
+(order guard only; _strays returns [] with no edition). Canary of seat-only subscribers now fails loudly: fails safe.
