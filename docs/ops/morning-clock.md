@@ -19,7 +19,8 @@ the optional PC clock and how to read the report that shows whether the schedule
 - If a day gets no note, the next run opens or comments on the issue **"Daily update: no morning note"**.
 - Each day gets one line on the issue **"Morning note receipt"** (SENT, NOTHING NEW or FAILED), from whichever armed
   run settled the day (`morning-note.md`, the `receipt` job; ADR 0015 Amendment R). From the switch day on, no line
-  by 10:30 site time means something is broken.
+  by 10:30 site time means something is broken (a line held up by a hung test suite still comes by about 11:20).
+  Don't close or unlock that issue.
 
 ## The PC clock (optional)
 `scripts/register-morning-clock.ps1` adds one Windows Task Scheduler task, "Daylight morning clock", that starts a run

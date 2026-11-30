@@ -308,19 +308,33 @@ that finds the day already sent (`claimed`, `published`) never makes the day rea
   for|FAILED for) X([: ]|$)`. **If D already has a line, the job posts nothing** and logs "receipt for D already
   posted". Runs are serial (the workflow `concurrency` group) and only first attempts post, so two runs never race
   for one day. If the read fails, the job still posts its own line (a rare duplicate beats a silent day) and skips
-  R5.
+  R5. The issue is found by `--app github-actions` and the exact title, **open or closed** (`--state all`, an open
+  one first; the answer must be exactly `<number> OPEN|CLOSED`). A closed one is reopened, never replaced, so its
+  lines still count; a failed reopen is a warning and the job still writes to it (code review at 7cb423c,
+  `receipt/closed-issue-rereads-empty`). A lookup that fails is retried once; failing again, the job writes its own
+  line to the step summary and fails the step (`::error::`), and never creates an issue
+  (`receipt/lookup-failure-loses-own-line`).
 - **R3. Classification: existing outcome codes only.** Unchanged: `SENT: n email(s) for D` (note `success`,
   status `sent`, n > 0) and `NOTHING NEW for D: no new records on your lists` (`no-send` with reason quiet,
-  backfill or unselectable, or `none-due`). One new wording of SENT: **`SENT for D: already sent by an earlier
-  run`** when deliver reports `published` (exit 0) or `claimed` (exit 3) and D has no line yet (the earlier run's
-  own receipt was lost). Everything else stays `FAILED for D at <job> / <step>`, including `sent` with 0 emails
-  when D has no line (it can also mean nobody was mailed: no audience, or every stamp changed). In the normal case
+  backfill or unselectable, or `none-due`). Two new wordings of SENT when D has no line yet (the earlier run's own
+  receipt was lost): **`SENT for D: already sent by an earlier run`** when deliver reports `published` (exit 0), and
+  **`SENT for D by an earlier run; this run stopped (claimed)`** when it reports `claimed` (exit 3; review at
+  7cb423c, `receipt/claimed-reads-sent`). Everything else is FAILED, including `sent` with 0 emails when D has no
+  line (it can also mean nobody was mailed: no audience, or every stamp changed). **A FAILED line names its cause
+  in plain words when the cause is known** (the receipt owner's request, 2026-11-30): `FAILED for D: <cause>`, fixed
+  text built from known states only: the tripwire held the deploy; `deploy is locked`; `sending is switched off
+  (MORNING_NOTE_SEND)`; a switch that is not exactly `true`; or deliver's status word in fixed words with `(deliver:
+  <status>, <n> emails created)`; R5's `no run sent or reported this day`. Otherwise `FAILED for D at <job> /
+  <step>` (the step name from the jobs list, sanitized by `tr -cd`). Never provider or issue text. In the normal case
   a later run on a reported day never gets here: R2 stops it first. No new deliver status, exit code or sender
   change.
 - **R4. FAILED waits while the day can still be sent.** A FAILED line is posted at once when (i) the site time is
   at or past `ARM_UNTIL` (08:00) on D, so no later run can arm for D (a run arms only if it starts before 08:00, and
-  runs are serial), or (ii) this run may have written to the provider: the note job ran (`result` is not
-  `skipped`) and its new output `delivered` is not exactly `no`. The existing "Record the note's outcome" step
+  runs are serial), (ii) this run may have written to the provider: the note job ran (`result` is not
+  `skipped`) and its new output `delivered` is not exactly `no`, or (iii) D is before T: R5 never checks those
+  days, so a deferred FAILED there would be lost if no later armed run came (security review at 7cb423c,
+  `receipt/deferred-lost-before-T`). The cost of (iii): before T, a later armed run that sends D finds that FAILED
+  and adds no SENT line (the run link shows it); before T only runs started 07:00 to 08:00 are armed. The existing "Record the note's outcome" step
   (`if: always()`) sets `delivered=yes` when `$RUNNER_TEMP/deliver.log` exists (the Deliver step's `tee` creates it
   only after the bash locks pass, so `yes` means deliver started with the key), else `no`; a job that died before
   that step leaves it empty, which counts as "may have written". Otherwise (a failure before deliver started, and
@@ -331,16 +345,24 @@ that finds the day already sent (`claimed`, `published`) never makes the day rea
   partial day); a later run that finishes the day finds that line and adds none.
 - **R5. The closing check: a silent day becomes FAILED.** After its own line (or none), every first-attempt run
   on `main`, armed or not, on any route, checks each day X in {yesterday, and today once the site time is past
-  `ARM_UNTIL`} with `X >= CUTOFF_FROM` (T). A day with no line gets `FAILED for X at no armed run sent or reported
-  the note for this day`, one comment per day. Serial runs and the R2 read keep it to once. Days before T are
+  `ARM_UNTIL`} with `X >= CUTOFF_FROM` (T). A day with no line gets `FAILED for X: no run sent or reported this
+  day`, one comment per day. Serial runs and the R2 read keep it to once. Days before T are
   never checked (the issue has no history to compare yet, and T is already pinned later than the merge's site
   date, invariant part 4), so no new date constant is needed.
-- **R6. Deadline.** From T on: **no receipt by 10:30 site time means something is broken.** 10:30 is the latest
-  an armed run's own line lands: it started before 08:00, deliver refuses after `latest_send` 10:00, the note job
-  has 15 minutes and the receipt 5, plus margin. On most days after T the line comes before 07:00 (the first armed
-  run starts by 05:00). Before T (the day or days between the merge and T): a line only from a run that started
-  07:00 to 08:00, and none is expected when no run did; R5 does not cover those days. The runbook's "07:15" rule
-  goes.
+- **R6. Deadline.** The receipt job waits on every job of its run, `tests` included, so an armed run's own line
+  lands about 5 minutes after the slowest of them ends. A run takes about 90 minutes, so a run that started before
+  08:00 normally posts by about 09:30. The real bound is later (code review at 7cb423c,
+  `receipt/deadline-ignores-tests-job`): deliver refuses after `latest_send` 10:00, so the note path of a run ends by
+  about 10:15, but `tests` (it needs only `gate`) has a 180-minute budget, so a run that started at 07:59 and whose
+  test suite hangs posts at about **11:20** (07:59 + gate 14 + tests 180 + receipt 5 minutes; a hung `update`, 355
+  minutes, is later still, but then the note itself fails). From T on the owner's rule stays: **no receipt by 10:30
+  site time means something is broken.** A day reaches 10:30 with no line only when no armed run settled it (every
+  armed run absent, late or failing before deliver before 08:00, deferred by R4) or the settling run's tests ran
+  over two hours (normally about 12 minutes); both are faults, and in the second the line still comes by about
+  11:20 and may read SENT. On most days after T the line comes before 07:00 (the first armed run starts by 05:00).
+  Before T (the day or days between the merge and T): a line only from a run that started 07:00 to 08:00, normally
+  by about 09:30 and at the latest about 11:20, and none is expected when no such run started; R5 does not cover
+  those days, so a FAILED there is posted at once (R4 (iii)). The runbook's "07:15" rule goes.
 - **R7. No catch-up; the receipt never drives a send.** Nothing on the send path reads the receipt issue. A day is
   sent only by its own armed runs (start in `[cut(D), 08:00)`, deliver by `latest_send` 10:00, the `ARM_DAY ==
   today == plan date` lock), never on a later day. Assumption (recorded, not asked): a later armed run of the
@@ -422,3 +444,13 @@ Consumers:
 - `ARM_UNTIL` and `CUTOFF_FROM` copied into the receipt env could drift from the arm job's: pinned by a test.
 - A receipt job that fails twice leaves the day to R5, which then says FAILED for a day that may have been sent.
   The run link shows it; accepted.
+- **Accepted (security review at 7cb423c, L1, `receipt/branch-workflow-forgery`):** R2 counts any
+  `github-actions[bot]` comment without checking which workflow run wrote it, so someone with write access could
+  push a branch workflow with `issues: write` that posts "SENT for D". Write access is trusted here, as in the
+  records-data incident rule in `docs/ops/morning-note.md`; a forged line is visible on the issue, and its run link
+  names the branch workflow. Not fixed: resolving each line's run link to `daily-update.yml` on `main` would add an
+  API read per line for a risk that already needs a trusted person.
+- **Accepted (code review at 7cb423c, nit 4, `receipt/claimed-by-draft-reads-sent`):** deliver's `claimed` also
+  counts drafts of an earlier plan (`sender/deliver.py` `_claim`), so a day whose earlier run's line was lost
+  **and** whose emails were taken back to drafts would read SENT. It needs two failures at once; the run link and
+  the "morning note failed" issue (exit 3) show the rest.

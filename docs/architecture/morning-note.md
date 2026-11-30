@@ -777,9 +777,11 @@ Notes for the security review (each is a judgment call unless marked):
   - *receipt/multi-run-one-day (ADR 0015 Amendment R, invariant I-receipt):* one receipt line per site day. Before
     it posts, the receipt job reads the issue's lines (its body and `github-actions[bot]` comments, REST, since the
     day before yesterday) and posts nothing for a day that already has one (R2), so a later `sent` 0, `published`
-    or `claimed` run on a reported day adds nothing. On a day with no line yet, `published` (exit 0) and `claimed`
-    (exit 3) read `SENT for <date>: already sent by an earlier run` (R3): the earlier run's own line was lost. No
-    new deliver status or exit code; nothing on the send path reads the receipt.
+    or `claimed` run on a reported day adds nothing. On a day with no line yet, `published` (exit 0) reads `SENT
+    for <date>: already sent by an earlier run` and `claimed` (exit 3) reads `SENT for <date> by an earlier run;
+    this run stopped (claimed)` (R3): the earlier run's own line was lost. A FAILED line names deliver's status in
+    fixed plain words when it is known (R3). No new deliver status or exit code; nothing on the send path reads the
+    receipt.
   - *receipt/none-due-masks-tag-loss (security delta S1):* `none-due` needs at least one recipient with a list tag.
     Recipients with seat tags only (seats alone select no edition) end the run exit 2, `no-list-tags`, totals only,
     so the receipt says FAILED; a separate status from `no-tags` because the seat tags did arrive.

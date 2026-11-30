@@ -71,29 +71,41 @@ and 5).
   - **One line per day:** before it posts, the job reads the issue's lines (its body and the comments by
     `github-actions[bot]`). If the day already has a line, it posts nothing ("receipt for <date> already posted" in
     the log). So when a scheduled run sent at 01:00, the PC run at 03:07 adds nothing. If that read fails, the run
-    still posts its own line (a rare duplicate is better than a silent day) and skips the closing check.
+    still posts its own line (a rare duplicate is better than a silent day) and skips the closing check. The job
+    finds the issue open or closed; a closed one is reopened, never replaced. If even finding the issue fails twice,
+    the run posts nothing, puts its line in the run's summary and fails (red), and never opens a second issue.
   - **The line:** `SENT: <n> email(s) for <date>`; `SENT for <date>: already sent by an earlier run` (deliver said
-    `published` or `claimed`: the day went out from an earlier run whose own line was lost); `NOTHING NEW for
-    <date>: no new records on your lists` (a quiet, backfill or unselectable plan, or deliver's `none-due`: new
-    records, and no subscriber's lists or seats select any of them); or `FAILED for <date> at <job> / <step>`
-    (everything else: a `sent` with 0 emails is a FAILED line, and so is deliver's `no-list-tags`: subscribers with
-    seat tags but no list tag, receipt/none-due-masks-tag-loss). Plus `Also: the test suite failed (the note was not
-    affected)` when only the tests failed.
-  - **A FAILED waits until 08:00:** a run that failed before deliver started (gate, update, push or deploy failed,
-    the tripwire held, the plan was missing) does not post its FAILED before 08:00 site time, because a later armed
-    run may still send that day; the log says "not posted yet". A run whose deliver started (it may have created
-    emails), or any run at or after 08:00, posts its FAILED at once. A day where a run created some emails and then
+    `published`) or `SENT for <date> by an earlier run; this run stopped (claimed)` (deliver said `claimed`): the
+    day went out from an earlier run whose own line was lost; `NOTHING NEW for <date>: no new records on your lists`
+    (a quiet, backfill or unselectable plan, or deliver's `none-due`: new records, and no subscriber's lists or seats
+    select any of them); or FAILED (everything else: a `sent` with 0 emails is a FAILED line, and so is deliver's
+    `no-list-tags`: subscribers with seat tags but no list tag, receipt/none-due-masks-tag-loss). A FAILED line
+    names its cause in plain words when it is known, for example `FAILED for <date>: sending is switched off
+    (MORNING_NOTE_SEND)`, `FAILED for <date>: deploy is locked`, `FAILED for <date>: subscribers have seat tags but
+    no list tag (deliver: no-list-tags, 0 emails created)` or `FAILED for <date>: no run sent or reported this day`;
+    otherwise `FAILED for <date> at <job> / <step>`. Plus `Also: the test suite failed (the note was not affected)`
+    when only the tests failed.
+  - **A FAILED waits until 08:00:** from the switch day on, a run that failed before deliver started (gate, update,
+    push or deploy failed, the tripwire held, the plan was missing) does not post its FAILED before 08:00 site
+    time, because a later armed run may still send that day; the log says "not posted yet". A run whose deliver
+    started (it may have created emails), any run at or after 08:00, and any run before the switch day (the
+    closing check never covers those days) posts its FAILED at once. A day where a run created some emails and then
     failed reads FAILED even if a later run finished it: the run link shows the rest.
   - **The closing check:** every run also checks yesterday, and today from 08:00 on, for days from the switch day
-    (`morning_note.cutoff_from`) on. A day with no line gets `FAILED for <date> at no armed run sent or reported the
-    note for this day`, once.
+    (`morning_note.cutoff_from`) on. A day with no line gets `FAILED for <date>: no run sent or reported this day`,
+    once.
   - **The rule for the owner: from the switch day on, no receipt by 10:30 site time means something is broken** (a
-    dead clock or a failed receipt job). It usually comes before 07:00. Before the switch day a line comes only from
-    a run that started 07:00 to 08:00 site time; on a day with no such run there is no note and no receipt.
+    dead clock, every early run failing, a hung test suite or a failed receipt job). It usually comes before 07:00.
+    The receipt waits for the test suite too, whose limit is 3 hours, so the latest a run that started before 08:00
+    can post is about 11:20 (ADR 0015 R6); a line that comes that late may still read SENT. Before the switch day a
+    line comes only from a run that started 07:00 to 08:00 site time (normally by about 09:30, at the latest about
+    11:20); on a day with no such run there is no note and no receipt.
   Fixed text: no record title, no subscriber data. `actions: read` and `issues: write` only; no checkout.
   The issue is public, so the job locks it when it creates it (and again if it finds it unlocked): only people with
   write access and the job itself can comment there. **Only comments by `github-actions[bot]` count** as a receipt;
-  a comment by anyone else, even one that reads "SENT", is not one (security review PR #107 L2). Don't unlock it.
+  a comment by anyone else, even one that reads "SENT", is not one (security review PR #107 L2). **Don't close or
+  unlock the receipt issue:** its lines are the record the next run reads (a closed one is reopened by the next run,
+  receipt/closed-issue-rereads-empty).
 - `note-failed` job: when the `note` job failed or was cancelled, opens one issue titled **"Daily update: morning note failed"**, or
   comments on it if it is open. A note failure never opens "Daily update failed" and never touches the site.
 - `note-missed` job (ADR 0015 decision 6; it replaces `clock-missed`): on every run on `main` (scheduled or
