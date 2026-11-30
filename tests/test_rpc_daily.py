@@ -16,6 +16,7 @@ from collector.fetch import USER_AGENT, PoliteFetcher
 from collector.store import Store
 from collector.tests import run_isolation
 from collector.tests.test_fetch import Clock, FakeNet
+from collector.tests.test_run import _shut_network
 
 ROOT = Path(__file__).resolve().parent.parent
 FIX = ROOT / "collector" / "tests" / "fixtures" / "rpc"
@@ -503,6 +504,7 @@ def county_run(tmp_path, monkeypatch):
                         ("run_city_books", lambda log, offline, fetcher=None: state["order"].append("books")),
                         ("name_candidates", lambda b, roster: {}), ("load_seat_rows", lambda: None)):
         monkeypatch.setattr(M, name, value)
+    _shut_network(monkeypatch)
     monkeypatch.setattr(sitegen.build, "build", lambda *a, **k: state["order"].append("site"))
     monkeypatch.setattr(sitegen.build, "write_publish_manifest", lambda *a, **k: None)
     monkeypatch.setattr(collector.export, "export_site", lambda *a, **k: [])

@@ -15,6 +15,7 @@ import yaml
 import collector.__main__ as M
 from collector import rpc
 from collector.tests import run_isolation
+from collector.tests.test_run import _shut_network
 
 ROOT = Path(__file__).resolve().parents[2]
 WF = yaml.safe_load((ROOT / ".github" / "workflows" / "daily-update.yml").read_text(encoding="utf-8"))
@@ -136,6 +137,7 @@ def county(tmp_path, monkeypatch):
                         ("finance_fetcher", lambda: None), ("name_candidates", lambda b, roster: {}),
                         ("load_seat_rows", lambda: None)):
         monkeypatch.setattr(M, name, value)
+    _shut_network(monkeypatch)                     # a step added to `run` later fails loudly instead of fetching
     monkeypatch.setattr(sitegen.build, "build", site)
     monkeypatch.setattr(sitegen.build, "write_publish_manifest", lambda *a, **k: None)
     monkeypatch.setattr(collector.export, "export_site", export)

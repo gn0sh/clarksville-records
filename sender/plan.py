@@ -158,6 +158,10 @@ def build(site: Path, day: date, cfg: dict, rehearse: bool = False) -> dict:
         texts[key] = render.body_text(ctx, note, rows, under)
     plan["signatures"] = dict(sorted(plan["signatures"].items()))
     plan["send"], plan["reason"] = (True, "ok") if on else (False, "disabled")
+    if on and not plan["editions"]:
+        # plan-contract/send-true-no-edition: entries, but no shape selects any (deliver refuses send true with no
+        # edition, so this was a failed note job on a day with nothing to send): a no-send day
+        plan["send"], plan["reason"], plan["signatures"] = False, "unselectable", {}
     built = {"plan": plan, "texts": texts}
     # A size ceiling, not an edition count: only the deliver stage knows which editions have a recipient, and it
     # applies max_editions to those.

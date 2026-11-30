@@ -400,7 +400,8 @@ Verdict: **turning Actions off is not needed**; with R2 off nothing below a writ
   "Brian or a team session", never "Brian only" (as for `allow_shrink` and national collect). Such a dispatch can
   make today's note go out on a day it otherwise would not, from the data as of its run. A `gn0sh` `send_note`
   dispatch between 00:00 and the clock's run claims the day with that run's older data; the clock's run then ends
-  "claimed" (exit 0, no issue) and the hours between them miss that day's note. It cannot change content or
+  "claimed" (exit 0, no issue; since 2026-11-29 exit 3 with the note-failed issue when it selects differently,
+  note-claim/recovery-green-no-send) and the hours between them miss that day's note. It cannot change content or
   audience (the plan comes from the gate-verified commit on `main`), send twice (day claim), send before 07:00
   (stamp mode, `publish = max(send_at, ...)`; `ids` mode is not usable with Buttondown) or after 10:00
   (`latest_send`), or run from a branch (`github.ref` and `verified`). The clock itself is an unattended claude.ai

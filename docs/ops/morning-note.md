@@ -34,7 +34,9 @@ and 5).
      links a page that is not live);
   5. the `gate` job verified `main`'s history (`verified` is `true`; on `main` an empty `MAIN_PR_BASELINE` is a gate
      refusal, so the note never runs then either).
-  Inside it: mask the canary ids, check out the gate's commit (no token kept), stop if its `sender/`,
+  Inside it: mask the canary ids, fail (exit 2, the issue opens, the receipt says FAILED) unless `MORNING_NOTE_SEND`
+  is exactly `true` (the job's `if` ignores case, so `True` would otherwise run a silent dry run every day; the
+  `clock-missed` check fails the same way), check out the gate's commit (no token kept), stop if its `sender/`,
   `config/site.yml` or `.github/` differ from `main` (a re-run of an older run), Python with no pip step, stage `sender/*.py` and
   `config/site.yml` from the commit's git objects into a new folder outside the checkout (its sha256 digest is
   re-checked before each later Python step), download the plan to the runner's temp folder, check the files, a dry
@@ -44,7 +46,28 @@ and 5).
   `MORNING_NOTE_SEND` is `true`, and then only after the step checks again, exactly, that the run is a
   `workflow_dispatch` with `send_note` true and `gn0sh` as both actors (otherwise it stops: nothing sent, the
   "morning note failed" issue opens). `permissions: contents: read` only, and no step uses the job's `GITHUB_TOKEN`
-  (the history check is the gate's). `BUTTONDOWN_API_KEY` is given to that last step only.
+  (the history check is the gate's). `BUTTONDOWN_API_KEY` is given to that last step only. A last step, "Record the
+  note's outcome (totals only)", runs whatever happened: it reads deliver's one summary line (status word and "emails
+  created N", copied to the log file by `tee`) and the plan's `reason` (a `python -I -S -c` standard-library `json`
+  read, no folder on `sys.path`, no key) and gives them, each checked against a fixed pattern, to the receipt job.
+- `tests` job (postmortem `docs/postmortems/morning-note-misses.md`, fix 2): the full test suite, browser tests
+  included, on the gate's commit and records-data head, beside `update`. Nothing on the note's path waits on it, so
+  a failing test never stops the data commit, the deploy or the note; it opens one issue titled **"Daily update:
+  tests failed"**, or comments on it if it is open. Every check that guards the site or the email stays blocking in
+  `update` and `note`, including the real-data privacy tests: `update`'s step "Privacy tests on this run's data"
+  (about 45 s, right after the site checks) runs the raw-leak and transcript-at-rest tests on the fresh `data/` and
+  the `build/site` it deploys, so a leak stops the push, the deploy and the note (security review PR #107 M1).
+- `receipt` job (postmortem fix 1): on every "Daily update (morning note)" run, whatever happened, one comment on the
+  issue **"Morning note receipt"** ending with `@gn0sh`, so GitHub emails the owner, and the same in the run's
+  summary. One line: `SENT: <n> email(s) for <date>`, `NOTHING NEW for <date>: no new records on your lists`
+  (a quiet, backfill or unselectable plan, or deliver's `none-due`: new records, and no subscriber's lists or seats
+  select any of them), or `FAILED for <date> at <job> / <step>` (a `sent` with 0 emails is a FAILED line, and so is
+  deliver's `no-list-tags`: subscribers with seat tags but no list tag, receipt/none-due-masks-tag-loss), plus `Also: the test suite failed (the note was not affected)` when only
+  the tests failed. Fixed text: no record title, no subscriber data. `actions: read` and `issues: write` only; no
+  checkout. **No receipt by 07:15 site time means something is broken** (a dead clock included).
+  The issue is public, so the job locks it when it creates it (and again if it finds it unlocked): only people with
+  write access and the job itself can comment there. **Only comments by `github-actions[bot]` count** as a receipt;
+  a comment by anyone else, even one that reads "SENT", is not one (security review PR #107 L2). Don't unlock it.
 - `note-failed` job: when the `note` job failed or was cancelled, opens one issue titled **"Daily update: morning note failed"**, or
   comments on it if it is open. A note failure never opens "Daily update failed" and never touches the site.
 - `clock-missed` job (ADR 0014): on the scheduled run only, on `main`, with `MORNING_NOTE_SEND` exactly `true`.
@@ -380,7 +403,9 @@ Results and corrections to the probe file's manual answers: `docs/platform-facts
    link in its confirmation or first email, sign up again with one other list and another ward, confirm, and check
    it shows only the new tags. If the old tags stay, the Method page's `method_change` line is wrong: change it by
    PR before `MORNING_NOTE_SEND` is set. A note job that finds confirmed subscribers but no `note-` tag fails as
-   `no-tags` (sender/tags-silent-zero).
+   `no-tags` (sender/tags-silent-zero); one that finds seat tags but no list tag (`note-<list>`) on any of them
+   fails as `no-list-tags` (receipt/none-due-masks-tag-loss; `python -m sender audience-check` says
+   `RESULT: NO-LIST-TAGS`).
 5. The site deploy is live (`RECORDS_DEPLOY_ENABLED` is `true`): the note job needs a successful deploy.
 6. `main` is protected (step 2.0): `scripts/protect-main.ps1` run from Brian's PC prints "OK" for R1'', R-D and R-T
    with R2 off (ADR 0011), and the last scheduled run's `push` job pushed `records-data`; no data PR is opened
@@ -627,13 +652,20 @@ are in `docs/ops/morning-clock.md`.
 ## When the note job fails
 The issue "Daily update: morning note failed" opens (or gets a comment). The site, the data commit and the deploy
 are not affected. Open the run's `note` job log: the deliver stage prints a fixed reason and its exit code
-(2: a check failed, nothing sent; 3: "missed", past `latest_send`, nothing sent). A note is never sent the next day:
+(2: a check failed, nothing sent, or `wrong-date`: a plan from another day; also `held`: an email of today's
+note is a draft or not going (taken back after its check failed), the other editions were sent, look at that email in
+Buttondown; and `reread-mismatch`: every due recipient's one-subscriber read disagreed with the listing; 3: "missed",
+past `latest_send`, nothing sent, or "claimed": today's emails came from a plan that selects differently, so the rest
+of the day is not sent; 1: a provider call failed part way). A note is never sent the next day:
 the records are on the site and in the feeds. Do not re-run the job after 10:00 site time, and never re-run a run from an earlier day.
 **Recovery, before 08:30 site time only** (a run takes about 90 minutes and `deliver` refuses after 10:00): once the
 cause is fixed, `gn0sh` starts one run, and only if no Daily update run is in progress or queued:
 `gh workflow run daily-update.yml --repo gn0sh/clarksville-records --ref main -f collect=true -f send_note=true`
 (or Actions > **Daily update** > **Run workflow**, branch `main`, tick both **collect** and **send_note**). The day
-claim means a note that already went out is never sent twice. After 08:30, don't: the note is skipped that day. A
+claim means a note that already went out is never sent twice: the recovery run creates only the editions the first
+run did not, when its plan selects the same (the same editions and entries for every subscriber shape, whatever else
+the rebuild changed). If the re-collect changed the selection (a new record in the window), it ends "claimed", exit
+3, and sends nothing more that day. After 08:30, don't: the note is skipped that day. A
 cancelled `note` job opens the same issue. A failure in "Download the morning note plan", "Validate the plan files"
 or "Check the plan" means the plan from the update job was missing or did not pass the checks: look at that run's
 "Plan the morning note" step. A failure in "Check this commit's sender and config are main's" means an older run was
