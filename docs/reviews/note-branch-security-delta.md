@@ -23,3 +23,14 @@ Reviewer: security-engineer (opus/high, read-only), 2026-11-30. Verdict: OK WITH
   provider; prints counts and note- list names only; key read from BUTTONDOWN_API_KEY and never printed.
 - qa/fake_buttondown.py, scripts/note-replay.py: no network, made-up data, FAKE_SECRET only.
 Tests run by reviewer: 419 passed (audience_check, sender buttondown/recovery/plan, note_receipt, note_replay, morning_page).
+
+## Second round: 62b87de9..4e726dc0 (fresh, CI-touching fixes), 2026-11-30. Verdict: OK WITH FOLLOW-UPS
+- S1 [low] receipt/none-due-masks-tag-loss: none-due passes when subscribers carry only seat tags (no list tag), so a form
+  that drops list tags would read NOTHING NEW daily. Fix: none-due only when any(r.lists); else end(2, "no-list-tags").
+- S2 [low/info] audience/none-due-skips-stray-check: in stamp mode none-due returns before _strays(). Fix: run it first.
+- S3 [info] render/slug-echo-unverified: who gets mail is unchanged; archival_mode still checked when present. Keep slug
+  and archival_mode on the first-send checklist.
+- S4 [info] receipt/unlock-left-open: fixed; relock runs before exit 1. Residual: a timeout between unlock and relock
+  self-heals at the next receipt.
+Held: workflow diff only adds the step timeout and the relock; permissions/needs/if unchanged; receipt NOTHING NEW only for
+none-due with a successful note job; slug notice prints a count only; BUILD_ENV only in children; main merge benign.
