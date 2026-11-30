@@ -149,13 +149,16 @@ def test_the_county_fixture_replaces_every_run_step(county, argv):
     """test-isolation/live-fetch-in-run-fixture: a step this fixture leaves real fetches the county's pages and rewrites
     the committed data/ (county committees did, under test_guard_correction_new_sha_wins). Every step cmd_run calls is
     replaced, and the run makes no request, starts no process and writes nothing under the real data/ or build/."""
+    code = None
     with run_isolation.sealed() as tried:
         try:
-            M.main(argv)
+            code = M.main(argv)
         except PermissionError:
             if not tried:
                 raise                                        # not the seal's own refusal
     assert (run_isolation.unreplaced_steps(), tried) == ([], [])
+    # the whole run path ran (no early refusal made the seal vacuous), to the site build after the last step
+    assert code == 0 and county["ran"][-2:] == ["books", "site"]
 
 
 def collect(tmp_path, city=0, county=0, run_log=None, event="schedule", allow="", actor="gn0sh", dispatcher=None):

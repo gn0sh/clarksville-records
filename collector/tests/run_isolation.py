@@ -6,8 +6,9 @@ A step the fixture forgot to replace runs for real: online it requests the count
 online or offline it rewrites the committed files under data/ (the session guard in conftest.py then fails the whole
 suite, on whichever test happens to be last). Two checks, so a step added to cmd_run later cannot slip through:
 
-- run_path_steps(): every step cmd_run calls, read from its source (run_*, cmd_fetch, cmd_build, finance_fetcher);
-  a fixture must replace each one (unreplaced_steps).
+- run_path_steps(): every step cmd_run calls, read from its source (run_*, cmd_fetch, cmd_build, finance_fetcher;
+  bare, on a module, or imported in its body); a fixture must replace each one (unreplaced_steps: still bound to the
+  object recorded in ORIGINALS when this module was imported).
 - sealed(): while it is active, any network connection or name lookup, any process start, and any write, rename,
   removal or new folder under the real data/ or build/ is refused (raised in the caller) and listed, even when the
   step catches the error, as the steps do ("never raises").
@@ -15,6 +16,8 @@ suite, on whichever test happens to be last). Two checks, so a step added to cmd
 from __future__ import annotations
 
 import ast
+import importlib
+import importlib.util
 import inspect
 import os
 import sys
@@ -32,16 +35,65 @@ _active: list[list[str]] = []                                    # the violation
 _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
 
 
-def run_path_steps() -> list[str]:
-    """The collector/__main__.py functions cmd_run calls that are a run step (they fetch, parse or write)."""
-    tree = ast.parse(textwrap.dedent(inspect.getsource(M.cmd_run)))
-    names = {n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
-    return sorted(n for n in names if (n.startswith("run_") or n in STEP_NAMES) and callable(getattr(M, n, None)))
+def _dotted(func: ast.expr) -> str | None:
+    """`run_x` or `mod.run_x` (any depth of attributes on a name); None for any other callee."""
+    parts = []
+    while isinstance(func, ast.Attribute):
+        parts.append(func.attr)
+        func = func.value
+    if not isinstance(func, ast.Name):
+        return None
+    return ".".join([func.id, *reversed(parts)])
 
 
-def unreplaced_steps() -> list[str]:
-    """The run-path steps that are still collector/__main__.py's own functions (not replaced by the fixture)."""
-    return [n for n in run_path_steps() if getattr(getattr(M, n), "__module__", None) == M.__name__]
+def resolve(name: str):
+    """The object a step name of run_path_steps() is bound to now: `pkg.module:attr` for a name cmd_run imports in its
+    own body (looked up in that module, as the import is at call time), else from collector/__main__.py's globals."""
+    if ":" in name:
+        mod, _, name = name.partition(":")
+        obj = importlib.import_module(mod)
+    else:
+        obj = M
+    for part in name.split("."):
+        obj = getattr(obj, part, None)
+    return obj
+
+
+def _is_step(name: str) -> bool:
+    last = name.rsplit(".", 1)[-1].rsplit(":", 1)[-1]
+    return last.startswith("run_") or last in STEP_NAMES
+
+
+def run_path_steps(source: str | None = None) -> list[str]:
+    """The steps cmd_run (or `source`) calls: a function named run_* or in STEP_NAMES, called bare (`run_rpc(...)`), on
+    a module (`fin_books.run_step(...)`) or by a name the function body imports (`from .fin_books import run_step`)."""
+    tree = ast.parse(textwrap.dedent(source if source is not None else inspect.getsource(M.cmd_run)))
+    local = {}                                     # names imported inside the function: {alias: "module:attr"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            mod = importlib.util.resolve_name("." * node.level + (node.module or ""), M.__package__)
+            for a in node.names:
+                local[a.asname or a.name] = f"{mod}:{a.name}"
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and (d := _dotted(node.func)):
+            head, _, rest = d.partition(".")
+            if head in local:
+                d = local[head] + (f".{rest}" if rest else "")
+            names.add(d)
+    return sorted(n for n in names if _is_step(n) and callable(resolve(n)))
+
+
+# what each step is bound to before any fixture runs (this module is imported when the test files are collected): a
+# step is replaced when its name is bound to another object, wherever the original was defined or imported from
+ORIGINALS = {n: resolve(n) for n in run_path_steps()}
+
+
+def unreplaced_steps(source: str | None = None, originals: dict | None = None) -> list[str]:
+    """The run-path steps still bound to their original object (not replaced by the fixture); a step with no recorded
+    original counts as unreplaced."""
+    originals = ORIGINALS if originals is None else originals
+    return [n for n in run_path_steps(source) if n not in originals or resolve(n) is originals[n]]
 
 
 def _sealed_path(p) -> str | None:

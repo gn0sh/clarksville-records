@@ -514,13 +514,16 @@ def test_the_county_run_fixture_replaces_every_run_step(county_run, argv):
     """test-isolation/live-fetch-in-run-fixture: offline, an unreplaced county committees step rebuilt the committed
     agendas.json; online it would fetch the county's pages. Every step cmd_run calls is replaced, and the run makes no
     request, starts no process and writes nothing under the real data/ or build/."""
+    code = None
     with run_isolation.sealed() as tried:
         try:
-            M.main(argv)
+            code = M.main(argv)
         except PermissionError:
             if not tried:
                 raise                                        # not the seal's own refusal
     assert (run_isolation.unreplaced_steps(), tried) == ([], [])
+    # the whole run path ran (no early refusal made the seal vacuous), to the site build after the last step
+    assert code == 0 and county_run["order"][-2:] == ["books", "site"]
 
 
 @pytest.mark.parametrize("rpc_code,county_fails,code", [
