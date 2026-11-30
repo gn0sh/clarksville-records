@@ -2070,6 +2070,11 @@ jobs:
   # Fixed template: job and step names from this file, deliver's status word and counts, the date; never a record
   # title or any subscriber data. Values come in through env only. Least privilege: actions: read (the jobs list) and
   # issues: write; no checkout, no repository code. SITE_TZ is config/site.yml's site_timezone (as clock-missed).
+  # Security review PR #107 L2 (receipt/spoofable-public-thread): the issue is public, so anyone could comment a fake
+  # "SENT" line. It is locked when created (and locked again if found unlocked): on a locked issue only people with
+  # write or triage access and this job's token (issues: write) can comment, and only github-actions[bot] comments
+  # count (runbook docs/ops/morning-note.md). Should GitHub ever refuse the bot's comment on the locked issue, the step
+  # unlocks it for that one comment and locks it again, so the receipt is never lost to the lock.
   receipt:
     needs: [gate, update, tests, push, deploy, note]
     if: >-
@@ -2165,13 +2170,31 @@ jobs:
           } > "$body"
           cat "$body"
           cat "$body" >> "$GITHUB_STEP_SUMMARY"
+          # receipt-lock (tests/test_note_receipt.py): a lock that fails is a warning, never a lost receipt
+          lock() {
+            gh api -X PUT "repos/$GITHUB_REPOSITORY/issues/$1/lock" --silent \
+              || echo "::warning::The receipt issue #$1 could not be locked; only comments by github-actions[bot] count."
+          }
           open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --app github-actions --search "\"$RECEIPT_TITLE\" in:title" \
                    --json number,title --jq 'map(select(.title == $ENV.RECEIPT_TITLE)) | .[0].number // empty')
           if [ -z "$open" ]; then
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$RECEIPT_TITLE" --body-file "$body"
+            url=$(gh issue create --repo "$GITHUB_REPOSITORY" --title "$RECEIPT_TITLE" --body-file "$body")
+            echo "$url"
+            num=${url##*/}
+            if [[ "$num" =~ ^[0-9]{1,9}$ ]]; then lock "$num"
+            else echo "::warning::The new receipt issue's number was not read, so it is not locked yet (the next receipt locks it)."; fi
           else
-            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file "$body"
+            [[ "$open" =~ ^[0-9]{1,9}$ ]] || { echo "::error::The receipt issue's number is not a number."; exit 1; }
+            locked=$(gh api "repos/$GITHUB_REPOSITORY/issues/$open" --jq .locked) || locked=""
+            if [ "$locked" != true ]; then lock "$open"; fi
+            if ! gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file "$body"; then
+              echo "::warning::The comment on the locked receipt issue #$open was refused; unlocking it for this one comment."
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$open/lock" --silent || true
+              gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file "$body"
+              lock "$open"
+            fi
           fi
+          # end receipt-lock
 
   # Opens or comments on one fixed-title issue when the gate failed or was cancelled (its refusal names the commit).
   # Runs no repository code and checks nothing out. Recovery: runbook docs/ops/morning-note.md "When the gate fails".

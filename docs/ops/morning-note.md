@@ -63,6 +63,9 @@ and 5).
   `FAILED for <date> at <job> / <step>`, plus `Also: the test suite failed (the note was not affected)` when only
   the tests failed. Fixed text: no record title, no subscriber data. `actions: read` and `issues: write` only; no
   checkout. **No receipt by 07:15 site time means something is broken** (a dead clock included).
+  The issue is public, so the job locks it when it creates it (and again if it finds it unlocked): only people with
+  write access and the job itself can comment there. **Only comments by `github-actions[bot]` count** as a receipt;
+  a comment by anyone else, even one that reads "SENT", is not one (security review PR #107 L2). Don't unlock it.
 - `note-failed` job: when the `note` job failed or was cancelled, opens one issue titled **"Daily update: morning note failed"**, or
   comments on it if it is open. A note failure never opens "Daily update failed" and never touches the site.
 - `clock-missed` job (ADR 0014): on the scheduled run only, on `main`, with `MORNING_NOTE_SEND` exactly `true`.

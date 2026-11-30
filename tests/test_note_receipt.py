@@ -302,7 +302,7 @@ def test_the_receipt_is_least_privilege_and_runs_no_repository_code():
     assert step["env"]["RECEIPT_TITLE"] == "Morning note receipt"
     site = yaml.safe_load((ROOT / "config" / "site.yml").read_text(encoding="utf-8"))
     assert step["env"]["SITE_TZ"] == site["site_timezone"]
-    assert "--app github-actions" in run and run.count('--body-file "$body"') == 2
+    assert "--app github-actions" in run and run.count('--body-file "$body"') == 3
 
 
 def _route(**over):
@@ -408,7 +408,10 @@ CASES = {
 }
 
 
-def _receipt(tmp_path, env_over, jobs, open_issue=""):
+def _receipt(tmp_path, env_over, jobs, open_issue="", locked="true", lock_rc=0, refuse_comments=0,
+             created="https://github.com/o/r/issues/31"):
+    """Runs the receipt step with a stub gh: `locked` is what the issue read says, `lock_rc` the lock call's exit,
+    `refuse_comments` how many comments in a row GitHub refuses, `created` what `gh issue create` prints."""
     _need_jq()
     bindir, calls = tmp_path / "bin", tmp_path / "gh-calls"
     bindir.mkdir()
@@ -417,10 +420,21 @@ def _receipt(tmp_path, env_over, jobs, open_issue=""):
         jobs_file.write_text(json.dumps({"total_count": len(jobs), "jobs": jobs}))
     api = ('echo "HTTP 502" >&2; exit 1' if jobs == "FAIL" else
            f'cat "{jobs_file}"' if isinstance(jobs, list) else 'echo "unexpected jobs call" >&2; exit 9')
+    refused = tmp_path / "refused"
     (bindir / "gh").write_text("#!/bin/bash\n"
                                f'printf "%s\\n" "$*" >> "{calls}"\n'
-                               f'if [ "$1" = api ]; then {api}; fi\n'
-                               f'if [ "$1 $2" = "issue list" ]; then echo "{open_issue}"; fi\n'
+                               'case "$*" in\n'
+                               f'  "api -X GET "*/actions/runs/*) {api} ;;\n'
+                               f'  "api -X PUT "*/lock" --silent") exit {lock_rc} ;;\n'
+                               '  "api -X DELETE "*/lock" --silent") exit 0 ;;\n'
+                               f'  "api repos/"*" --jq .locked") echo "{locked}" ;;\n'
+                               '  api*) echo "unexpected api call" >&2; exit 9 ;;\n'
+                               f'  "issue list"*) echo "{open_issue}" ;;\n'
+                               f'  "issue create"*) echo "{created}" ;;\n'
+                               f'  "issue comment"*) n=$(cat "{refused}" 2> /dev/null || echo 0)\n'
+                               f'    if [ "$n" -lt {refuse_comments} ]; then echo $((n + 1)) > "{refused}"; '
+                               'echo "GraphQL: Unable to create comment because issue is locked." >&2; exit 1; fi ;;\n'
+                               'esac\n'
                                'exit 0\n')
     real_date = shutil.which("date")
     (bindir / "date").write_text(f'#!/bin/bash\nif [ "$1" = +%F ]; then echo {DAY}; exit 0; fi\nexec "{real_date}" "$@"\n')
@@ -448,22 +462,81 @@ def test_the_receipt_classifies_each_run_into_one_line(tmp_path, case):
     assert text == "\n".join(want) + "\n\nRun: https://github.com/o/r/actions/runs/77\n\n@gn0sh\n"
     assert summary.read_text() == text
     assert sum(text.startswith(w) for w in ("SENT: ", "NOTHING NEW for ", "FAILED for ")) == 1
-    api = [c for c in calls if c.startswith("api ")]
+    api = [c for c in calls if c.startswith("api -X GET ")]
     # the jobs list is read only to name a failed step
     assert len(api) == (1 if jobs is not None else 0), calls
     if api:
         assert api[0] == "api -X GET repos/o/r/actions/runs/77/jobs -f per_page=100"
 
 
-@pytest.mark.parametrize("open_issue,want", [("", "issue create --repo o/r --title Morning note receipt --body-file "),
-                                             ("12", "issue comment 12 --repo o/r --body-file ")])
+@pytest.mark.parametrize("open_issue,want", [
+    ("", ["issue create --repo o/r --title Morning note receipt --body-file {body}",
+          "api -X PUT repos/o/r/issues/31/lock --silent"]),
+    ("12", ["api repos/o/r/issues/12 --jq .locked", "issue comment 12 --repo o/r --body-file {body}"])])
 def test_the_receipt_goes_to_one_fixed_title_issue(tmp_path, open_issue, want):
     env_over, jobs, _ = CASES["nov-29-quiet"]
     r, calls, body, _ = _receipt(tmp_path, env_over, jobs, open_issue=open_issue)
     assert r.returncode == 0, r.stderr
     assert calls[0].startswith("issue list --repo o/r --state open --app github-actions --search ")
-    assert len(calls) == 2 and calls[1] == want + str(body)
+    assert calls[1:] == [w.format(body=body) for w in want]
     assert body.read_text().rstrip().endswith("@gn0sh")
+    assert "::warning::" not in r.stdout
+
+
+# ------------------------------------------- receipt/spoofable-public-thread (security review PR #107 L2): the lock
+def test_an_unlocked_receipt_issue_is_locked_before_the_comment(tmp_path):
+    env_over, jobs, _ = CASES["sent-day"]
+    r, calls, body, _ = _receipt(tmp_path, env_over, jobs, open_issue="12", locked="false")
+    assert r.returncode == 0, r.stderr
+    assert calls[1:] == ["api repos/o/r/issues/12 --jq .locked", "api -X PUT repos/o/r/issues/12/lock --silent",
+                         f"issue comment 12 --repo o/r --body-file {body}"]
+
+
+def test_a_refused_comment_on_the_locked_issue_unlocks_comments_once_and_relocks(tmp_path):
+    env_over, jobs, _ = CASES["sent-day"]
+    r, calls, body, _ = _receipt(tmp_path, env_over, jobs, open_issue="12", refuse_comments=1)
+    assert r.returncode == 0, r.stderr
+    comment = f"issue comment 12 --repo o/r --body-file {body}"
+    assert calls[1:] == ["api repos/o/r/issues/12 --jq .locked", comment, "api -X DELETE repos/o/r/issues/12/lock --silent",
+                         comment, "api -X PUT repos/o/r/issues/12/lock --silent"]
+    assert "::warning::The comment on the locked receipt issue #12 was refused" in r.stdout
+
+
+def test_a_comment_refused_twice_fails_the_step_loudly(tmp_path):
+    env_over, jobs, _ = CASES["sent-day"]
+    r, calls, _, _ = _receipt(tmp_path, env_over, jobs, open_issue="12", refuse_comments=2)
+    assert r.returncode != 0
+    assert [c.split(" ")[0:2] for c in calls].count(["issue", "comment"]) == 2
+
+
+@pytest.mark.parametrize("open_issue,locked", [("", "true"), ("12", "false"), ("12", "")])
+def test_a_failed_lock_is_a_warning_and_the_receipt_still_posts(tmp_path, open_issue, locked):
+    env_over, jobs, _ = CASES["sent-day"]
+    r, calls, body, _ = _receipt(tmp_path, env_over, jobs, open_issue=open_issue, locked=locked, lock_rc=1)
+    assert r.returncode == 0, r.stderr
+    num = open_issue or "31"
+    assert f"::warning::The receipt issue #{num} could not be locked" in r.stdout
+    assert any(c.startswith(("issue create", f"issue comment {num} ")) for c in calls)
+
+
+@pytest.mark.parametrize("created", ["", "https://github.com/o/r/issues/x", "https://github.com/o/r/issues/1;id"])
+def test_a_new_issue_whose_number_is_unread_is_not_locked_blindly(tmp_path, created):
+    env_over, jobs, _ = CASES["sent-day"]
+    r, calls, _, _ = _receipt(tmp_path, env_over, jobs, created=created)
+    assert r.returncode == 0, r.stderr
+    assert not [c for c in calls if "/lock" in c]
+    assert "::warning::The new receipt issue's number was not read" in r.stdout
+
+
+def test_an_open_issue_number_that_is_not_a_number_fails_before_any_call(tmp_path):
+    env_over, jobs, _ = CASES["sent-day"]
+    r, calls, _, _ = _receipt(tmp_path, env_over, jobs, open_issue="12 --repo evil/x")
+    assert r.returncode != 0 and len(calls) == 1 and calls[0].startswith("issue list ")
+
+
+def test_the_runbook_says_only_bot_comments_count():
+    text = " ".join((ROOT / "docs" / "ops" / "morning-note.md").read_text(encoding="utf-8").split())
+    assert "Only comments by `github-actions[bot]` count" in text and "locked" in text
 
 
 SWITCH_STEP = "Check the send switch is exactly 'true'"
