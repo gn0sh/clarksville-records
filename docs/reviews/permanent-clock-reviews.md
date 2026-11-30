@@ -42,3 +42,22 @@ PASS WITH MINOR ISSUES. Full suite 9276 passed, 548 skipped, 0 failed. Arm shim 
 1. clock-alarm/partial-send-green (minor): a first run that created 1 of 3 editions then failed, re-run at 07:10 ends "published": 3 of 4 subscribers get nothing; note-failed opens but note-missed and clock-report stay quiet, and runbook morning-note.md:659 says to close note-failed once a later job is green. Follow-up FX9.
 2. clock/pr-body-stale (minor): PR body updated by the manager.
 3. clock/report-counts-unfinished-today (nit): follow-up FX9.
+
+## Code review: PR #98 at 7cb423c (code-reviewer, opus/high, fresh)
+
+1. should-fix receipt/closed-issue-rereads-empty (most serious), .github/workflows/daily-update.yml:2388: lookup searches `--state open` only; if the receipt issue is closed, the next run creates a new issue, R2 reads no lines, R5 posts FAILED for days already SENT on the closed issue (breaks I-receipt parts 1 and 3). Test stub ignores --state. Fix: `--state all`, reopen if closed, test, runbook "don't close it".
+2. should-fix receipt/lookup-failure-loses-own-line, :2388: `open=$(gh issue list …)` under set -e exits before the own line posts; R2 says a failed read still posts. Pre-existing in #108. Fix: retry once; if still failing write the line to the step summary and fail loudly; never create a new issue.
+3. nit receipt/deadline-ignores-tests-job, ADR 0015 R6, runbook l.90: receipt needs `tests` (180 min budget); before T a 07:50 start can post after 10:30. Fix R6 budget or drop tests from needs.
+4. nit receipt/claimed-by-draft-reads-sent, sender/deliver.py:610: `_claim` "other" includes drafts; with a lost line and taken-back emails, claimed reads SENT. Two failures at once: record as accepted risk.
+
+Checked: duplicate lines (concurrency, first attempt on main, $lines, D always today, since window, day regex); lost lines (FAILED held only while hm<08:00 and delivered==no); R2 read (one issue by --app github-actions + exact title, only github-actions[bot] Bot comments; forks can't dispatch); missed day stays missed (nothing reads the receipt); conflict resolutions (old #98 change vs current: only old T value gone; #108 guards kept); T move consistent in config, arm env, receipt env, clock-report, docs, pinned by tests. FX5 holds at 14:13 CT Nov 30.
+Tests: test_note_receipt, test_workflow_lock, test_clock_report, test_morning, test_morning_sender_deliver, test_register_morning_clock: 1342 passed, 1 skipped.
+
+## Security review: PR #98 at 7cb423c (security-engineer, opus/high, fresh)
+
+- L1 [low] receipt/branch-workflow-forgery, daily-update.yml:2395-2399 (and note-missed dedupe 2623-2629): R2 counts any github-actions[bot] comment without checking which workflow run wrote it; a write-access user could push a branch workflow with issues: write that posts "SENT for D". Pre-existing in #108. Fix: resolve each line's run link to daily-update.yml on main (schedule/dispatch, lower run id), or record as accepted residual risk in Amendment R. Needs: branch ruleset check.
+- L2 [low] receipt/deferred-lost-before-T, 2369-2373, 2379-2381: before T, a 07:00-08:00 run that fails before Deliver waits; with no later armed run and R5 skipping days before T, no line. note-missed still catches it when MORNING_NOTE_SEND is on. Fix: wait=no when day < CUTOFF_FROM.
+- L3 [low] receipt/claimed-reads-sent, 2324: claimed (exit 3) maps to "SENT ... already sent by an earlier run"; word it "SENT for D by an earlier run; this run stopped (claimed)".
+
+Checked and holding: issue lookup (--app github-actions, exact title, numeric id, bot-only comments and body); no PR/issue event triggers; no ${{ }} in run blocks, step names sanitized by tr -cd; deliver.log strings fixed text; permissions (arm none, note contents: read with key only in Mask/Deliver, receipt and note-missed actions: read + issues: write, no secrets, no checkout); #108 guards kept (exact MORNING_NOTE_SEND l.1937, gn0sh actor checks in if and bash, run_attempt 1 twice, stale re-run refusal l.1959, staged-sender checksum, arm/today/plan date equality, lock on create/unlocked, N1 relock l.2451); schedule route only from main's gated latest commit; no catch-up send (nothing reads the receipt; clock-report read-only GETs).
+Tests: test_note_receipt, test_clock_report pass; test_workflow_lock passes except 3 needing data/ (fetch-data not run offline).
