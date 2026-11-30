@@ -528,6 +528,30 @@ def test_recipients_no_edition_selects_end_none_due_not_sent_zero(plan, mode):
                     "plan); emails created 0; recipients in total 0")
 
 
+def test_stamp_mode_runs_the_stray_check_before_none_due(plan, monkeypatch):
+    """audience/none-due-skips-stray-check (security delta S2): in `stamp` mode the stray check runs before the
+    none-due return, on the held stamps (one of today's stamps among them), with its outcome unchanged: with no
+    edition to mail, a stamp of today outside its audience reaches nothing, so the day stays none-due, no write."""
+    quiet = {**plan, "signatures": {g: k for g, k in plan["signatures"].items() if g.split("|")[0] != "budget"}}
+    held_stamp = stamp(key_for(plan, ["contracts"]))
+    fake = Fake([sub(1, ["budget"], note_edition=held_stamp), sub(2, ["budget"])])
+    seen = []
+    real = deliver._strays
+
+    def spy(held, by_key, expected, done):
+        seen.append((sorted(v for _sid, v in held if isinstance(v, str)), dict(by_key), set(done)))
+        return real(held, by_key, expected, done)
+
+    monkeypatch.setattr(deliver, "_strays", spy)
+    res, text = go(quiet, fake, s=settings(mode="stamp"))
+    assert (res.code, res.status, res.editions) == (0, "none-due", 0), text
+    assert seen == [([held_stamp], {}, set())]
+    assert fake.created == [] and "set_metadata" not in fake.calls
+    # ids mode has no stamps, so no stray check
+    seen.clear()
+    assert go(quiet, Fake([sub(2, ["budget"])]), s=settings(mode="ids"))[0].status == "none-due" and seen == []
+
+
 def test_a_rerun_after_every_edition_went_stays_sent_not_none_due(plan):
     """receipt/sent-zero-false-failed, control: a second run of a plan whose editions were all created is `sent`
     with 0 new emails (the editions were due and went), not `none-due`; no audience at all stays `sent` 0 too."""

@@ -760,18 +760,6 @@ def run(plan, settings: Settings, provider: Provider | None = None, live: bool =
         # edition any shape could get), counted before the first write
         if len(by_key) > settings.max_editions:
             return end(2, "over-limit", why="more editions with a recipient than max_editions")
-        # receipt/sent-zero-false-failed: confirmed recipients, and no edition of this plan selects any of them (their
-        # lists and seats have no new record today), with nothing of the plan created earlier today: a quiet day for
-        # these readers, not a failure. Its own status (not "sent" with 0 emails, which the receipt calls FAILED).
-        if audience and not by_key and not created:
-            # receipt/none-due-masks-tag-loss: none-due only when someone carries a list tag. Seat tags alone select
-            # no edition ever (an edition is a list), so a form that dropped the list tags would read NOTHING NEW
-            # every day; it fails instead, under its own status (the seats arrived, unlike "no-tags").
-            if not any(r.lists for r in audience):
-                return end(2, "no-list-tags", why="confirmed recipients, and none carries a note- list tag (seat tags "
-                                                  "only): the sign-up form's list tags did not arrive")
-            return end(0, "none-due", why="no recipient's lists and seats select an edition of today's plan")
-
         reread = {"asked": 0, "kept": 0}
 
         def stamp(r: Recipient, key: str, value: str) -> bool:
@@ -811,6 +799,20 @@ def run(plan, settings: Settings, provider: Provider | None = None, live: bool =
                     return end(2, "stray-stamp", why="a subscriber holding a stamp for today outside that edition's "
                                                      "audience changed again before it could be written over")
                 stamped_early.add(sid)
+        # audience/none-due-skips-stray-check: the stray check above runs before this return in stamp mode, so a
+        # stamp of today held outside its edition's audience is judged on a none-due day too (today, with no edition
+        # to mail, _strays finds none: such a stamp reaches nothing; the order keeps it so if that rule changes).
+        # receipt/sent-zero-false-failed: confirmed recipients, and no edition of this plan selects any of them (their
+        # lists and seats have no new record today), with nothing of the plan created earlier today: a quiet day for
+        # these readers, not a failure. Its own status (not "sent" with 0 emails, which the receipt calls FAILED).
+        if audience and not by_key and not created:
+            # receipt/none-due-masks-tag-loss: none-due only when someone carries a list tag. Seat tags alone select
+            # no edition ever (an edition is a list), so a form that dropped the list tags would read NOTHING NEW
+            # every day; it fails instead, under its own status (the seats arrived, unlike "no-tags").
+            if not any(r.lists for r in audience):
+                return end(2, "no-list-tags", why="confirmed recipients, and none carries a note- list tag (seat tags "
+                                                  "only): the sign-up form's list tags did not arrive")
+            return end(0, "none-due", why="no recipient's lists and seats select an edition of today's plan")
         del held
         send_at, latest = at(settings.send_at), at(settings.latest_send)
         for ed in sorted(plan["editions"], key=lambda e: e["key"]):

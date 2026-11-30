@@ -777,6 +777,8 @@ Notes for the security review (each is a judgment call unless marked):
   - *receipt/none-due-masks-tag-loss (security delta S1):* `none-due` needs at least one recipient with a list tag.
     Recipients with seat tags only (seats alone select no edition) end the run exit 2, `no-list-tags`, totals only,
     so the receipt says FAILED; a separate status from `no-tags` because the seat tags did arrive.
+  - *audience/none-due-skips-stray-check (security delta S2):* in `stamp` mode the stray check (`_strays`) runs
+    before the `none-due` / `no-list-tags` return, its outcomes unchanged (with no edition to mail it finds none).
   - *plan-contract/send-true-no-edition:* a note with entries that no shape selects is a plan with `send: false`,
     reason `unselectable` (deliver: a no-send, exit 0), not `send: true` with no edition (which deliver refuses).
   - *Opus F9:* `wrong-date` (a plan for another day) exits 2, not 0.
