@@ -128,3 +128,42 @@ def test_the_command_builds_a_read_only_adapter(monkeypatch, http):
     monkeypatch.setenv(bd.KEY_ENV, KEY)
     main_mod.main(["audience-check"])
     assert made == [True]
+
+
+def _ask_key(monkeypatch, tty: bool, typed: str):
+    asked, made = [], []
+    real = bd.Buttondown
+
+    def spy(*a, **k):
+        made.append((a[0] if a else k.get("key"), k.get("read_only")))
+        return real(*a, **k)
+    monkeypatch.setattr(bd, "Buttondown", spy)
+    monkeypatch.delenv(bd.KEY_ENV, raising=False)
+    monkeypatch.setattr(main_mod.sys.stdin, "isatty", lambda: tty, raising=False)
+    import getpass
+    monkeypatch.setattr(getpass, "getpass", lambda prompt="": asked.append(prompt) or typed)
+    return asked, made
+
+
+def test_ask_key_reads_the_key_typed_hidden_and_never_prints_it(monkeypatch, capsys, http):
+    """scripts/pc/check-note-audience.cmd: with --ask-key on a terminal and no variable, the key is typed hidden."""
+    asked, made = _ask_key(monkeypatch, True, KEY + "\n")
+    main_mod.main(["audience-check", "--ask-key"])
+    out, err = capsys.readouterr()
+    assert len(asked) == 1 and made == [(KEY, True)] and KEY not in out + err
+
+
+@pytest.mark.parametrize("argv,tty", [(["audience-check"], True), (["audience-check", "--ask-key"], False)])
+def test_no_prompt_without_ask_key_or_off_a_terminal(monkeypatch, capsys, argv, tty):
+    asked, made = _ask_key(monkeypatch, tty, KEY)
+    assert main_mod.main(argv) == 2 and asked == [] and made == []
+    assert bd.KEY_ENV in capsys.readouterr().err
+
+
+def test_the_pc_launcher_runs_the_read_only_check_with_ask_key():
+    from pathlib import Path
+    raw = (Path(__file__).resolve().parents[1] / "scripts" / "pc" / "check-note-audience.cmd").read_bytes()
+    text = raw.decode("ascii")
+    assert "\r\n" in text and "\n" not in text.replace("\r\n", "")
+    runs = [ln for ln in text.splitlines() if ln.startswith("\"%LOCALAPPDATA%")]
+    assert runs == ['"%LOCALAPPDATA%\\Programs\\Python\\Python312\\python.exe" -m sender audience-check --ask-key']

@@ -146,6 +146,12 @@ def _audience_check(args) -> int:
         print(f"sender audience-check: {exc}", file=sys.stderr)
         return 2
     key = os.environ.get(KEY_ENV)
+    if not key and args.ask_key and sys.stdin.isatty():
+        import getpass
+        try:      # typed hidden (scripts/pc/check-note-audience.cmd); never echoed, logged or stored
+            key = getpass.getpass("Paste the Buttondown key (nothing will show), then press Enter: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            key = ""
     if not key:
         print(f"sender audience-check: {KEY_ENV} is not set", file=sys.stderr)
         return 2
@@ -178,6 +184,8 @@ def main(argv=None) -> int:
     a = sub.add_parser("audience-check", help=f"read-only (GET only): count who a live run would find, from the "
                                               f"real subscriber list (needs {KEY_ENV}); writes and sends nothing")
     a.add_argument("--config", default="config/site.yml")
+    a.add_argument("--ask-key", action="store_true",
+                   help=f"when {KEY_ENV} is not set and this is a terminal, ask for the key typed hidden")
     a.set_defaults(fn=_audience_check)
     args = ap.parse_args(argv)
     return args.fn(args)
