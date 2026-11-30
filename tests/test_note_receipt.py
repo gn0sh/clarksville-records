@@ -130,7 +130,7 @@ def test_every_check_that_guards_the_site_or_the_email_stays_blocking_in_update(
         < names.index("Check published facts against the live site (I-pub tripwire)") < names.index("Upload Pages artifact")
     assert JOBS["update"]["outputs"]["held"] == "${{ steps.tripwire.outputs.held }}"
     assert JOBS["deploy"]["needs"] == ["gate", "update", "push"] and "needs.update.outputs.held == 'no'" in JOBS["deploy"]["if"]
-    assert JOBS["note"]["needs"] == ["gate", "update", "deploy"]
+    assert JOBS["note"]["needs"] == ["gate", "update", "deploy", "arm"]     # arm: ADR 0015 decision 4 (PR #98)
 
 
 def test_the_real_data_privacy_tests_block_in_update_on_the_fresh_data():
@@ -276,11 +276,18 @@ def test_the_deliver_step_keeps_the_sender_s_exit_code_through_tee(tmp_path):
     (bindir / "python").write_text(f'#!/bin/bash\necho "{SUMMARY.format(d=DAY, s="missed", why=" (late)", n=0, m=0)}"\n'
                                    'exit 3\n')
     (bindir / "python").chmod(0o755)
+    # ADR 0015 (PR #98): Deliver passes --live only on an armed first attempt whose arm day is today's site date and
+    # the plan's date; `date` is pinned to DAY so the check is deterministic
+    (bindir / "date").write_text(f"#!/bin/bash\necho {DAY}\n")
+    (bindir / "date").chmod(0o755)
+    plan = tmp_path / "p.json"
+    plan.write_text(json.dumps({"date": DAY}))
     runner = tmp_path / "runner"
     runner.mkdir()
     env = {"PATH": f"{bindir}:/usr/bin:/bin", "RUNNER_TEMP": str(runner), "NOTE_LIB": str(lib), "NOTE_LIB_SUM": digest,
-           "PLAN": "p.json", "MORNING_NOTE_SEND": "true", "GITHUB_EVENT_NAME": "workflow_dispatch", "SEND_NOTE": "true",
-           "COLLECT": "true", "DISPATCH_ACTOR": "gn0sh", "TRIGGERING_ACTOR": "gn0sh"}
+           "PLAN": str(plan), "MORNING_NOTE_SEND": "true", "GITHUB_EVENT_NAME": "workflow_dispatch", "SEND_NOTE": "true",
+           "COLLECT": "true", "DISPATCH_ACTOR": "gn0sh", "TRIGGERING_ACTOR": "gn0sh", "GITHUB_RUN_ATTEMPT": "1",
+           "ARM": "true", "ARM_DAY": DAY, "SITE_TZ": "America/Chicago"}
     r = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True, timeout=30)
     assert r.returncode == 3, r.stdout + r.stderr
     assert "missed (late)" in (runner / "deliver.log").read_text() and "missed (late)" in r.stdout
@@ -291,7 +298,9 @@ def test_the_deliver_step_keeps_the_sender_s_exit_code_through_tee(tmp_path):
 def test_the_receipt_needs_every_job_and_runs_on_the_morning_route_only():
     job = JOBS["receipt"]
     assert job["needs"] == ["gate", "update", "tests", "push", "deploy", "note"]
-    assert set(job["needs"]) == set(JOBS) - {"receipt", "note-failed", "gate-failed", "clock-missed"}
+    # arm (ADR 0015) is upstream of note, so the receipt waits on it too; note-missed runs at the start, on its own
+    assert set(job["needs"]) == set(JOBS) - {"receipt", "note-failed", "gate-failed", "note-missed", "arm"}
+    assert "arm" in _upstream("receipt")
     assert " ".join(job["if"].split()) == RECEIPT_IF
     assert isinstance(job["timeout-minutes"], int) and job["timeout-minutes"] <= 5
 
