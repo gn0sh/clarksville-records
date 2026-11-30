@@ -62,7 +62,8 @@ class FakeButtondown(FakeHTTP):
     which record the form post changes: "exact" (the row with exactly the posted address) or "variant" (another row
     of the same inbox: "+" part, capitals or Gmail dots; national/tag-probe/form-resolves-variant). `list_tags`:
     what the listing does with `tags` ("keep"; "drop": the key is left out of every list row, the Nov 30 suspicion;
-    "null"); the read by id always carries them."""
+    "null"; "empty": `tags: []` on every row, the live shape Brian's --inspect saw on Nov 30); the read by id always
+    carries them."""
 
     def __init__(self, subscribers=(), form="adds", lag=0, patch_fault=None, form_status=302, post_meta=None,
                  patch_meta=None, post_type=None, patch_ignores=False,
@@ -132,6 +133,8 @@ class FakeButtondown(FakeHTTP):
                 rows = [{k: v for k, v in r.items() if k != "tags"} for r in rows]
             elif self.list_tags == "null":
                 rows = [{**r, "tags": None} for r in rows]
+            elif self.list_tags == "empty":
+                rows = [{**r, "tags": []} for r in rows]
             return self._page(rows, "/subscribers", u.query)
         if (method, route) == ("GET", "/subscribers/{id}"):
             if "@" in ident:
@@ -922,13 +925,16 @@ def test_pick_one_qualifying_row_is_used_through_the_exact_path(capsys):
     http = FakeButtondown([person(), person(email=OTHER, id_="sub_0007")])
     code, out, err, _s, asked = picked(http, capsys, ("--dry-run", "--pick"))
     assert code == 0, err
-    assert table(out) == [f"  1. {MASKED}: exact rows 1, variants 0, note- tag yes, type regular -> qualifies"]
+    assert table(out) == [f"  1. {MASKED}: exact rows 1, variants 0, note- tag yes (tags read by id), type regular "
+                          "-> qualifies"]
     assert out.startswith("team inbox rows in Buttondown (1, in a fixed order):\n")
     assert "picked row 1: the only one that qualifies\n" + MATCHED in out
     assert "dry run: nothing was posted or changed" in out and asked == []
-    # the pick's one unfiltered listing, then the exact path: filtered lookup, read by id, unfiltered variant check
+    # the pick's one unfiltered listing and its read by id of the team row (the other row is not read), then the
+    # exact path: filtered lookup, read by id, unfiltered variant check
     paths = [(urlsplit(r[1]).path, urlsplit(r[1]).query) for r in http.requests]
-    assert paths == [("/v1/subscribers", ""), ("/v1/subscribers", f"email_address={ADDR.replace('@', '%40')}"),
+    assert paths == [("/v1/subscribers", ""), (f"/v1/subscribers/{SUB}", ""),
+                     ("/v1/subscribers", f"email_address={ADDR.replace('@', '%40')}"),
                      (f"/v1/subscribers/{SUB}", ""), ("/v1/subscribers", "")]
     assert http.form_posts == [] and http.calls("PATCH") == []
 
@@ -1001,8 +1007,9 @@ def test_pick_refuses_when_nothing_qualifies(capsys, subs, why):
     rows = table(out)
     assert rows and not any(r.endswith("-> qualifies") for r in rows) and any(why in r for r in rows)
     assert "no team inbox row qualifies" in err and "nothing was posted or changed" in err
-    # nothing posted, nothing changed, nothing read beyond the one listing
-    assert [r[0] for r in http.requests] == ["GET"] and urlsplit(http.requests[0][1]).query == ""
+    # nothing posted, nothing changed, nothing read beyond the one listing and each team row by id
+    assert {r[0] for r in http.requests} == {"GET"} and urlsplit(http.requests[0][1]).query == ""
+    assert sorted(urlsplit(r[1]).path for r in http.requests[1:]) == sorted(f"/v1/subscribers/{x['id']}" for x in subs)
     assert http.form_posts == [] and http.calls("PATCH") == []
     assert "picked" not in out and "matched" not in out
 
@@ -1097,9 +1104,16 @@ def test_inspect_reads_only_and_matches(capsys):
     assert http.subs[SUB] == person()                                            # nothing changed
 
 
+BLIND_ONE = ("the listing lacks note- tags on 1 team row whose read by id shows them: the morning sender reads tags "
+             "from this same listing (sender/buttondown.py subscribers()), so it would not see them there")
+SENDER_FAILS = ("the listing has 2 rows whose tags are null or not a list of names: the morning sender "
+                "(sender/buttondown.py subscribers()) would fail on this listing")
+
+
 @pytest.mark.parametrize("list_tags, list_line", [
     ("drop", "tags key no, 0 tags, note- 0, req- 0"),
     ("null", "tags key yes (null, not a list), 0 tags, note- 0, req- 0"),
+    ("empty", "tags key yes (list), 0 tags, note- 0, req- 0: none"),       # tonight's live shape
 ])
 def test_inspect_a_listing_without_tags_is_different_from_the_read_by_id(capsys, list_tags, list_line):
     http = FakeButtondown([person(), gmail_person(tags=["req-county-47125"])], list_tags=list_tags)
@@ -1110,11 +1124,44 @@ def test_inspect_a_listing_without_tags_is_different_from_the_read_by_id(capsys,
            "-> DIFFERENT" in out
     assert "by id: tags key yes (list), 1 tags, note- 0, req- 1: req-county-47125 -> DIFFERENT" in out
     assert "summary: 2 team rows: 0 MATCH, 2 DIFFERENT" in out
+    # the blind-spot line whenever the read by id has note- names the list row lacks: missing, null or empty alike
+    # (only the first row has note- tags by id)
+    assert BLIND_ONE + "\n" in out
+    assert (SENDER_FAILS in out) == (list_tags == "null")
     if list_tags == "drop":
         assert "listing: 2 rows, 0 with a tags key" in out
         assert "list row keys (first row, names only): creation_date, email_address, id, metadata, type\n" in out
-        assert "the listing has no tags key on 2 team rows whose read by id shows tags" in out
-        assert "sender/buttondown.py subscribers()" in out
+
+
+def test_inspect_a_list_row_with_fewer_note_tags_is_a_blind_spot_too(capsys):
+    http = FakeButtondown([person()])
+    real = http.answer
+
+    def answer(method, u, body):
+        resp = real(method, u, body)
+        if u.path == "/v1/subscribers" and method == "GET":
+            return Resp(200, {"results": [person(tags=["note-zoning"])], "next": None, "count": 1})
+        return resp
+    http.answer = answer
+    code, out, _err = inspected(http, capsys)
+    assert code == 0 and "-> DIFFERENT" in out and BLIND_ONE in out and "would fail" not in out
+
+
+def test_inspect_null_tags_on_a_row_outside_the_team_still_warns_of_the_sender(capsys):
+    http = FakeButtondown([person(email=OTHER)], list_tags="null")
+    code, out, _err = inspected(http, capsys)
+    assert code == 0 and "no team inbox row in the listing" in out
+    assert "the listing has 1 row whose tags are null or not a list of names: the morning sender" in out
+
+
+def test_inspect_ctrl_c_during_the_reads_by_id_stops_the_run(capsys):
+    http = FakeButtondown([person(), gmail_person()], faults={("GET", "/subscribers/{id}"): [KeyboardInterrupt()]})
+    with pytest.raises(KeyboardInterrupt):
+        tp.main(["--inspect"], env={tp.KEY_ENV: KEY}, opener=http, sleep=lambda _s: None, monotonic=lambda: 1.0)
+    out = capsys.readouterr().out
+    no_address_in(out)
+    assert "summary:" not in out and len([r for r in http.requests if "/subscribers/" in r[1]]) == 1
+    assert {r[0] for r in http.requests} == {"GET"}
 
 
 def test_inspect_tags_really_gone_is_a_match(capsys):
@@ -1207,14 +1254,70 @@ def test_inspect_a_write_attempt_is_never_swallowed(capsys, monkeypatch):
     assert [r[0] for r in http.requests] == ["GET"]
 
 
-def test_pick_says_tags_missing_from_the_list_row_not_no_note_tag(capsys):
-    http = FakeButtondown([person(), gmail_person()], list_tags="drop")
-    code, out, err, _s, _a = picked(http, capsys)
-    assert code == 1
+@pytest.mark.parametrize("list_tags", ["empty", "drop", "null"])
+def test_pick_reads_the_tags_by_id_whatever_the_listing_says(capsys, list_tags):
+    # tonight's live shape ("empty": tags [] on every list row) and its cousins: the read by id decides
+    http = FakeButtondown([person(), gmail_person(tags=["req-county-47125"])], list_tags=list_tags)
+    code, out, err, _s, _a = picked(http, capsys, ("--dry-run", "--pick"))
+    assert code == 0, err
     rows = table(out)
-    assert len(rows) == 2 and all("note- tag unknown (no tags key)" in r for r in rows)
-    assert all("does not qualify (tags missing from the list row)" in r for r in rows)
-    assert "no note- tag" not in out
-    assert "2 of the 2 list rows have no tags key" in err and "check-digest-tags.cmd" in err
-    assert "nothing was posted or changed" in err
+    assert any(r.endswith(f". {MASKED}: exact rows 1, variants 0, note- tag yes (tags read by id), type regular "
+                          "-> qualifies") for r in rows)
+    assert any("note- tag no (tags read by id)" in r and "does not qualify (no note- tag)" in r for r in rows)
+    assert "the only one that qualifies" in out and MATCHED in out
+    assert BLIND_ONE in out and (SENDER_FAILS in out) == (list_tags == "null")
     assert http.form_posts == [] and http.calls("PATCH") == []
+
+
+def test_pick_never_trusts_note_tags_the_listing_shows_but_the_read_by_id_does_not(capsys):
+    http = FakeButtondown([person()])
+    real = http.answer
+
+    def answer(method, u, body):
+        resp = real(method, u, body)
+        if u.path == f"/v1/subscribers/{SUB}":
+            return Resp(200, person(tags=["req-county-47125"]))
+        return resp
+    http.answer = answer
+    code, out, err, _s, _a = picked(http, capsys)
+    assert code == 1 and "no team inbox row qualifies" in err
+    assert table(out) == [f"  1. {MASKED}: exact rows 1, variants 0, note- tag no (tags read by id), type regular "
+                          "-> does not qualify (no note- tag)"]
+    assert http.form_posts == [] and http.calls("PATCH") == []
+
+
+@pytest.mark.parametrize("by_id, why", [
+    (Resp(200, person(email=OTHER)), "the read by id answered another subscriber"),
+    (Resp(200, person(id_="sub_0009")), "the read by id answered another subscriber"),
+    (Resp(200, person(email="probe.person+x@example.com")), "the read by id answered another subscriber"),
+    (Resp(404, {"detail": "Not found."}), "not found by id"),
+    (Resp(500, {"detail": ADDR}), "not read by id"),
+    (OSError("reset " + ADDR + " " + KEY), "not read by id"),
+    (Resp(200, {**person(), "tags": None}), "the read by id is not the documented shape"),
+])
+def test_pick_a_row_not_read_by_id_does_not_qualify(capsys, by_id, why):
+    http = FakeButtondown([person()], faults={("GET", "/subscribers/{id}"): [by_id]})
+    code, out, err, _s, _a = picked(http, capsys)
+    assert code == 1 and "no team inbox row qualifies" in err and KEY not in out + err
+    assert table(out) == [f"  1. {MASKED}: exact rows 1, variants 0, note- tag unknown ({why}), type regular "
+                          f"-> does not qualify ({why})"]
+    assert http.form_posts == [] and http.calls("PATCH") == []
+
+
+def test_pick_ctrl_c_during_the_reads_by_id_stops_before_anything_changes(capsys):
+    http = FakeButtondown([person(), gmail_person()], faults={("GET", "/subscribers/{id}"): [KeyboardInterrupt()]})
+    code, out, err, _s, asked = picked(http, capsys)
+    assert code == 1 and out == "" and asked == []
+    assert err == "error: interrupted (nothing was posted or changed)\n"
+    assert len(http.requests) == 2 and http.form_posts == [] and http.calls("PATCH") == []
+
+
+def test_the_pick_only_reads(capsys, monkeypatch):
+    # the picker is the read-only adapter: a write from the pick would end in the ReadOnlyViolation
+    http = FakeButtondown([person()])
+    monkeypatch.setattr(tp.ReadOnlyButtondown, "raw_subscriber",
+                        lambda self, sid: self._send("PATCH", self._path("PATCH", "/subscribers/{id}", id=sid),
+                                                     "/subscribers/{id}", body={"tags": []}))
+    with pytest.raises(tp.ReadOnlyViolation):
+        run(http, capsys, ("--pick",), address=None)
+    assert [r[0] for r in http.requests] == ["GET"] and http.form_posts == []
