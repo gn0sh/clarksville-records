@@ -1489,7 +1489,11 @@ jobs:
       # the others) look for `playwright` on PATH, so this step (not GITHUB_PATH: no later step sees it) puts the
       # installed one first, only when the step above checked its Chromium. F3 (ci-test/x-flag-and-rerun): no -x, so
       # one run shows every failure; one rerun of the failures only (--lf) absorbs a flake, and a real failure fails it.
+      # ci-test/no-step-timeout: a hung test stops at the step's 100 minutes, inside the job's 180 (after the browser
+      # install's 70), so the tests-failed issue step below still runs; without it a hang used the job's whole budget
+      # and the issue might never open.
       - name: Tests (full suite, about 12 min, default settings)
+        timeout-minutes: 100
         env:
           NODE_PATH: ${{ runner.temp }}/playwright/node_modules   # where the browser tests find Playwright
           BROWSERS: ${{ steps.browsers.outputs.browsers }}        # ok: the Chromium above matched its sha256 list

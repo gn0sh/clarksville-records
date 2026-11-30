@@ -110,6 +110,12 @@ def test_the_tests_job_is_least_privilege_and_has_a_budget():
     assert isinstance(job["timeout-minutes"], int) and 90 <= job["timeout-minutes"] <= 180
     # the moved steps keep their own timeouts
     assert _steps("tests")[INSTALL]["timeout-minutes"] == 70 and _steps("tests")[BR_ISSUE]["timeout-minutes"] == 5
+    # ci-test/no-step-timeout (fresh review, should-fix 4): the suite has its own timeout, and the install and the
+    # suite at their limits still leave the job time to open the tests-failed issue
+    steps = _steps("tests")
+    assert steps[TESTS]["timeout-minutes"] == 100
+    assert sum(steps[n]["timeout-minutes"] for n in (INSTALL, TESTS, BR_ISSUE, TESTS_ISSUE)) <= job["timeout-minutes"]
+    assert steps[TESTS_ISSUE]["if"] == "failure()"      # a step timeout fails the step, so the issue still opens
 
 
 def test_every_check_that_guards_the_site_or_the_email_stays_blocking_in_update():
