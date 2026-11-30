@@ -2,8 +2,9 @@
 
 No test here opens a connection: every adapter gets FakeHTTP as its opener, and an autouse fixture makes any socket
 use fail. The fake speaks the API shape the architecture records ("Buttondown: verified and assumed"); what is
-assumed there is listed as "verify in T4.0 probe" in docs/tasks/morning-note.md T4.4. Fixture people are made up
-and at example.com only.
+assumed there is listed as "verify in T4.0 probe" in docs/tasks/morning-note.md T4.4. Its subscriber listing answers
+`tags: []` on every row, as the live account does (sender/listing-tags-empty); the read by id holds the tags.
+Fixture people are made up and at example.com only.
 """
 from __future__ import annotations
 
@@ -126,7 +127,9 @@ class FakeHTTP:
     def answer(self, method, u, body):
         route, ident = self.route(u.path), u.path.rstrip("/").split("/")
         if (method, route) == ("GET", "/subscribers"):
-            return self._page(list(self.subs.values()), "/subscribers", u.query)
+            # sender/listing-tags-empty: as the live account answers (2026-11-29), the listing holds every row with
+            # `tags: []` (the key there, the list empty); only the read by id below carries the real tags
+            return self._page([{**r, "tags": []} for r in self.subs.values()], "/subscribers", u.query)
         if (method, route) == ("GET", "/subscribers/{id}"):
             row = self.subs.get(ident[-1])
             return Resp(200, row) if row else Resp(404, {"detail": "Not found."})
@@ -139,7 +142,9 @@ class FakeHTTP:
         if (method, route) == ("POST", "/emails"):
             row = {"id": f"em{len(self.email_rows) + 1:04d}", "subject": body["subject"], "status": body["status"],
                    "metadata": body.get("metadata", {}), "publish_date": body.get("publish_date"),
-                   "archival_mode": body.get("archival_mode"), "creation_date": "2026-11-11T09:10:00Z"}
+                   "archival_mode": body.get("archival_mode"), "creation_date": "2026-11-11T09:10:00Z",
+                   # as the OpenAPI Email: the slug sent, else one made from the subject (F4)
+                   "slug": body.get("slug") or re.sub(r"[^a-z0-9]+", "-", body["subject"].lower()).strip("-")}
             if "filters" in body:
                 row["filters"] = body["filters"]
             self.email_rows.append(row)
@@ -297,7 +302,11 @@ def test_a_listing_is_read_page_by_page_and_reduced_at_the_boundary(plan):
     http = FakeHTTP(rows, page_size=2)
     got = client(http).subscribers()
     assert len(http.calls("GET", "/subscribers")) == 4            # 7 rows, 2 a page
+    # then each row on its own, in the listing's order (sender/listing-tags-empty): the rows returned are those reads
+    assert [urlsplit(u).path for _m, u, *_ in http.calls("GET", "/subscribers/{id}")] == [
+        f"/v1/subscribers/{r['id']}" for r in rows]
     assert [g["id"] for g in got] == [r["id"] for r in rows]
+    assert [g["tags"] for g in got] == [r["tags"] for r in rows]
     assert all(set(g) == {"id", "type", "tags", "metadata"} for g in got)  # no address, IP or notes past the adapter
     assert "example.com" not in json.dumps(got)
 
@@ -399,7 +408,8 @@ def test_requests_are_paced_to_at_most_five_a_second():
     http = FakeHTTP([{"id": f"s{i}", "type": "regular", "metadata": {}} for i in range(6)], page_size=2)
     c = bd.Buttondown(KEY, opener=http, sleep=sleeps.append, monotonic=lambda: clock[0])
     c.subscribers()
-    assert len(http.requests) == 3 and sleeps == [pytest.approx(bd.MIN_INTERVAL)] * 2
+    # 3 pages, then one read by id for each of the 6 (sender/listing-tags-empty): every request after the first waits
+    assert len(http.requests) == 9 and sleeps == [pytest.approx(bd.MIN_INTERVAL)] * 8
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 409, 500, 503])
@@ -516,9 +526,125 @@ def test_a_subscriber_keeps_its_tag_names_and_a_tags_field_of_another_shape_fail
                                              "metadata": {}}
     for bad in ("note-budget", [{"name": "note-budget"}], [1], {"note-budget": True}):
         http = FakeHTTP([{"id": "s1", "type": "regular", "tags": bad, "metadata": {}}])
-        with pytest.raises(deliver.ProviderError) as e:
+        with pytest.raises(deliver.ProviderError) as e:      # the read by id, which carries the tags
+            client(http).subscribers()
+        assert str(e.value) == "GET /subscribers/{id}: a subscriber whose tags are not a list of names"
+        http = FakeHTTP(faults={("GET", "/subscribers"): [Resp(200, {"results": [{"id": "s1", "type": "regular",
+                                                                                   "tags": bad}],
+                                                                       "next": None, "count": 1})]})
+        with pytest.raises(deliver.ProviderError) as e:      # the listing's own rows are checked as well
             client(http).subscribers()
         assert str(e.value) == "GET /subscribers: a subscriber whose tags are not a list of names"
+
+
+# ------------------------------------------------------------------------ sender/listing-tags-empty: reads by id
+def test_a_listing_with_empty_tags_still_finds_the_audience_through_the_reads_by_id(plan):
+    """sender/listing-tags-empty: the live listing answers `tags: []` on every row. Taking the tags from it ended a
+    news day "no-tags" and mailed nobody; each row is now read by id, and the run sends to exactly its people."""
+    rows = people(plan)
+    http = FakeHTTP(rows)
+    first = http.open(urllib.request.Request(f"{BASE}/subscribers", method="GET")).body
+    assert all(r["tags"] == [] for r in json.loads(first)["results"])         # the fake is the live shape
+    http.requests.clear()
+    res, text = live(plan, http)
+    assert (res.code, res.status, res.editions, res.recipients) == (0, "sent", 3, 4), text
+    listed = http.calls("GET", "/subscribers/{id}")[:len(rows)]
+    assert [urlsplit(u).path.rsplit("/", 1)[1] for _m, u, *_ in listed] == [r["id"] for r in rows]
+    # every listed row is read on its own before the first write
+    first_write = next(i for i, r in enumerate(http.requests) if r[0] != "GET")
+    assert len([r for r in http.requests[:first_write] if http.route(urlsplit(r[1]).path) == "/subscribers/{id}"]) \
+        >= len(rows)
+
+
+def test_type_tags_and_metadata_all_come_from_the_read_by_id_not_the_listing():
+    """held_stamps reads every row's metadata, recipient() its type and tags: one source, the read by id."""
+    http = FakeHTTP([{"id": "s1", "type": "unsubscribed", "tags": ["note-budget"], "metadata": {"note_edition": "x"}},
+                     {"id": "s2", "type": "premium", "tags": [], "metadata": {"note_edition": "y"}}])
+    http.faults[("GET", "/subscribers")] = [Resp(200, {"results": [
+        {"id": "s1", "type": "regular", "tags": [], "metadata": {}},
+        {"id": "s2", "type": "regular", "tags": ["note-zoning"], "metadata": {}}], "next": None, "count": 2})]
+    c = client(http)
+    assert c.subscribers() == [
+        {"id": "s1", "type": "unsubscribed", "tags": ["note-budget"], "metadata": {"note_edition": "x"}},
+        {"id": "s2", "type": "premium", "tags": [], "metadata": {"note_edition": "y"}}]
+    assert c.listing_counts == {"rows": 2, "tagged": 1, "gone": 0}
+    # a row of any type is read: L3, the stamp of a paying or trial subscriber counts too
+    assert len(http.calls("GET", "/subscribers/{id}")) == 2
+
+
+def test_a_subscriber_gone_between_the_listing_and_its_read_is_dropped_and_one_listed_twice_is_read_once():
+    http = FakeHTTP([{"id": "s1", "type": "regular", "tags": ["note-budget"], "metadata": {}},
+                     {"id": "s2", "type": "regular", "tags": ["note-zoning"], "metadata": {}}])
+    http.faults[("GET", "/subscribers")] = [Resp(200, {"results": [
+        {"id": "s1", "type": "regular"}, {"id": "gone1", "type": "regular"}, {"id": "s1", "type": "regular"},
+        {"id": "s2", "type": "regular"}], "next": None, "count": 4})]
+    c = client(http)
+    assert [r["id"] for r in c.subscribers()] == ["s1", "s2"]
+    assert c.listing_counts == {"rows": 4, "tagged": 0, "gone": 1}
+    assert [urlsplit(u).path for _m, u, *_ in http.calls("GET", "/subscribers/{id}")] == [
+        "/v1/subscribers/s1", "/v1/subscribers/gone1", "/v1/subscribers/s2"]
+
+
+def test_more_listed_rows_than_max_subscribers_fail_before_any_read_by_id(monkeypatch, plan):
+    monkeypatch.setattr(bd, "MAX_SUBSCRIBERS", 3)
+    http = FakeHTTP([{"id": f"s{i}", "type": "regular", "tags": ["note-budget"], "metadata": {}} for i in range(4)])
+    with pytest.raises(deliver.ProviderError) as e:
+        client(http).subscribers()
+    assert str(e.value) == "GET /subscribers: more subscribers than MAX_SUBSCRIBERS to read one by one"
+    assert not http.calls("GET", "/subscribers/{id}")
+    http = FakeHTTP(people(plan))
+    res, text = live(plan, http)
+    assert (res.code, res.status) == (1, "failed") and text.endswith("failed at: subscriber listing); "
+                                                                     "emails created 0; recipients in total 0")
+    assert not http.calls("GET", "/subscribers/{id}") and not http.calls("POST") and not http.calls("PATCH")
+
+
+def test_a_429_on_a_read_by_id_is_obeyed_there_without_reading_the_listing_again():
+    http = FakeHTTP([{"id": "s1", "type": "regular", "tags": ["note-budget"], "metadata": {}},
+                     {"id": "s2", "type": "regular", "tags": ["note-zoning"], "metadata": {}}],
+                    faults={("GET", "/subscribers/{id}"): [None, Resp(429, raw=b"", headers={"Retry-After": "3"})]})
+    sleeps = []
+    assert [r["tags"] for r in client(http, sleeps=sleeps).subscribers()] == [["note-budget"], ["note-zoning"]]
+    assert len(http.calls("GET", "/subscribers")) == 1 and len(http.calls("GET", "/subscribers/{id}")) == 3
+    assert 3.0 in sleeps
+    limited = [Resp(429, raw=b"", headers={"Retry-After": "1"}) for _ in range(deliver.TRIES)]
+    http = FakeHTTP([{"id": "s1", "type": "regular", "tags": ["note-budget"], "metadata": {}}],
+                    faults={("GET", "/subscribers/{id}"): limited})
+    with pytest.raises(deliver.ProviderError) as e:         # three tries, then the run stops (not RateLimited)
+        client(http).subscribers()
+    assert str(e.value) == "rate limited" and len(http.calls("GET", "/subscribers/{id}")) == deliver.TRIES
+
+
+@pytest.mark.parametrize("mode", ["stamp", "ids"])
+def test_a_failed_read_by_id_fails_the_run_at_the_listing_with_nothing_written(plan, mode):
+    http = FakeHTTP(people(plan), faults={("GET", "/subscribers/{id}"): [None, Resp(500, raw=b"")]})
+    res, text = live(plan, http, s=settings(mode=mode))
+    assert (res.code, res.status) == (1, "failed") and "failed at: subscriber listing)" in text
+    assert not http.calls("POST") and not http.calls("PATCH")
+
+
+def test_reads_by_id_without_a_note_tag_still_end_no_tags(plan):
+    """sender/tags-silent-zero still holds: confirmed people whose own reads carry no note- tag send nothing."""
+    http = FakeHTTP([{**r, "tags": ["vip"]} for r in people(plan)])
+    res, text = live(plan, http)
+    assert (res.code, res.status, res.editions) == (2, "no-tags", 0) and not http.calls("POST")
+
+
+def test_a_read_only_client_refuses_every_write_before_any_request():
+    http = FakeHTTP([{"id": "s1", "type": "regular", "tags": ["note-budget"], "metadata": {}}],
+                    emails=[{"id": "em1", "status": "scheduled", "metadata": {}}])
+    c = client(http, read_only=True)
+    assert c.read_only is True and client(http).read_only is False
+    for call, said in ((lambda: c.set_metadata("s1", {"note_edition": A_STAMP}, "k"), "PATCH /subscribers/{id}"),
+                       (lambda: c.create_email({"subject": "s", "body": "b", "status": "draft"}, "k"), "POST /emails"),
+                       (lambda: c.unschedule("em1", "k"), "PATCH /emails/{id}"),
+                       (lambda: c.send_draft("em1", ["s1"], "k"), "POST /emails/{id}/send-draft")):
+        with pytest.raises(deliver.ProviderError) as e:
+            call()
+        assert str(e.value) == f"{said}: a write refused: this client is read-only"
+    assert http.requests == []
+    assert c.subscribers()[0]["tags"] == ["note-budget"] and c.emails("2026-11-10")
+    assert {m for m, *_ in http.requests} == {"GET"}
 
 
 def test_no_write_can_change_type_address_or_create_or_delete_a_subscriber(plan):
@@ -541,8 +667,12 @@ def test_create_email_sends_known_fields_only_and_returns_what_the_provider_stor
                "archival_mode": "disabled"}
     got = c.create_email(payload, "k")
     assert got == {"id": "em0001", "status": "draft", "metadata": {"note_date": DAY},       # no filters key: none stored
-                   "archival_mode": "disabled"}                       # read back, for the echo (render/archival-not-echoed)
+                   "archival_mode": "disabled", "slug": "s"}          # read back, for the echo (render/archival-not-echoed)
     assert http.requests[-1][3] == payload and http.requests[-1][2]["x-idempotency-key"] == "k"
+    # provider-identity/duplicate-slug (F4): the slug is sent as given and read back for the echo check
+    slugged = {**payload, "slug": f"note-{DAY}-0123456789ab"}
+    assert c.create_email(slugged, "k1")["slug"] == f"note-{DAY}-0123456789ab"
+    assert http.requests[-1][3] == slugged
     http.faults[("POST", "/emails")] = [Resp(201, ["not", "an", "email"])]
     with pytest.raises(deliver.ProviderError):
         c.create_email(payload, "k2")
@@ -829,3 +959,23 @@ def test_settings_host_and_adapter_host_agree():
     assert bd.API_BASE == f"https://{settings_mod.PROVIDER_HOSTS['buttondown']}{settings_mod.API_PATH}"
     assert settings_mod.load(ROOT / "config" / "site.yml").api_base == bd.API_BASE
     assert dataclasses.is_dataclass(settings_mod.Settings)
+
+
+# ------------------------------------------------------------------ sender/run-time-budget (fresh review, nit 5)
+def test_the_run_time_budget_counts_the_round_trip():
+    """sender/run-time-budget: the budget comment said 11 minutes at every cap from the 0.2 s pace alone. With a
+    0.4 s round trip the free plan's 100 subscribers still fit the note job's timeout; the caps do not, and the
+    comments in sender/buttondown.py and config/site.yml say so instead of promising they do."""
+    import yaml
+    wf = yaml.safe_load((ROOT / ".github" / "workflows" / "daily-update.yml").read_text(encoding="utf-8"))
+    limit = wf["jobs"]["note"]["timeout-minutes"] * 60
+    requests = lambda subs, editions: 2 + editions + 3 * subs                  # noqa: E731
+    took = lambda n, rtt: n * max(bd.MIN_INTERVAL, rtt)                 # noqa: E731
+    assert took(requests(100, 100), 0.4) < limit / 4                            # the free plan: room to spare
+    assert took(requests(bd.MAX_SUBSCRIBERS, 400), 0.4) > limit        # the caps at 0.4 s: they do not fit
+    src = (ROOT / "sender" / "buttondown.py").read_text(encoding="utf-8")
+    site = (ROOT / "config" / "site.yml").read_text(encoding="utf-8")
+    for text in (src, site):
+        assert "round trip" in text and "about 23" in text
+    assert "x 0.2 s = about 11 minutes" not in src and "x 0.2 s = about 11 minutes, inside" not in site
+

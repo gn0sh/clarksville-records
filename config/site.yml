@@ -230,12 +230,15 @@ morning_note:
     mode: stamp              # stamp | ids. T4.0 probe 2026-11-16: stamp works; ids cannot (send-draft only previews)
     send_at: "07:00"         # site_timezone
     latest_send: "10:00"     # a run that ends later than this skips the day; a note is never sent late
-    # Emails one run may create (editions with a recipient). 2026-11-17, was 80: a busy real day plans up to 191
+    # Emails one run may create (editions with a recipient). 2026-11-17, was 80: a busy real day plans up to 199
     # editions, so 80 would have sent nothing. 400 is about twice that. Basis (architecture "max_editions"):
     # Buttondown's documented 600 requests a minute (the client paces 5 a second), and no per-day email limit in
-    # the docs read or the probe. Run time (sender/run-time-budget): 2 listings, an email per edition and 2
-    # requests (re-read, stamp) per recipient, so at both caps (2 + 400 + 2 x 1000) x 0.2 s = 8 minutes, inside
-    # the note job's 15. max_recipients was 2000 (about 14 minutes); the free plan stops at 100 subscribers.
+    # the docs read or the probe. Run time (sender/run-time-budget): 2 listings, an email per edition and 3
+    # requests (read by id, sender/listing-tags-empty; re-read; stamp) per recipient, each taking the longer of the
+    # client's 0.2 s pace and its round trip. At the free plan's 100 subscribers: about 400 requests, under 3 minutes
+    # even at 0.4 s each. At both caps, (2 + 400 + 3 x 1000) requests are about 11 minutes only at 0.2 s each; at a
+    # 0.4 s round trip about 23, past the note job's 15 (sender/buttondown.py MAX_SUBSCRIBERS: measure before a list
+    # of a few hundred). max_recipients was 2000.
     max_editions: 400
     max_recipients: 1000
     canary_only: false       # Brian, 2026-11-16: no canary week; every confirmed subscriber. true: only the ids in the note job's MORNING_NOTE_CANARY_IDS secret; none listed: nobody
@@ -346,7 +349,7 @@ morning_note:
     state_off: Email starts at launch; follow by feed now.
     feeds_heading: Feeds for your list
     no_feed: No feed for this list yet.
-    seats_hint: No seats are saved on this device, so every feed for this list is shown. Find your district or ward by address on the home page and this device keeps it.
+    seats_hint: No seats are saved on this device, so every feed for this list is shown, and the morning note brings every item on it. Find your district or ward by address on the home page and this device keeps it.
     seats_link: Find your seats
     preview_link: See today's note as it would read
     email_label: Email
@@ -359,6 +362,10 @@ morning_note:
     # {box} in seats_sent and method_sent is filled with seats_include without its colon, so the sentences always
     # name the box by the label it carries (privacy-text/label-wording-drift).
     seats_include: "Include my saved seats:"
+    # privacy-text/seatless-unticked (security review PR #107 L3): printed under the box, so a reader who unticks it
+    # knows what changes: unticked, the form posts no seat tag, and a subscriber with no seat tag gets every item on
+    # the zoning and seats lists (sender/deliver.py recipient, sitegen/morning.py _seat_match).
+    seats_unticked: "Unticked, no seats are sent, so the morning note brings every item on the zoning and seats lists, as when no seats are saved."
     seats_sent: "Your saved district and ward leave this device only if you sign up for the morning note and keep \"{box}\" ticked; then they go to {provider}."
     method_heading: Morning note
     method_sent: "The morning note is an email you sign up for on the Alerts page. Sending the sign-up form gives {provider} your email address and the lists you picked. Your saved district and ward go with it only while \"{box}\" is ticked; the form shows the numbers before you send it. None of this is sent until you send the form."

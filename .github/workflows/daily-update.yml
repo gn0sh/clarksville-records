@@ -12,6 +12,9 @@
 #              commit (D2) is checked out beside the build, outside data/, and read by the site build only while
 #              config/site.yml national.enabled is true (sitegen/national_copy.py). It parses
 #              untrusted downloaded PDFs, so it has read-only repo access and no persisted token. It never publishes.
+# tests job  : the full test suite (browser tests included) on the gate's S and D, beside update. Off the note's path:
+#              push, deploy and note never wait on it; a failure opens one "Daily update: tests failed" issue.
+#              The real-data privacy tests also run in update, blocking, on this run's fresh data (PR #107 M1).
 # push job   : commits the refreshed data/ (from the update job's artifact) as one commit on the gate's D, checks
 #              it against I-data'' with the gate's own helper, attests its tree listing (actions/attest-build-provenance), and only
 #              then pushes it to records-data (fast-forward only: a concurrent push fails loudly). Only after the gate
@@ -37,6 +40,8 @@
 #              secrets (BUTTONDOWN_API_KEY, MORNING_NOTE_CANARY_IDS, in the morning-note environment), each in one
 #              step's env. See docs/ops/morning-note.md. Every other job uses GITHUB_TOKEN only.
 # note-failed: opens or comments on one "Daily update: morning note failed" issue when the note job failed.
+# receipt    : on every morning-note run, one SENT / NOTHING NEW / FAILED line on the "Morning note receipt" issue,
+#              @gn0sh so the owner is emailed (postmortem docs/postmortems/morning-note-misses.md, fix 1).
 # gate-failed: opens or comments on one "Daily update: main history check failed" issue when the gate failed.
 # note-missed: on every run on main with MORNING_NOTE_SEND exactly 'true', opens or comments on one "Daily update: no
 #              morning note" issue, once per site day, when yesterday (or today, after latest_send) had no successful
@@ -717,6 +722,27 @@ jobs:
           RECORDS_BUILD_TARGET: pages
         run: python -m qa.site_checks --site build/site --facts data/facts.json --store data/store --no-browser
 
+      # Security review PR #107 M1 (privacy-gate/realdata-tests-off-deploy-path): the real-data privacy tests that
+      # qa.site_checks does not restate, on this run's fresh data/ and the build/site it deploys, blocking (no
+      # continue-on-error, no rerun: a leak is not a flake), so a leak stops push, deploy and the note as at base.
+      # tests/test_site_raw_leaks.py: no unmatched raw OCR name, no verification-check detail and only status and
+      # check names in any public file (RECORDS_REAL_PUBLIC_SITE: these files, not a second build).
+      # tests/test_transcript_privacy.py: the committed transcripts are masked at rest, and the site checks' restated
+      # rule agrees. Left to the tests job, with why: test_csp's real-data part is a browser run (static CSP: site
+      # checks' external), test_unconfirmed_values has none (site checks' unverified), committees and transcripts on
+      # pages are site checks' committee-motions and transcripts/private-addresses. About 45 s. No secret, no token.
+      - name: Privacy tests on this run's data
+        timeout-minutes: 10
+        env:
+          RECORDS_REAL_PUBLIC_SITE: build/site
+        run: >-
+          python -m pytest -q -p no:cacheprovider
+          tests/test_site_raw_leaks.py::test_real_public_export_has_status_and_check_names_only
+          tests/test_site_raw_leaks.py::test_real_public_files_carry_no_check_detail
+          tests/test_site_raw_leaks.py::test_real_public_files_carry_no_unmatched_raw_name
+          tests/test_transcript_privacy.py::test_committed_transcripts_are_masked_at_rest
+          tests/test_transcript_privacy.py::test_the_qa_rule_agrees_with_the_masker
+
       # Morning note, plan stage (docs/architecture/morning-note.md "Workflow changes"): the dry run, every day, no
       # network and no secret. It reads build/site/morning/<today>.json and writes build/morning-send/<today>/ (no
       # subscriber data: safe as a public artifact). While the sender is disabled it is a rehearsal and exits 0 on a
@@ -729,185 +755,6 @@ jobs:
         env:
           RECORDS_SITE_URL: https://daylight.gnoshcodes.com/   # the editions link site pages from alerts.site_url
         run: python -m sender plan --rehearse --site build/site --out build/morning-send
-
-      # The browser tests (tests/*_browser.js, run by tests/test_national_browser.py, test_csp.py and the 16 other
-      # browser-gated files) use Node Playwright. This step installs exactly tests/playwright/package-lock.json
-      # (playwright and playwright-core 1.63.0, each with its sha512) into runner temp, outside the checkout, so the tree
-      # the tests and the build read is unchanged: npm ci refuses a lock that does not match, and --ignore-scripts runs
-      # no package script. Then that Playwright's system libraries (apt, signed Ubuntu packages) and its Chromium.
-      # Security re-check a84d19d R1 (ci-supply/browser-bytes-unverified, hit 2; docs/architecture/
-      # ci-download-verify-invariant.md): no byte is unpacked or run before its hash is checked, so the browser is not
-      # fetched by `playwright install` (its extractor unpacks unchecked zips). curl fetches the two Chrome for Testing
-      # 153.0.8010.12 linux64 zips into a new, empty folder; they must match tests/playwright/browser-zips.sha256; only
-      # then are they unzipped into the folders Playwright 1.63.0 expects (chromium-1243 and chromium_headless_shell-1243
-      # in $RUNNER_TEMP/pw-browsers, each with an empty INSTALLATION_COMPLETE). The unpacked tree must then match
-      # tests/playwright/browsers.sha256 file for file (security review bbc603a F1; made by
-      # tests/playwright/browsers-sha256.sh): no extra, missing, linked or changed file or folder (no ffmpeg, no .links).
-      # A zip or tree mismatch, a malformed list or an npm EINTEGRITY fails this step and the job, always.
-      # PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS stays (Playwright runs ldd on the browser binaries otherwise).
-      # Code review bbc603a #1 (daily-run/install-step-hard-dependency): a failed download (npm, apt or a zip, each
-      # tried three times, 30 s then 90 s apart), no unzip or an unzip failure on the checked zips (a runner fault, such
-      # as a full disk), or a runner without Node 20 or newer is a warning instead,
-      # nothing unchecked is left and browsers=missing: the Tests step then leaves Playwright off PATH, the browser tests
-      # skip, Clarksville still publishes while config/site.yml national.enabled is off, and on main the step after
-      # Tests opens or updates one issue (R3). Once the switch is on, tests/test_national_browser.py (_browser_required)
-      # fails instead of skipping. No token, no permission. Nothing here is cached: no cache may hold pw-browsers,
-      # pw-zips or ms-playwright. Code review dd1606e #1 (ci-browser/revision-not-bound-to-lock): right after npm ci the
-      # installed playwright-core/browsers.json must name chromium and chromium-headless-shell at exactly rev and cftv
-      # below, else the step fails (a lock bump that forgot them would otherwise only fail at launch). Version bump
-      # (package-lock.json moves Playwright): read the new `revision` and `browserVersion` of both entries from the new
-      # playwright-core's browsers.json, then set rev and cftv below, browser-zips.sha256, browsers.sha256 and REVISIONS
-      # in tests/test_browser_install_step.py, all in one pull request (how: tests/playwright/browsers-sha256.sh).
-      - name: Install Playwright and Chromium (browser tests)
-        id: browsers
-        # R2: worst case 3,990 s (66.5 min) = npm 3x(180+15) + deps 3x(300+15) + download 3x(2x300)
-        # + pauses 3x(30+90) + 300 s for unzip and both checks
-        timeout-minutes: 70
-        env:
-          PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS: "1"
-        run: |
-          set -euo pipefail
-          pw="$RUNNER_TEMP/playwright"
-          br="$RUNNER_TEMP/pw-browsers"
-          zl="$PWD/tests/playwright/browser-zips.sha256"
-          zips=""
-          export PLAYWRIGHT_BROWSERS_PATH="$br"
-          echo "PLAYWRIGHT_BROWSERS_PATH=$br" >> "$GITHUB_ENV"
-          missing() {
-            echo "::warning::Browser tests: $1 The browser tests skip this run (they fail instead once national.enabled is on); everything else runs."
-            rm -rf -- "$br"
-            if [ -n "$zips" ]; then rm -rf -- "$zips"; fi
-            echo "browsers=missing" >> "$GITHUB_OUTPUT"
-            exit 0
-          }
-          zbad() {
-            echo "::error::The downloaded Chromium does not match tests/playwright/browser-zips.sha256 ($1). Nothing unpacked or ran it; nothing is built."
-            if [ -n "$zips" ]; then rm -rf -- "$zips"; fi
-            exit 1
-          }
-          tries() {   # tries <what> <command...>: up to three tries, 30 s then 90 s apart
-            local what=$1 pause
-            shift
-            for pause in 30 90 last; do
-              if "$@"; then return 0; fi
-              [ "$pause" = last ] && return 1
-              echo "::warning::$what failed; trying again in $pause s."
-              sleep "$pause"
-            done
-          }
-          npm_ci() {
-            local rc=0
-            timeout --kill-after=15 180 npm ci --prefix "$pw" --ignore-scripts --no-audit --no-fund > "$pw.npm.log" 2>&1 || rc=$?
-            cat "$pw.npm.log"
-            if grep -q EINTEGRITY "$pw.npm.log"; then
-              echo "::error::npm ci: a package does not match its sha512 in tests/playwright/package-lock.json. Nothing is built."
-              exit 1
-            fi
-            return "$rc"
-          }
-          deps() { timeout --kill-after=15 300 "$pw/node_modules/.bin/playwright" install-deps chromium; }
-          rev="1243"              # Playwright 1.63.0's chromium revision (playwright-core/browsers.json `revision`)
-          cftv="153.0.8010.12"    # its Chrome for Testing version (browsers.json `browserVersion`)
-          cft="https://storage.googleapis.com/chrome-for-testing-public/$cftv/linux64"
-          download() {   # each try starts empty, so a failed try's partial file is never checked or unzipped
-            rm -f -- "$zips"/*
-            curl --fail --location --proto '=https' --proto-redir '=https' --max-time 300 --max-filesize 268435456 --silent --show-error -o "$zips/chrome-linux64.zip" "$cft/chrome-linux64.zip" \
-              && curl --fail --location --proto '=https' --proto-redir '=https' --max-time 300 --max-filesize 268435456 --silent --show-error -o "$zips/chrome-headless-shell-linux64.zip" "$cft/chrome-headless-shell-linux64.zip"
-          }
-          # browser-zips-shape: exactly the two pinned lines, checked before anything is fetched
-          [ "$(wc -l < "$zl")" = 2 ] && ! grep -qvE '^[0-9a-f]{64}  chrome(-headless-shell)?-linux64\.zip$' "$zl" \
-            && [ "$(cut -c67- "$zl")" = $'chrome-linux64.zip\nchrome-headless-shell-linux64.zip' ] || zbad "the list is malformed"
-          command -v node > /dev/null || missing "node is not on this runner."
-          echo "node $(node --version)"
-          major=$(node -p 'process.versions.node.split(".")[0]' 2> /dev/null) || major=0
-          [[ "$major" =~ ^[0-9]+$ ]] && [ "$major" -ge 20 ] || missing "Node 20 or newer is needed (Playwright 1.63)."
-          command -v unzip > /dev/null || missing "unzip is not on this runner."
-          mkdir -p "$pw"
-          cp tests/playwright/package.json tests/playwright/package-lock.json "$pw/"
-          tries "npm ci" npm_ci || missing "npm ci failed three times."
-          "$pw/node_modules/.bin/playwright" --version
-          # browsers-json-check: the locked Playwright expects exactly this revision and version (read as data, never run)
-          node -e '
-            const [f, rev, ver] = process.argv.slice(1);
-            const b = JSON.parse(require("fs").readFileSync(f, "utf8")).browsers;
-            for (const name of ["chromium", "chromium-headless-shell"]) {
-              const e = b.filter((x) => x.name === name);
-              if (e.length !== 1 || e[0].revision !== rev || e[0].browserVersion !== ver || e[0].revisionOverrides) {
-                console.log(name + ": " + JSON.stringify(e)); process.exit(1);
-              }
-            }' "$pw/node_modules/playwright-core/browsers.json" "$rev" "$cftv" \
-            || { echo "::error::The locked Playwright's browsers.json does not name chromium $rev / $cftv (rev and cftv in this step): update both with the lock. Nothing is built."; exit 1; }
-          tries "The system libraries install" deps || missing "the system libraries install failed three times."
-          rm -rf -- "$br"
-          zips=$(mktemp -d "$RUNNER_TEMP/pw-zips.XXXXXXXXXX")
-          tries "The Chromium download" download || missing "the Chromium download failed three times."
-          # browser-zips-check: the folder holds exactly the two listed files, and each matches its sha256. Never retried.
-          [ -z "$(find "$zips" -mindepth 1 ! -type f -print -quit)" ] \
-            && [ "$(cd "$zips" && find . -mindepth 1 -printf '%f\n' | LC_ALL=C sort)" = "$(cut -c67- "$zl" | LC_ALL=C sort)" ] \
-            || zbad "a file added or missing"
-          (cd "$zips" && sha256sum --quiet --strict -c "$zl") || zbad "a zip's sha256 differs"
-          echo "Chromium zips checked: 2 files match tests/playwright/browser-zips.sha256."
-          # only now, the checked zips are unpacked (-n: never overwrite, so unzip never stops to ask)
-          mkdir -p "$br/chromium-$rev" "$br/chromium_headless_shell-$rev"
-          unzip -q -n -d "$br/chromium-$rev" "$zips/chrome-linux64.zip" \
-            && unzip -q -n -d "$br/chromium_headless_shell-$rev" "$zips/chrome-headless-shell-linux64.zip" \
-            || missing "unzip failed on the checked Chromium zips (a full runner disk?); nothing ran them."
-          : > "$br/chromium-$rev/INSTALLATION_COMPLETE"
-          : > "$br/chromium_headless_shell-$rev/INSTALLATION_COMPLETE"
-          rm -rf -- "$zips"
-          # browser-tree-check (tests/test_browser_install_step.py runs this step with stubs, test zips and tampered trees)
-          man="$PWD/tests/playwright/browsers.sha256"
-          bad() { echo "::error::The installed Chromium does not match tests/playwright/browsers.sha256 ($1). Nothing ran it; nothing is built."; exit 1; }
-          line='^[0-9a-f]{64}  (chromium|chromium_headless_shell)-[0-9]+/[A-Za-z0-9._/@+-]+$'
-          [ -s "$man" ] && ! grep -qvE "$line" "$man" || bad "the list is malformed"
-          dirs=$(cut -c67- "$man" | cut -d/ -f1 | LC_ALL=C sort -u)
-          [ "$(printf '%s\n' $dirs | LC_ALL=C sort)" = "$(cd "$br" && find . -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort)" ] \
-            || bad "a folder added or missing"
-          [ -z "$(cd "$br" && find $dirs ! -type d ! -type f -print -quit)" ] || bad "a link or special file"
-          [ "$(cd "$br" && find $dirs -type f | LC_ALL=C sort)" = "$(cut -c67- "$man" | LC_ALL=C sort)" ] || bad "a file added or missing"
-          (cd "$br" && sha256sum --quiet --strict -c "$man") || bad "a file's sha256 differs"
-          echo "Chromium checked: $(wc -l < "$man") files match tests/playwright/browsers.sha256."
-          # end browser-tree-check
-          echo "browsers=ok" >> "$GITHUB_OUTPUT"
-
-      # Security review bbc603a F2 (ci-browser/probe-skips-silently): the browser-gated test files (test_csp.py and
-      # the others) look for `playwright` on PATH, so this step (not GITHUB_PATH: no later step sees it) puts the
-      # installed one first, only when the step above checked its Chromium. F3 (ci-test/x-flag-and-rerun): no -x, so
-      # one run shows every failure; one rerun of the failures only (--lf) absorbs a flake, and a real failure fails it.
-      - name: Tests (full suite, about 12 min, default settings)
-        env:
-          NODE_PATH: ${{ runner.temp }}/playwright/node_modules   # where the browser tests find Playwright
-          BROWSERS: ${{ steps.browsers.outputs.browsers }}        # ok: the Chromium above matched its sha256 list
-        run: |
-          if [ "${BROWSERS:-}" = ok ]; then PATH="$RUNNER_TEMP/playwright/node_modules/.bin:$PATH"; fi
-          python -m pytest -q || { echo "::warning::tests failed once; rerunning the failures"; python -m pytest -q --lf; }
-
-      # Security re-check a84d19d R3 (ci-browser/probe-skips-silently): browsers=missing is more than a warning on
-      # main: one open issue with a fixed title, a comment each later day instead of a new issue. Fixed text, passed
-      # with --body-file; the token is this step's only (the install step stays token-free).
-      - name: Open or update the browser-tests-skipped issue
-        if: always() && github.ref == 'refs/heads/main' && steps.browsers.outputs.browsers == 'missing'
-        continue-on-error: true      # ci/notify-step-blocks-publish: a gh failure never holds back upload, push, deploy
-        timeout-minutes: 5
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BR_TITLE: "Daily update: browser tests skipped (Chromium not installed)"
-        run: |
-          set -eu
-          body="$RUNNER_TEMP/browser-issue.md"
-          {
-            echo "The browser tests were skipped: Chromium was not installed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-            echo "A download (npm, the system libraries or the Chrome for Testing zips) failed three times, or the runner"
-            echo "lacked Node 20 or unzip. Everything else was tested and published as usual. Read the 'Install Playwright"
-            echo "and Chromium (browser tests)' step's warnings in the run log. Once national.enabled is on, this fails the run."
-          } > "$body"
-          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --app github-actions --search "\"$BR_TITLE\" in:title" \
-                   --json number,title --jq 'map(select(.title == $ENV.BR_TITLE)) | .[0].number // empty')
-          if [ -z "$open" ]; then
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$BR_TITLE" --body-file "$body"
-          else
-            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file "$body"
-          fi
 
       # I-pub, the content tripwire (ADR 0011 decision 4 and Amendment (c); collector/tripwire.py): compares the
       # votes, roll calls and outcomes of the tree the live site was built from (named by its build-info.json) with
@@ -1459,6 +1306,279 @@ jobs:
           retention-days: 2
           if-no-files-found: ignore   # a rehearsal that wrote nothing must not fail this job
 
+  # The full test suite (postmortem docs/postmortems/morning-note-misses.md, fix 2): its own job beside update, so it
+  # is off the morning note's path. Nothing waits on it but the receipt: push, deploy and note need update (and the
+  # gate), never this job, and a failure here holds back no data commit, deploy or note. It opens or comments on one
+  # "Daily update: tests failed" issue instead, and the receipt job adds "Also: the test suite failed". Every check
+  # that guards the site or the email stays in update and note and stays blocking (site checks, the real-data privacy
+  # tests, the I-pub tripwire, data age, the plan step, and the note job's own checks). It tests the gate's commit S on
+  # the gate's data D, as a local run does after scripts/fetch-data.sh; it no longer sees this run's freshly collected
+  # data, which update's site checks, privacy tests and tripwire and the push job's I-data'' check still guard (PR #107
+  # M1: update runs the real-data privacy subset on the fresh data before anything is pushed). No national data: the
+  # suite builds its own fixtures (the Tests step never had RECORDS_NATIONAL_DATA). Least privilege: contents: read for
+  # the two checkouts (no token on disk), issues: write for its two issues. Budget: checkout and setup about 10 minutes, the browser
+  # install's worst case 70, the suite at most about 90, the issues 10.
+  tests:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read         # check out the commit and records-data; the token is NOT persisted
+      issues: write          # the tests-failed and browser-tests-skipped issues
+    steps:
+      - name: Check out the gate's commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+
+      # The gate's D beside the code and its data/ moved into data/, exactly as in update.
+      - name: Check out the gate's records-data head (D)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.gate.outputs.data_sha }}
+          path: .records-data
+          persist-credentials: false
+
+      - name: Put D's data/ into data/
+        env:
+          D: ${{ needs.gate.outputs.data_sha }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$D" =~ ^[0-9a-f]{40}$ ]] || [ "$(git -C .records-data rev-parse HEAD)" != "$D" ]; then
+            echo "::error::the records-data checkout is not the gate's D. Nothing is tested."; exit 1
+          fi
+          if [ -e data ]; then echo "::error::data/ already exists in the checkout of S (I-main''). Nothing is tested."; exit 1; fi
+          if [ ! -d .records-data/data ] || [ -z "$(find .records-data/data -type f -print -quit)" ]; then
+            echo "::error::D holds no data/. Nothing is tested."; exit 1
+          fi
+          mv .records-data/data data
+          rm -rf .records-data
+          echo "data/ is records-data $D."
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.lock
+
+      # As in update: requirements.lock with --require-hashes (deps/transitive-unpinned); poppler and tesseract for
+      # the extraction and OCR tests.
+      - name: Install system tools and Python packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq poppler-utils tesseract-ocr
+          python -m pip install --require-hashes --only-binary :all: -r requirements.lock
+
+      # The browser tests (tests/*_browser.js, run by tests/test_national_browser.py, test_csp.py and the 16 other
+      # browser-gated files) use Node Playwright. This step installs exactly tests/playwright/package-lock.json
+      # (playwright and playwright-core 1.63.0, each with its sha512) into runner temp, outside the checkout, so the tree
+      # the tests and the build read is unchanged: npm ci refuses a lock that does not match, and --ignore-scripts runs
+      # no package script. Then that Playwright's system libraries (apt, signed Ubuntu packages) and its Chromium.
+      # Security re-check a84d19d R1 (ci-supply/browser-bytes-unverified, hit 2; docs/architecture/
+      # ci-download-verify-invariant.md): no byte is unpacked or run before its hash is checked, so the browser is not
+      # fetched by `playwright install` (its extractor unpacks unchecked zips). curl fetches the two Chrome for Testing
+      # 153.0.8010.12 linux64 zips into a new, empty folder; they must match tests/playwright/browser-zips.sha256; only
+      # then are they unzipped into the folders Playwright 1.63.0 expects (chromium-1243 and chromium_headless_shell-1243
+      # in $RUNNER_TEMP/pw-browsers, each with an empty INSTALLATION_COMPLETE). The unpacked tree must then match
+      # tests/playwright/browsers.sha256 file for file (security review bbc603a F1; made by
+      # tests/playwright/browsers-sha256.sh): no extra, missing, linked or changed file or folder (no ffmpeg, no .links).
+      # A zip or tree mismatch, a malformed list or an npm EINTEGRITY fails this step and the job, always.
+      # PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS stays (Playwright runs ldd on the browser binaries otherwise).
+      # Code review bbc603a #1 (daily-run/install-step-hard-dependency): a failed download (npm, apt or a zip, each
+      # tried three times, 30 s then 90 s apart), no unzip or an unzip failure on the checked zips (a runner fault, such
+      # as a full disk), or a runner without Node 20 or newer is a warning instead,
+      # nothing unchecked is left and browsers=missing: the Tests step then leaves Playwright off PATH, the browser tests
+      # skip, Clarksville still publishes while config/site.yml national.enabled is off, and on main the step after
+      # Tests opens or updates one issue (R3). Once the switch is on, tests/test_national_browser.py (_browser_required)
+      # fails instead of skipping. No token, no permission. Nothing here is cached: no cache may hold pw-browsers,
+      # pw-zips or ms-playwright. Code review dd1606e #1 (ci-browser/revision-not-bound-to-lock): right after npm ci the
+      # installed playwright-core/browsers.json must name chromium and chromium-headless-shell at exactly rev and cftv
+      # below, else the step fails (a lock bump that forgot them would otherwise only fail at launch). Version bump
+      # (package-lock.json moves Playwright): read the new `revision` and `browserVersion` of both entries from the new
+      # playwright-core's browsers.json, then set rev and cftv below, browser-zips.sha256, browsers.sha256 and REVISIONS
+      # in tests/test_browser_install_step.py, all in one pull request (how: tests/playwright/browsers-sha256.sh).
+      - name: Install Playwright and Chromium (browser tests)
+        id: browsers
+        # R2: worst case 3,990 s (66.5 min) = npm 3x(180+15) + deps 3x(300+15) + download 3x(2x300)
+        # + pauses 3x(30+90) + 300 s for unzip and both checks
+        timeout-minutes: 70
+        env:
+          PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS: "1"
+        run: |
+          set -euo pipefail
+          pw="$RUNNER_TEMP/playwright"
+          br="$RUNNER_TEMP/pw-browsers"
+          zl="$PWD/tests/playwright/browser-zips.sha256"
+          zips=""
+          export PLAYWRIGHT_BROWSERS_PATH="$br"
+          echo "PLAYWRIGHT_BROWSERS_PATH=$br" >> "$GITHUB_ENV"
+          missing() {
+            echo "::warning::Browser tests: $1 The browser tests skip this run (they fail instead once national.enabled is on); everything else runs."
+            rm -rf -- "$br"
+            if [ -n "$zips" ]; then rm -rf -- "$zips"; fi
+            echo "browsers=missing" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          zbad() {
+            echo "::error::The downloaded Chromium does not match tests/playwright/browser-zips.sha256 ($1). Nothing unpacked or ran it; nothing is built."
+            if [ -n "$zips" ]; then rm -rf -- "$zips"; fi
+            exit 1
+          }
+          tries() {   # tries <what> <command...>: up to three tries, 30 s then 90 s apart
+            local what=$1 pause
+            shift
+            for pause in 30 90 last; do
+              if "$@"; then return 0; fi
+              [ "$pause" = last ] && return 1
+              echo "::warning::$what failed; trying again in $pause s."
+              sleep "$pause"
+            done
+          }
+          npm_ci() {
+            local rc=0
+            timeout --kill-after=15 180 npm ci --prefix "$pw" --ignore-scripts --no-audit --no-fund > "$pw.npm.log" 2>&1 || rc=$?
+            cat "$pw.npm.log"
+            if grep -q EINTEGRITY "$pw.npm.log"; then
+              echo "::error::npm ci: a package does not match its sha512 in tests/playwright/package-lock.json. Nothing is built."
+              exit 1
+            fi
+            return "$rc"
+          }
+          deps() { timeout --kill-after=15 300 "$pw/node_modules/.bin/playwright" install-deps chromium; }
+          rev="1243"              # Playwright 1.63.0's chromium revision (playwright-core/browsers.json `revision`)
+          cftv="153.0.8010.12"    # its Chrome for Testing version (browsers.json `browserVersion`)
+          cft="https://storage.googleapis.com/chrome-for-testing-public/$cftv/linux64"
+          download() {   # each try starts empty, so a failed try's partial file is never checked or unzipped
+            rm -f -- "$zips"/*
+            curl --fail --location --proto '=https' --proto-redir '=https' --max-time 300 --max-filesize 268435456 --silent --show-error -o "$zips/chrome-linux64.zip" "$cft/chrome-linux64.zip" \
+              && curl --fail --location --proto '=https' --proto-redir '=https' --max-time 300 --max-filesize 268435456 --silent --show-error -o "$zips/chrome-headless-shell-linux64.zip" "$cft/chrome-headless-shell-linux64.zip"
+          }
+          # browser-zips-shape: exactly the two pinned lines, checked before anything is fetched
+          [ "$(wc -l < "$zl")" = 2 ] && ! grep -qvE '^[0-9a-f]{64}  chrome(-headless-shell)?-linux64\.zip$' "$zl" \
+            && [ "$(cut -c67- "$zl")" = $'chrome-linux64.zip\nchrome-headless-shell-linux64.zip' ] || zbad "the list is malformed"
+          command -v node > /dev/null || missing "node is not on this runner."
+          echo "node $(node --version)"
+          major=$(node -p 'process.versions.node.split(".")[0]' 2> /dev/null) || major=0
+          [[ "$major" =~ ^[0-9]+$ ]] && [ "$major" -ge 20 ] || missing "Node 20 or newer is needed (Playwright 1.63)."
+          command -v unzip > /dev/null || missing "unzip is not on this runner."
+          mkdir -p "$pw"
+          cp tests/playwright/package.json tests/playwright/package-lock.json "$pw/"
+          tries "npm ci" npm_ci || missing "npm ci failed three times."
+          "$pw/node_modules/.bin/playwright" --version
+          # browsers-json-check: the locked Playwright expects exactly this revision and version (read as data, never run)
+          node -e '
+            const [f, rev, ver] = process.argv.slice(1);
+            const b = JSON.parse(require("fs").readFileSync(f, "utf8")).browsers;
+            for (const name of ["chromium", "chromium-headless-shell"]) {
+              const e = b.filter((x) => x.name === name);
+              if (e.length !== 1 || e[0].revision !== rev || e[0].browserVersion !== ver || e[0].revisionOverrides) {
+                console.log(name + ": " + JSON.stringify(e)); process.exit(1);
+              }
+            }' "$pw/node_modules/playwright-core/browsers.json" "$rev" "$cftv" \
+            || { echo "::error::The locked Playwright's browsers.json does not name chromium $rev / $cftv (rev and cftv in this step): update both with the lock. Nothing is built."; exit 1; }
+          tries "The system libraries install" deps || missing "the system libraries install failed three times."
+          rm -rf -- "$br"
+          zips=$(mktemp -d "$RUNNER_TEMP/pw-zips.XXXXXXXXXX")
+          tries "The Chromium download" download || missing "the Chromium download failed three times."
+          # browser-zips-check: the folder holds exactly the two listed files, and each matches its sha256. Never retried.
+          [ -z "$(find "$zips" -mindepth 1 ! -type f -print -quit)" ] \
+            && [ "$(cd "$zips" && find . -mindepth 1 -printf '%f\n' | LC_ALL=C sort)" = "$(cut -c67- "$zl" | LC_ALL=C sort)" ] \
+            || zbad "a file added or missing"
+          (cd "$zips" && sha256sum --quiet --strict -c "$zl") || zbad "a zip's sha256 differs"
+          echo "Chromium zips checked: 2 files match tests/playwright/browser-zips.sha256."
+          # only now, the checked zips are unpacked (-n: never overwrite, so unzip never stops to ask)
+          mkdir -p "$br/chromium-$rev" "$br/chromium_headless_shell-$rev"
+          unzip -q -n -d "$br/chromium-$rev" "$zips/chrome-linux64.zip" \
+            && unzip -q -n -d "$br/chromium_headless_shell-$rev" "$zips/chrome-headless-shell-linux64.zip" \
+            || missing "unzip failed on the checked Chromium zips (a full runner disk?); nothing ran them."
+          : > "$br/chromium-$rev/INSTALLATION_COMPLETE"
+          : > "$br/chromium_headless_shell-$rev/INSTALLATION_COMPLETE"
+          rm -rf -- "$zips"
+          # browser-tree-check (tests/test_browser_install_step.py runs this step with stubs, test zips and tampered trees)
+          man="$PWD/tests/playwright/browsers.sha256"
+          bad() { echo "::error::The installed Chromium does not match tests/playwright/browsers.sha256 ($1). Nothing ran it; nothing is built."; exit 1; }
+          line='^[0-9a-f]{64}  (chromium|chromium_headless_shell)-[0-9]+/[A-Za-z0-9._/@+-]+$'
+          [ -s "$man" ] && ! grep -qvE "$line" "$man" || bad "the list is malformed"
+          dirs=$(cut -c67- "$man" | cut -d/ -f1 | LC_ALL=C sort -u)
+          [ "$(printf '%s\n' $dirs | LC_ALL=C sort)" = "$(cd "$br" && find . -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort)" ] \
+            || bad "a folder added or missing"
+          [ -z "$(cd "$br" && find $dirs ! -type d ! -type f -print -quit)" ] || bad "a link or special file"
+          [ "$(cd "$br" && find $dirs -type f | LC_ALL=C sort)" = "$(cut -c67- "$man" | LC_ALL=C sort)" ] || bad "a file added or missing"
+          (cd "$br" && sha256sum --quiet --strict -c "$man") || bad "a file's sha256 differs"
+          echo "Chromium checked: $(wc -l < "$man") files match tests/playwright/browsers.sha256."
+          # end browser-tree-check
+          echo "browsers=ok" >> "$GITHUB_OUTPUT"
+
+      # Security review bbc603a F2 (ci-browser/probe-skips-silently): the browser-gated test files (test_csp.py and
+      # the others) look for `playwright` on PATH, so this step (not GITHUB_PATH: no later step sees it) puts the
+      # installed one first, only when the step above checked its Chromium. F3 (ci-test/x-flag-and-rerun): no -x, so
+      # one run shows every failure; one rerun of the failures only (--lf) absorbs a flake, and a real failure fails it.
+      # ci-test/no-step-timeout: a hung test stops at the step's 100 minutes, inside the job's 180 (after the browser
+      # install's 70), so the tests-failed issue step below still runs; without it a hang used the job's whole budget
+      # and the issue might never open.
+      - name: Tests (full suite, about 12 min, default settings)
+        timeout-minutes: 100
+        env:
+          NODE_PATH: ${{ runner.temp }}/playwright/node_modules   # where the browser tests find Playwright
+          BROWSERS: ${{ steps.browsers.outputs.browsers }}        # ok: the Chromium above matched its sha256 list
+        run: |
+          if [ "${BROWSERS:-}" = ok ]; then PATH="$RUNNER_TEMP/playwright/node_modules/.bin:$PATH"; fi
+          python -m pytest -q || { echo "::warning::tests failed once; rerunning the failures"; python -m pytest -q --lf; }
+
+      # Security re-check a84d19d R3 (ci-browser/probe-skips-silently): browsers=missing is more than a warning on
+      # main: one open issue with a fixed title, a comment each later day instead of a new issue. Fixed text, passed
+      # with --body-file; the token is this step's only (the install step stays token-free).
+      - name: Open or update the browser-tests-skipped issue
+        if: always() && github.ref == 'refs/heads/main' && steps.browsers.outputs.browsers == 'missing'
+        continue-on-error: true      # ci/notify-step-blocks-publish: a gh failure never holds back upload, push, deploy
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BR_TITLE: "Daily update: browser tests skipped (Chromium not installed)"
+        run: |
+          set -eu
+          body="$RUNNER_TEMP/browser-issue.md"
+          {
+            echo "The browser tests were skipped: Chromium was not installed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "A download (npm, the system libraries or the Chrome for Testing zips) failed three times, or the runner"
+            echo "lacked Node 20 or unzip. Everything else was tested and published as usual. Read the 'Install Playwright"
+            echo "and Chromium (browser tests)' step's warnings in the run log. Once national.enabled is on, this fails the run."
+          } > "$body"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --app github-actions --search "\"$BR_TITLE\" in:title" \
+                   --json number,title --jq 'map(select(.title == $ENV.BR_TITLE)) | .[0].number // empty')
+          if [ -z "$open" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$BR_TITLE" --body-file "$body"
+          else
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file "$body"
+          fi
+
+      # The suite failed (both tries) or a step before it did: one open issue with a fixed title, a comment each later
+      # day instead of a new issue. Fixed text, passed with --body-file. It never touches the note: the receipt job
+      # reports a tests-only failure as a second line under SENT or NOTHING NEW.
+      - name: Open or update the tests-failed issue
+        if: failure()
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTS_TITLE: "Daily update: tests failed"
+        run: |
+          set -eu
+          body="$RUNNER_TEMP/tests-issue.md"
+          {
+            echo "The full test suite failed (or a step before it did): $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "The data commit, the deploy and the morning note do not wait on the tests, so they ran as usual."
+            echo "Read the tests job's log: the first pytest run lists every failure, the second reruns only those."
+          } > "$body"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --app github-actions --search "\"$TESTS_TITLE\" in:title" \
+                   --json number,title --jq 'map(select(.title == $ENV.TESTS_TITLE)) | .[0].number // empty')
+          if [ -z "$open" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TESTS_TITLE" --body-file "$body"
+          else
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file "$body"
+          fi
+
   push:
     needs: [gate, update]
     # main only (pipeline/dispatch-non-main-ref): a manual run on another branch must never move records-data.
@@ -1779,6 +1899,12 @@ jobs:
       && github.ref == 'refs/heads/main' && needs.gate.outputs.verified == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # For the receipt job only: fixed-pattern words and numbers (the Record step checks each), never a subscriber.
+    outputs:
+      status: ${{ steps.outcome.outputs.status }}   # deliver's status word: sent, no-send, none-due, claimed, missed, ...
+      emails: ${{ steps.outcome.outputs.emails }}   # deliver's "emails created N"
+      date: ${{ steps.outcome.outputs.date }}       # the note's day, YYYY-MM-DD
+      reason: ${{ steps.outcome.outputs.reason }}   # the plan's reason: ok, quiet, backfill, unselectable or disabled
     permissions:
       contents: read
     environment: morning-note
@@ -1799,6 +1925,19 @@ jobs:
           for id in ${CANARY_IDS:-}; do
             if [ -n "$id" ]; then echo "::add-mask::$id"; fi
           done
+
+      # note-switch/case-insensitive: the job's `if` compares MORNING_NOTE_SEND case-insensitively, so 'True' or
+      # 'TRUE' runs this job, and Deliver (exact, in bash) would then make a dry run and exit 0 every day: no email
+      # and no alarm. Like deploy's lock check, anything but exactly 'true' fails here (note-failed opens its issue
+      # and the receipt says FAILED at this step). Nothing is checked out or sent before it.
+      - name: Check the send switch is exactly 'true'
+        env:
+          E: ${{ vars.MORNING_NOTE_SEND }}
+        run: |
+          if [ "$E" != true ]; then
+            echo "::error::MORNING_NOTE_SEND is not exactly 'true' (case matters). Nothing sent. Set it to true or delete it."
+            exit 2
+          fi
 
       # The gate's commit (= this run's github.sha, security L6), not the update job's output; no token on disk.
       - name: Check out this run's commit
@@ -1979,7 +2118,43 @@ jobs:
           fi
           pc=$(mktemp -d)
           python -I -S -X pycache_prefix="$pc" -c 'import sys; sys.path.insert(0, sys.argv[1]); from sender.__main__ import main; sys.exit(main(sys.argv[2:]))' \
-            "$NOTE_LIB/py" deliver --plan "$PLAN" --config "$NOTE_LIB/site.yml" "${live[@]}"
+            "$NOTE_LIB/py" deliver --plan "$PLAN" --config "$NOTE_LIB/site.yml" "${live[@]}" | tee "$RUNNER_TEMP/deliver.log"
+
+      # The receipt's inputs (postmortem fix 1), after Deliver whatever happened: the status word and the emails count
+      # from deliver's one summary line ("morning note <date>: <status>[ (<why>)]; emails created N; recipients in
+      # total M", sender/deliver.py run(): totals only, never a subscriber), and the plan's reason (one of
+      # sender/common.py REASONS) read with the standard library's json. Each value is checked against a fixed pattern
+      # before it is written to GITHUB_OUTPUT (a value that does not match is written as its empty default), so no
+      # line of deliver's output can set another output. No key, no token, no repository code: -I -S as the other
+      # pythons, with no folder from the checkout on sys.path.
+      - name: Record the note's outcome (totals only)
+        id: outcome
+        if: always()
+        run: |
+          set -euo pipefail
+          day=""; status=none; emails=0; reason=""
+          re='^morning note ([0-9]{4}-[0-9]{2}-[0-9]{2}): ([a-z-]{1,20})( \(.*\))?; emails created ([0-9]{1,6}); recipients in total [0-9]{1,9}$'
+          dry='^morning note ([0-9]{4}-[0-9]{2}-[0-9]{2}): dry run, no connection opened, nothing sent$'
+          if [ -f "$RUNNER_TEMP/deliver.log" ]; then
+            while IFS= read -r line || [ -n "$line" ]; do
+              if [[ "$line" =~ $re ]]; then
+                day=${BASH_REMATCH[1]}; status=${BASH_REMATCH[2]}; emails=${BASH_REMATCH[4]}
+              elif [[ "$line" =~ $dry ]]; then
+                day=${BASH_REMATCH[1]}; status="dry-run"; emails=0
+              fi
+            done < "$RUNNER_TEMP/deliver.log"
+          fi
+          if [ -n "${PLAN:-}" ] && [ -f "$PLAN" ]; then
+            pc=$(mktemp -d)
+            reason=$(python -I -S -X pycache_prefix="$pc" -c 'import json, sys; r = json.load(open(sys.argv[1], encoding="utf-8")).get("reason"); print(r if isinstance(r, str) else "")' \
+                       "$PLAN") || reason=""
+          fi
+          if ! [[ "$reason" =~ ^(ok|quiet|backfill|unselectable|disabled)$ ]]; then reason=""; fi
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "emails=$((10#$emails))" >> "$GITHUB_OUTPUT"
+          echo "date=$day" >> "$GITHUB_OUTPUT"
+          echo "reason=$reason" >> "$GITHUB_OUTPUT"
+          echo "Outcome: status $status, emails created $((10#$emails)), plan reason ${reason:-unknown}."
 
   # The note job failed or was cancelled (by hand or by GitHub): one open "Daily update: morning note
   # failed" issue, a comment on it on later days (note-failed/silent-noncompletion). A separate job with fixed text
@@ -2006,6 +2181,153 @@ jobs:
           else
             gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "$body"
           fi
+
+  # The daily receipt (postmortem docs/postmortems/morning-note-misses.md, fix 1): on every morning-note run (the
+  # 03:07 clock's dispatch: send_note and collect true, dispatched by gn0sh, on main), whatever happened (always()),
+  # one comment on one fixed-title "Morning note receipt" issue, ending with @gn0sh so GitHub emails the owner, and
+  # the same text in the step summary. Exactly one line of three:
+  #   SENT: <n> email(s) for <date>                              the note job succeeded, status sent, n > 0
+  #   NOTHING NEW for <date>: no new records on your lists       the note job succeeded, no-send, reason quiet/backfill/unselectable,
+  #                                                              or none-due (new records, none on any recipient's lists)
+  #   FAILED for <date> at <job> / <step>                        anything else: the first job on the note's path
+  #     (gate, update, push, deploy, note) that did not succeed, and its first failed step from the run's jobs list;
+  #     a deploy held by the tripwire is "update / held"; a job skipped by its own lock says why; a note that ran
+  #     but did not send says its status
+  # plus "Also: the test suite failed (the note was not affected)" when the tests job failed: tests never decide the
+  # line. Rule for the owner: no receipt by 07:15 site time means something is broken (a dead clock included).
+  # Fixed template: job and step names from this file, deliver's status word and counts, the date; never a record
+  # title or any subscriber data. Values come in through env only. Least privilege: actions: read (the jobs list) and
+  # issues: write; no checkout, no repository code. SITE_TZ is config/site.yml's site_timezone (as note-missed).
+  # Security review PR #107 L2 (receipt/spoofable-public-thread): the issue is public, so anyone could comment a fake
+  # "SENT" line. It is locked when created (and locked again if found unlocked): on a locked issue only people with
+  # write or triage access and this job's token (issues: write) can comment, and only github-actions[bot] comments
+  # count (runbook docs/ops/morning-note.md). Should GitHub ever refuse the bot's comment on the locked issue, the step
+  # unlocks it for that one comment and locks it again, so the receipt is never lost to the lock; refused again, it
+  # locks it again and fails (receipt/unlock-left-open).
+  receipt:
+    needs: [gate, update, tests, push, deploy, note]
+    if: >-
+      always() && github.event_name == 'workflow_dispatch' && inputs.send_note == true && inputs.collect == true
+      && github.actor == 'gn0sh' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - name: Post the morning note receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECEIPT_TITLE: "Morning note receipt"
+          SITE_TZ: America/Chicago
+          GATE_RESULT: ${{ needs.gate.result }}
+          UPDATE_RESULT: ${{ needs.update.result }}
+          PUSH_RESULT: ${{ needs.push.result }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+          NOTE_RESULT: ${{ needs.note.result }}
+          TESTS_RESULT: ${{ needs.tests.result }}
+          HELD: ${{ needs.update.outputs.held }}
+          DEPLOY_LOCK: ${{ vars.RECORDS_DEPLOY_ENABLED }}
+          SEND: ${{ vars.MORNING_NOTE_SEND }}
+          NOTE_STATUS: ${{ needs.note.outputs.status }}
+          NOTE_EMAILS: ${{ needs.note.outputs.emails }}
+          NOTE_DATE: ${{ needs.note.outputs.date }}
+          NOTE_REASON: ${{ needs.note.outputs.reason }}
+        run: |
+          set -euo pipefail
+          day=${NOTE_DATE:-}
+          [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || day=$(TZ="$SITE_TZ" date +%F)
+          emails=0
+          if [[ "${NOTE_EMAILS:-}" =~ ^[0-9]{1,6}$ ]]; then emails=$((10#$NOTE_EMAILS)); fi
+          status=${NOTE_STATUS:-}
+          [[ "$status" =~ ^[a-z-]{1,20}$ ]] || status=none
+          reason=${NOTE_REASON:-}
+          # receipt-classify (tests/test_note_receipt.py runs this step with stub results and a stub jobs list)
+          if [ "${NOTE_RESULT:-}" = success ] && [ "$status" = sent ] && [ "$emails" -gt 0 ]; then
+            line="SENT: $emails email(s) for $day"
+          elif [ "${NOTE_RESULT:-}" = success ] && [ "$status" = no-send ] && { [ "$reason" = quiet ] || [ "$reason" = backfill ] || [ "$reason" = unselectable ]; }; then
+            line="NOTHING NEW for $day: no new records on your lists"
+          elif [ "${NOTE_RESULT:-}" = success ] && [ "$status" = none-due ] && [ "$emails" -eq 0 ]; then
+            line="NOTHING NEW for $day: no new records on your lists"     # receipt/sent-zero-false-failed
+          else
+            job=""; result=""
+            for j in gate update push deploy note; do
+              case "$j" in
+                gate) r=${GATE_RESULT:-} ;;
+                update) r=${UPDATE_RESULT:-} ;;
+                push) r=${PUSH_RESULT:-} ;;
+                deploy) r=${DEPLOY_RESULT:-} ;;
+                *) r=${NOTE_RESULT:-} ;;
+              esac
+              if [ "$r" != success ]; then job=$j; result=$r; break; fi
+              # deploy needs held exactly 'no': anything else held it, so the chain stopped at update's tripwire
+              if [ "$j" = update ] && [ "${HELD:-}" != no ]; then job=update; result=held; break; fi
+            done
+            if [ -z "$job" ]; then
+              where="note / Deliver the morning note (status $status, $emails emails created)"
+            elif [ "$result" = held ]; then
+              where="update / held: the published-facts check (I-pub tripwire) held the deploy, so no note"
+            elif [ "$result" = skipped ]; then
+              where="$job / not run"
+              if [ "$job" = deploy ] && [ "${DEPLOY_LOCK:-}" != true ]; then where="deploy / not run: the deploy switch is off"
+              elif [ "$job" = note ] && [ "${SEND:-}" != true ]; then where="note / not run: the send switch is off"
+              fi
+            else
+              step=""
+              jobs="$RUNNER_TEMP/receipt-jobs.json"
+              if gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" -f per_page=100 > "$jobs"; then
+                step=$(JOB="$job" jq -r '[.jobs[]? | select(.name == $ENV.JOB) | .steps[]? | select(.conclusion == "failure" or .conclusion == "cancelled") | .name] | .[0] // empty' "$jobs") || step=""
+              fi
+              step=$(printf '%s' "$step" | tr -cd "A-Za-z0-9 ()'.,:/_-" | cut -c1-120)
+              [ -n "$step" ] || step="a step the run's jobs list did not name"
+              where="$job / $step"
+              if [ "$result" = cancelled ]; then where="$where (cancelled)"; fi
+            fi
+            line="FAILED for $day at $where"
+          fi
+          also=""
+          if [ "${TESTS_RESULT:-}" = failure ] || [ "${TESTS_RESULT:-}" = cancelled ]; then
+            also="Also: the test suite failed (the note was not affected)"
+          fi
+          # end receipt-classify
+          body="$RUNNER_TEMP/receipt.md"
+          {
+            echo "$line"
+            if [ -n "$also" ]; then echo "$also"; fi
+            echo
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            echo "@gn0sh"
+          } > "$body"
+          cat "$body"
+          cat "$body" >> "$GITHUB_STEP_SUMMARY"
+          # receipt-lock (tests/test_note_receipt.py): a lock that fails is a warning, never a lost receipt
+          lock() {
+            gh api -X PUT "repos/$GITHUB_REPOSITORY/issues/$1/lock" --silent \
+              || echo "::warning::The receipt issue #$1 could not be locked; only comments by github-actions[bot] count."
+          }
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --app github-actions --search "\"$RECEIPT_TITLE\" in:title" \
+                   --json number,title --jq 'map(select(.title == $ENV.RECEIPT_TITLE)) | .[0].number // empty')
+          if [ -z "$open" ]; then
+            url=$(gh issue create --repo "$GITHUB_REPOSITORY" --title "$RECEIPT_TITLE" --body-file "$body")
+            echo "$url"
+            num=${url##*/}
+            if [[ "$num" =~ ^[0-9]{1,9}$ ]]; then lock "$num"
+            else echo "::warning::The new receipt issue's number was not read, so it is not locked yet (the next receipt locks it)."; fi
+          else
+            [[ "$open" =~ ^[0-9]{1,9}$ ]] || { echo "::error::The receipt issue's number is not a number."; exit 1; }
+            locked=$(gh api "repos/$GITHUB_REPOSITORY/issues/$open" --jq .locked) || locked=""
+            if [ "$locked" != true ]; then lock "$open"; fi
+            if ! gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file "$body"; then
+              echo "::warning::The comment on the locked receipt issue #$open was refused; unlocking it for this one comment."
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$open/lock" --silent || true
+              # receipt/unlock-left-open (security delta N1): refused again, the issue is locked before the step fails
+              gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file "$body" \
+                || { echo "::error::The receipt comment on issue #$open was refused twice; it is locked again."; lock "$open"; exit 1; }
+              lock "$open"
+            fi
+          fi
+          # end receipt-lock
 
   # Opens or comments on one fixed-title issue when the gate failed or was cancelled (its refusal names the commit).
   # Runs no repository code and checks nothing out. Recovery: runbook docs/ops/morning-note.md "When the gate fails".
@@ -2070,7 +2392,9 @@ jobs:
           NOTE_GRACE_MIN: "15"
         run: |
           set -euo pipefail
-          if [ "$SEND" != true ]; then echo "MORNING_NOTE_SEND is not exactly true: nothing checked."; exit 0; fi
+          # The job's `if` compares case-insensitively ('True' passes it); anything but exactly true is a broken switch:
+          # fail loudly (note-switch/case-insensitive), never a quiet skip.
+          if [ "$SEND" != true ]; then echo "::error::MORNING_NOTE_SEND is not exactly 'true' (the note job fails too). Set it to true or delete it."; exit 2; fi
           # the shell's own locale (bash applies it on assignment): [[ a < b ]] then compares bytes, not by collation
           LC_ALL=C
           fail() { echo "::error::$1 Nothing reported; the check fails so the run shows it."; exit 1; }

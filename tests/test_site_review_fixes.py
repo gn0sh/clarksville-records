@@ -32,7 +32,8 @@ def build_pages(tmp_path, facts, changes=None):
         (tmp_path / "changes.jsonl").write_text("\n".join(json.dumps(c) for c in changes) + "\n", encoding="utf-8")
     out = tmp_path / "build" / "site"
     build(path, out, internal=True)
-    return {p.relative_to(out).as_posix(): p.read_text(encoding="utf-8") for p in out.rglob("*.html")}
+    from conftest import site_pages_of
+    return site_pages_of(out)
 
 
 def public(pages):

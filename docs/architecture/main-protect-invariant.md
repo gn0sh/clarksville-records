@@ -406,7 +406,8 @@ Verdict: **turning Actions off is not needed**; with R2 off nothing below a writ
   `MORNING_NOTE_SEND` exactly `true`, `github.ref == refs/heads/main` and `verified`; the Deliver step re-checks the
   event, `run_attempt`, `ARM`, `ARM_DAY` (equal to today and the plan date), `send_note`, `collect` and both actors in bash (the expression's `==` ignores case).
   Neither route can change content or audience (the plan comes from the gate-verified commit), send twice (day
-  claim), send before 07:00 (stamp mode) or after 10:00 (`latest_send`), or run from a branch. Several armed runs on
+  claim; since 2026-11-29 a run whose plan selects differently from the day's claim ends "claimed", exit 3, with
+  the note-failed issue, note-claim/recovery-green-no-send), send before 07:00 (stamp mode) or after 10:00 (`latest_send`), or run from a branch. Several armed runs on
   one night are safe because the arm opens at cut(D), the cut in force for the day (07:00 before `morning_note.cutoff_from`, 00:00 from it), and closes at 08:00 (ADR 0015 decision 5): every
   send run on D builds the same plan. **Removed:** ADR 0014's residual of an unattended AI session holding `gn0sh`'s
   credential and the project's connectors (the cloud task is retired), and its "early dispatch claims the day with

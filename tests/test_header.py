@@ -20,6 +20,13 @@ def test_every_built_page_has_the_same_header_with_the_date_line(built, pages):
     for rel, html in pages.items():
         header = SC.site_header(html, rel)
         assert header is not None, rel                        # exactly one site header on the page
+        if rel.startswith(SC.DIGEST):
+            # a Daylight Digest page (switch on): the digest variant of this header (plate place, no moon, no sky-in
+            # span), checked exactly by check_header in the next test; no body switch (the Digest is no body's)
+            assert html.index('<a class="skip" href="#main">') < html.index('<header class="site-header') \
+                < html.index("</header>") < html.index('<main id="main">'), rel
+            assert '<nav class="body-switch"' not in html, rel
+            continue
         if rel in ROOT_ABSOLUTE_PAGES:  # served for any address, so its links start at "/"
             header = header.replace('="/', '="')
         headers.setdefault(header, []).append(rel)
@@ -57,9 +64,14 @@ def test_every_built_page_has_the_same_header_with_the_date_line(built, pages):
 def test_the_site_check_passes_the_build_and_names_a_page_that_strays(built, pages, tmp_path):
     parsed = {rel: SC.parse(built / rel) for rel in pages}
     problems, note = SC.check_header(built, parsed)
-    assert problems == [] and note == f"one header on {len(pages)} of {len(pages)} pages, with the sky and the date line"
+    digest = [rel for rel in pages if rel.startswith(SC.DIGEST)]
+    want = f"one header on {len(pages) - len(digest)} of {len(pages)} pages, with the sky and the date line"
+    if digest:       # switch on: every digest page holds the digest variant exactly
+        want += f"; its digest variant on {len(digest)} of {len(digest)} {SC.DIGEST} pages"
+    assert problems == [] and note == want, note
     # a small copy of the site, then one page changed at a time
-    deep = next(rel for rel in sorted(pages) if rel.count("/") >= 1)
+    # a deep page with the usual header (a digest/ page holds the digest variant: tests/test_digest_site_checks.py)
+    deep = next(rel for rel in sorted(pages) if rel.count("/") >= 1 and not rel.startswith(SC.DIGEST))
     keep = ["index.html", "today.html", "about.html", deep]
 
     def site_with(change=None, drop=None):

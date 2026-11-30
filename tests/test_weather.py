@@ -32,6 +32,13 @@ from qa import site_checks
 from sitegen import config, views, weather
 from test_daylight import DARK, LIGHT, _ratio
 
+
+def _keys_sentence() -> str:
+    """The Method page's browser-keys sentence as the shipped config builds it: switch off, the site's own; on, the
+    Digest's (national_pages.method_fragment, design 9a), which still says the Clarksville pages keep two keys."""
+    from sitegen import national_pages as npg
+    return npg.method_fragment(npg.fragment_labels()) if npg.enabled() else npg.METHOD_SENTENCE
+
 ROOT = Path(__file__).resolve().parents[1]
 SKY_JS = ROOT / "site" / "static" / "sky.js"
 JS = SKY_JS.read_text(encoding="utf-8")
@@ -479,6 +486,12 @@ def test_every_built_page_carries_the_address_and_allows_only_its_origin(pages):
     """The fixture build (no visitor counter): the header names the configured address, and connect-src that origin."""
     assert pages
     for rel, html in pages.items():
+        if rel.startswith("digest/"):
+            # a Daylight Digest page (switch on): its header has no moon, so it asks nothing of the weather and its
+            # policy (digest/csp, tests/test_digest_site_checks.py) does not name the Weather Service
+            pol = site_checks.parse_csp(META.search(html).group(1).replace("&#39;", "'"))
+            assert "data-weather" not in html and "weather.gov" not in html and ORIGIN not in pol["connect-src"], rel
+            continue
         assert html.count(f' data-weather="{URL}" hidden>') == 1 and html.count("data-weather") == 1, rel
         assert '<span class="sky-moon" id="sky-moon" data-lat="36.53" data-lon="-87.36" data-weather="' in html, rel
         pol = site_checks.parse_csp(META.search(html).group(1).replace("&#39;", "'"))
@@ -500,11 +513,13 @@ def test_a_build_without_the_block_asks_nothing(monkeypatch, tmp_path):
     build(FIXTURE, out, seats_path=FIXTURE_SEATS, districts_path=FIXTURE_DISTRICTS)
     htmls = {p.relative_to(out).as_posix(): p.read_text(encoding="utf-8") for p in out.rglob("*.html")}
     for rel, html in htmls.items():
-        assert "data-weather" not in html and "weather.gov" not in html and "connect-src &#39;none&#39;" in html, rel
+        assert "data-weather" not in html and "weather.gov" not in html, rel
+        # a digest page keeps its own policy (digest/index.html's connect-src is the sign-up form's; digest/csp)
+        assert rel.startswith("digest/") or "connect-src &#39;none&#39;" in html, rel
     assert "Weather Service" not in htmls["about.html"] + htmls["method.html"]
-    assert "These two keys are all this site keeps in your browser." in htmls["method.html"]
+    assert _keys_sentence() in htmls["method.html"]
     assert "The site's own small scripts make no network requests" in htmls["about.html"]
-    parsed = {rel: site_checks.parse(out / rel) for rel in htmls}
+    parsed = site_checks.site_pages({rel: site_checks.parse(out / rel) for rel in htmls})   # as the site checks run
     cfg = {k: v for k, v in site_checks._site_cfg().items() if k != "sky_weather"}
     assert site_checks.check_external(parsed, out, cfg) == []
     assert site_checks.check_header(out, parsed, cfg)[0] == []
@@ -530,7 +545,8 @@ def test_the_site_check_holds_the_address_and_the_policy_together(built, tmp_pat
         new = edit(html)
         assert new != html
         target.write_text(new, encoding="utf-8")
-        parsed = {p.relative_to(site).as_posix(): site_checks.parse(p) for p in site.rglob("*.html")}
+        parsed = site_checks.site_pages({p.relative_to(site).as_posix(): site_checks.parse(p)
+                                         for p in site.rglob("*.html")})
         return site_checks.check_external(parsed, site, cfg), site_checks.check_header(site, parsed, cfg)[0]
 
     def untouched(html):
@@ -577,7 +593,7 @@ def test_about_and_method_say_what_is_asked_and_kept(pages):
     about, method = html_mod.unescape(pages["about.html"]), html_mod.unescape(pages["method.html"])
     assert about.count(said) == 1 and method.count(said) == 1
     assert f'<p id="weather">{said}</p>' in method
-    assert "These two keys are all this site keeps in your browser." in method       # still true: nothing is stored
+    assert _keys_sentence() in method       # still true: nothing is stored
     assert said + " The site's own small scripts make no other network requests" in about
     for rel, page_html in pages.items():                     # config text, printed on those two pages only
         if rel not in ("about.html", "method.html"):

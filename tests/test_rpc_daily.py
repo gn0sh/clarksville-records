@@ -15,6 +15,7 @@ from collector import rpc, rpc_agenda
 from collector.fetch import USER_AGENT, PoliteFetcher
 from collector.store import Store
 from collector.tests.test_fetch import Clock, FakeNet
+from collector.tests.test_run import _shut_network
 
 ROOT = Path(__file__).resolve().parent.parent
 FIX = ROOT / "collector" / "tests" / "fixtures" / "rpc"
@@ -493,8 +494,13 @@ def county_run(tmp_path, monkeypatch):
                         ("cmd_build", build), ("run_finance", lambda store, log, offline, **kw: 0),
                         ("run_agendas", lambda log, offline, fetcher=None: state["order"].append("agendas")),
                         ("run_rpc", run_rpc), ("shrink_reason", lambda facts, log, path: None),
-                        ("name_candidates", lambda b, roster: {}), ("load_seat_rows", lambda: None)):
+                        ("name_candidates", lambda b, roster: {}), ("load_seat_rows", lambda: None),
+                        # these steps write the real data/ and build/ (tests/writes-real-data): fakes here
+                        ("run_county_committees", lambda log, offline, fetcher=None: 0),
+                        ("run_school_videos", lambda log, offline: 0),
+                        ("run_city_books", lambda log, offline, fetcher=None: None)):
         monkeypatch.setattr(M, name, value)
+    _shut_network(monkeypatch)
     monkeypatch.setattr(sitegen.build, "build", lambda *a, **k: state["order"].append("site"))
     monkeypatch.setattr(sitegen.build, "write_publish_manifest", lambda *a, **k: None)
     monkeypatch.setattr(collector.export, "export_site", lambda *a, **k: [])

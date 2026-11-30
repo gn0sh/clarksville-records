@@ -53,7 +53,9 @@ SIGNATURE_RE = re.compile(r"[a-z]+(?:,[a-z]+)*\|(?:-|[1-9][0-9]{0,3})\|(?:-|[1-9
 # reads. A real RPC agenda day is about 2.7 MB over 191 editions; this is about twelve such days at once, so
 # hitting it means something is wrong with the data, not a busy morning.
 MAX_PLAN_BYTES = 32_000_000
-REASONS = ("ok", "quiet", "backfill", "disabled")          # plan.reason: "ok" exactly when send is true
+# plan.reason: "ok" exactly when send is true. "unselectable" (plan-contract/send-true-no-edition): the note has
+# entries but no subscriber shape selects any of them, so there is no edition: a no-send day, not a failed note.
+REASONS = ("ok", "quiet", "backfill", "disabled", "unselectable")
 
 
 # plan-untrusted/body-unchecked (M3): one rule for what render writes and what deliver accepts. MARKUP is every

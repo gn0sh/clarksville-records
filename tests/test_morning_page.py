@@ -18,9 +18,9 @@ import threading
 
 import pytest
 
-from conftest import FIXTURE, FIXTURE_DISTRICTS, FIXTURE_SEATS, ROOT, note_off, parse, root_prefix
+from conftest import DIGEST, FIXTURE, FIXTURE_DISTRICTS, FIXTURE_SEATS, GEO_FRAME, ROOT, note_off, parse, root_prefix
 from qa import site_checks
-from sitegen import config, morning, morning_page, views
+from sitegen import config, morning, morning_page, national_pages as npg, views
 from sender import common
 from sitegen.build import build
 from test_site_neutrality import BANNED
@@ -28,7 +28,8 @@ from test_site_neutrality import BANNED
 DAY = json.loads((ROOT / "site" / "fixtures" / "morning.sample.json").read_text(encoding="utf-8"))
 MORNING_JS = ROOT / "site" / "static" / "morning.js"
 LISTS = [x["key"] for x in config.SITE["morning_note"]["lists"]]
-SEATS = [None, {"district": 7, "ward": None}, {"district": None, "ward": 6}, {"district": 7, "ward": 6},
+SEATS = [None, {"district": None, "ward": None}, {"district": 7, "ward": None}, {"district": None, "ward": 6},
+         {"district": 7, "ward": 6},
          {"district": 3, "ward": 2}, {"district": 12, "ward": None}, {"district": None, "ward": 2}]
 # Per-seat zoning feeds as T2's feed_list() shows them on the pages target (the fixture build has none).
 SEAT_FEEDS = [{"file": "feeds/zoning-district-07.xml", "kind": "zoning-seat", "seat": "district", "number": 7,
@@ -95,10 +96,33 @@ def test_disabled_note_has_no_email_field_submit_action_or_names(site):
         assert 'type="email"' not in html
 
 
+JSON_BLOB = re.compile(r'<script type="application/json" id="[a-z-]+">.*?</script>', re.S)
+
+
 def test_no_success_text_anywhere_while_disabled(site):
     _, pages = site
-    for rel, html in pages.items():
-        m = SUCCESS.search(parse(_main(html)).all_text())
+    for rel, html in site_checks.site_pages(pages).items():
+        main = _main(html)
+        if rel == npg.INDEX:
+            # the Digest's lookup page (switch on): its request form's script strings sit in the inert
+            # #digest-strings data, and with the note off its settings name no form, so the script never shows the form
+            # or those strings (national.js: the form needs an https form_action and privacy_url)
+            cfg = json.loads(re.search(r'<script type="application/json" id="digest-config">(.*?)</script>', html,
+                                       re.S).group(1))
+            assert cfg["form_action"] is None and cfg["privacy_url"] is None, rel
+            assert re.search(r'<form class="addr-form" id="digest-form" hidden>', html), rel
+            assert " action=" not in html[html.index('id="digest-form"'):].split("</form>")[0], rel
+            main = JSON_BLOB.sub("", main)
+        if rel == npg.REQUESTED:
+            # the Digest's request-confirmed page (switch on; design section 3, AC5.2): the landing the provider's
+            # confirmation email opens, never one a visitor reaches here. No page links it and it holds no form, so
+            # with the note off nothing on the site leads anyone to its thanks
+            assert "<form" not in main, rel
+            assert not [r for r, h in pages.items() if re.search(r'href="[^"]*requested\.html"', h)]
+            # and no search engine lists it (digest-note/requested-indexable)
+            assert '<meta name="robots" content="noindex">' in html.split("</head>")[0], rel
+            continue
+        m = SUCCESS.search(parse(main).all_text())
         assert m is None, (rel, m.group(0))
     assert SUCCESS.search(MORNING_JS.read_text(encoding="utf-8")) is None
     assert SUCCESS.search(json.dumps(config.SITE["morning_note"])) is None
@@ -115,16 +139,24 @@ def test_morning_js_makes_no_network_call_and_stores_nothing():
 SITE_CSP = views.csp(weather="https://api.weather.gov")
 
 
+def digest_csp(rel: str, form_origin=None) -> str:
+    """The policy a Daylight Digest page carries (switch on; digest/csp): the lookup page's own, with the note's form
+    origin while it is enabled; every other digest page the site's base policy without the header's weather (no
+    moon there). The fixture build counts nothing."""
+    return npg.index_csp(None, form_origin) if rel == npg.INDEX else views.csp()
+
+
 def test_csp_unchanged_when_disabled(site):
     _, pages = site
-    for rel, html in pages.items():
-        assert CSP_META.findall(html) == [SITE_CSP.replace("'", "&#39;")], rel
+    for rel, html in site_checks.site_pages(pages).items():
+        want = digest_csp(rel) if rel.startswith(DIGEST) else SITE_CSP
+        assert CSP_META.findall(html) == [want.replace("'", "&#39;")], rel
     assert morning_page.form_origin(note_off(config.SITE)) is None
 
 
 def test_nav_morning_note_links_the_section_on_every_page(site):
     _, pages = site
-    for rel, html in pages.items():
+    for rel, html in site_checks.site_pages(pages).items():     # the geo frame is a framed document, no Menu
         nav = html[html.index('<nav id="site-nav"'):]
         nav = nav[:nav.index("</nav>")]
         assert re.search(rf'href="{re.escape(root_prefix(rel))}alerts\.html#note"[^>]*>Morning note<', nav), rel
@@ -375,7 +407,10 @@ def test_js_select_matches_python_select_for_every_list_and_seat_combination():
     sel = lambda lists, seats: [e["id"].split("/")[2] for e in morning.select(DAY, lists, seats)]  # noqa: E731
     assert sel(["zoning"], {"district": 7, "ward": None}) == ["Z-1-2024", "CZ-5-2024"]
     assert sel(["zoning"], {"district": None, "ward": 2}) == ["Z-3-2024"]
-    assert sel(["zoning"], None) == []
+    # audience-reach/default-signup-seatless: no seat stored, every entry on the list (as the feeds show)
+    assert sel(["zoning"], None) == sel(["zoning"], {"district": None, "ward": None}) \
+        == ["Z-1-2024", "Z-2-2024", "Z-3-2024", "CZO-4-2024", "CZ-5-2024"]
+    assert sel(["seats"], None) == ["CZ-5-2024", "rc-9", "rc-1"]
     assert "CZO-4-2024" not in sel(["zoning"], {"district": 7, "ward": 6})
     assert sel(["seats"], {"district": None, "ward": 6}) == ["rc-1"]
 
@@ -413,9 +448,12 @@ def test_enabled_path_in_a_test_config(tmp_path, monkeypatch):
     assert pol["form-action"] == ["'self'", "https://forms.example.net"]
     assert {k: v for k, v in pol.items() if k != "form-action"} == \
         {k: v for k, v in site_checks.parse_csp(SITE_CSP).items() if k != "form-action"}
-    for rel, page in pages.items():   # only the Alerts page gains the origin
-        if rel != "alerts.html":
+    for rel, page in site_checks.site_pages(pages).items():   # only the Alerts page gains the origin
+        if rel.startswith(DIGEST):     # and, switch on, the Digest's lookup page, whose request form posts there too
+            assert CSP_META.findall(page) == [digest_csp(rel, "https://forms.example.net").replace("'", "&#39;")], rel
+        elif rel != "alerts.html":
             assert CSP_META.findall(page) == [SITE_CSP.replace("'", "&#39;")], rel
+    assert GEO_FRAME not in site_checks.site_pages(pages)
     assert "We keep no list of followers" not in _main(html)
     assert SUCCESS.search(parse(_main(html)).all_text()) is None
     # the preview page's picker never submits
@@ -560,7 +598,8 @@ def test_config_refuses_missing_privacy_text(key, value, why):
 
 def test_site_checks_accept_the_enabled_form_and_privacy_link_only_while_enabled(enabled_site):
     out, _, cfg = enabled_site
-    pages = {f.relative_to(out).as_posix(): site_checks.parse(f) for f in out.rglob("*.html")}
+    # every page a visitor opens, as qa.site_checks.main checks them (the geo frame is digest/csp's)
+    pages = site_checks.site_pages({f.relative_to(out).as_posix(): site_checks.parse(f) for f in out.rglob("*.html")})
     assert site_checks.check_external(pages, out, cfg) == []
     assert "https://example.net/privacy" in site_checks.allowed_external(cfg, None, None)
     assert [m for m in site_checks.check_links(out, pages, no_export=True) if "alerts.html" in m or "method" in m] == []
@@ -594,6 +633,14 @@ def test_enabled_form_shows_a_visible_seats_box_and_keeps_the_seat_fields_off_wi
     row = next(n for n in nodes if n.attrs.get("id") == "mn-seats")
     assert "hidden" in row.attrs                                       # shown by the script only when seats are stored
     assert cfg["morning_note"]["page"]["seats_include"] in row.all_text()
+    # privacy-text/seatless-unticked (security review PR #107 L3): under the box, outside its label, what unticking
+    # does to the note (no seat sent, so every zoning and seats item), shown whenever the box is
+    unticked = cfg["morning_note"]["page"]["seats_unticked"]
+    assert unticked.startswith("Unticked, no seats are sent") and "every item on the zoning and seats lists" in unticked
+    hint = next(n for n in nodes if n.attrs.get("id") == "mn-seats-unticked")
+    assert hint.all_text().strip() == unticked and hint in list(row.walk()) and "hidden" not in hint.attrs
+    label = next(n for n in row.walk() if n.tag == "label")
+    assert unticked not in label.all_text()
     values = next(n for n in nodes if n.attrs.get("id") == "mn-seats-values")
     assert (values.attrs["data-district-label"], values.attrs["data-ward-label"]) == ("District", "Ward")
     assert note.index('id="note-seats"') < note.index('type="submit"')   # before the button

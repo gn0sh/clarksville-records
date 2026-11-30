@@ -27,6 +27,16 @@ def test_every_page_has_one_csp_meta_first(pages):
         assert len(found) == 1, rel
         pol = site_checks.parse_csp(found[0].replace("&#39;", "'"))
         assert pol["script-src"] == ["'self'"] and pol["default-src"] == ["'self'"], rel
+        if rel.startswith(site_checks.DIGEST):
+            # a Daylight Digest page (switch on): the same base, never the header's weather (no moon there); its
+            # connect-src and form-action are digest/csp's, per file (tests/test_digest_site_checks.py)
+            assert weather.origin() not in pol["connect-src"], rel
+            assert pol["object-src"] == ["'none'"] and pol["base-uri"] == ["'none'"], rel
+            assert pol["style-src-elem"] == ["'self'"], rel
+            head = html[:html.index("</head>")]
+            assert head.index("Content-Security-Policy") < min(i for i in (head.find("<link"), head.find("<script"),
+                                                                             len(head)) if i >= 0), rel
+            continue
         # the one origin a page may call: the header's weather (config sky_weather; tests/test_weather.py)
         assert pol["connect-src"] == [weather.origin()] == ["https://api.weather.gov"], rel
         assert pol["object-src"] == ["'none'"] and pol["base-uri"] == ["'none'"], rel

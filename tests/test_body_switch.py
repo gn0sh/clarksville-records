@@ -65,6 +65,9 @@ def test_the_owners_labels_in_order():
 def test_switch_is_on_every_page_under_the_header_with_plain_links(site, html):
     assert len(html) > 40
     for rel, page in html.items():
+        if rel.startswith(SC.DIGEST):     # a Daylight Digest page (switch on): no body switch at all (architecture 7a)
+            assert 'id="body-switch"' not in page and 'class="body-switch"' not in page, rel
+            continue
         assert page.count('id="body-switch"') == 1, rel
         here, opts = switch_of(page)
         assert [unescape(label) for _, _, label, _ in opts] == LABELS, rel
@@ -77,10 +80,12 @@ def test_switch_is_on_every_page_under_the_header_with_plain_links(site, html):
         targets = [SC.resolve(rel, href) for href, _, _, _ in opts]
         assert targets == ["index.html", "montgomery-county.html", f"{cfg_slug(site)}/index.html",
                            "school-board.html", "rpc/index.html"], rel
-    pages = {rel: SC.parse(site / rel) for rel in html}
+    pages = SC.site_pages({rel: SC.parse(site / rel) for rel in html})      # as the site check sees them
     problems, note = SC.check_switch(site, pages)
     assert problems == [], problems[:5]
-    assert f"the switch on {len(html)} pages" in note
+    digest = [rel for rel in pages if rel.startswith(SC.DIGEST)]
+    assert f"the switch on {len(pages) - len(digest)} pages" in note
+    assert (f"; none on {len(digest)} digest/ pages" in note) == bool(digest), note
 
 
 def cfg_slug(site) -> str:
@@ -92,6 +97,8 @@ def test_only_an_options_own_page_marks_it_current(site, html):
     own = {"index.html": "all", "montgomery-county.html": "county", city: "city", "school-board.html": "school",
            "rpc/index.html": "rpc"}
     for rel, page in html.items():
+        if rel.startswith(SC.DIGEST):     # no switch there (the test above holds that)
+            continue
         here, opts = switch_of(page)
         assert here == own.get(rel, ""), rel
         assert [k for _, k, _, cur in opts if cur] == ([own[rel]] if rel in own else []), rel
@@ -223,7 +230,7 @@ def test_every_body_page_has_the_one_header(site, html):
     assert '<h1>School board <span class="chip chip-coming">Coming</span></h1>' in html["school-board.html"]
     home = html["index.html"]
     assert 'class="kicker"' not in home[home.index("<header"):home.index("</header>")]
-    for rel, page in html.items():                 # no masthead prints one body's coverage dates over every page
+    for rel, page in SC.site_pages(html).items():  # no masthead prints one body's coverage dates over every page
         assert 'class="kicker"' not in page[page.index("<header"):page.index("</header>")], rel
     # each body's own facts stay: its coverage dates, its newest records, its own Watch link
     county, city, rpc = (html[pages[k]] for k in ("county", "city", "rpc"))
@@ -463,8 +470,9 @@ def test_every_page_has_the_same_full_sky_whether_or_not_it_is_a_switch_target(s
     _, opts = switch_of(html["index.html"])
     targets = {SC.resolve("index.html", href) for href, _, _, _ in opts}
     assert len(targets) == 5 and targets <= set(html)
-    headers = {}
-    for rel, page in html.items():
+    headers, digest = {}, {}
+    pages = SC.site_pages(html)            # the geo frame is a framed document with no header (digest/csp holds it)
+    for rel, page in pages.items():
         depth = root_prefix(rel)
         header = page[page.index('<header class="site-header'):page.index("</header>")]
         assert sun in header and page.count('id="sky-sun"') == 1, rel
@@ -474,10 +482,14 @@ def test_every_page_has_the_same_full_sky_whether_or_not_it_is_a_switch_target(s
         header_norm = SC.site_header(page, rel)
         if rel in ROOT_ABSOLUTE_PAGES:                                  # its links start at "/"
             header_norm = header_norm.replace('="/', '="')
-        headers.setdefault(header_norm, []).append(rel)
+        # a Daylight Digest page (switch on) holds the one digest variant of it (7a), the sun and date line kept
+        (digest if rel.startswith(SC.DIGEST) else headers).setdefault(header_norm, []).append(rel)
     assert len(headers) == 1, [rels[0] for rels in headers.values()]
-    problems, note = SC.check_header(site, {rel: SC.parse(site / rel) for rel in html})
-    assert problems == [] and f"one header on {len(html)} of {len(html)} pages" in note, problems[:5]
+    assert len(digest) == (1 if digest else 0), [rels[0] for rels in digest.values()]
+    n_dig = sum(len(r) for r in digest.values())
+    problems, note = SC.check_header(site, {rel: SC.parse(site / rel) for rel in pages})
+    assert problems == [] and f"one header on {len(pages) - n_dig} of {len(pages)} pages" in note, problems[:5]
+    assert (f"its digest variant on {n_dig} of {n_dig} {SC.DIGEST} pages" in note) == bool(n_dig), note
     # no page-by-page variants are left in the stylesheet: no small sun, and no rules for a header without the date
     assert ".sky-small" not in CSS and ":not(:has(#sky-hero))" not in CSS and "--sun-room" not in CSS
     phone = CSS[CSS.index("@media (max-width: 699px) {\n  .sky-in"):]

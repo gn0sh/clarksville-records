@@ -7,8 +7,8 @@
    (its data-tag-prefix plus the number, "note-district-5"), as each list box posts its list's tag ("note-zoning").
    select() mirrors sitegen/morning.py select(): an entry is kept when one of its lists is picked and, for "zoning",
    its printed district or ward equals a stored seat, for "seats", the stored seat its seat_body names is set (the
-   county's documents need a district, a council's a ward). tests/test_morning_page.py runs both over the same
-   fixture.
+   county's documents need a district, a council's a ward); with no seat stored at all, every "zoning" and "seats"
+   entry is kept. tests/test_morning_page.py runs both over the same fixture.
    Exposes CRMorning (module.exports under node). */
 (function (root) {
   "use strict";
@@ -16,9 +16,11 @@
   function num(v) { return typeof v === "number" && isFinite(v) && Math.floor(v) === v ? v : null; }
 
   /* An entry's seat_body ("district": the county's, "ward": a council's; anything else: no seat) names which stored
-     seat a "seats" entry needs, as sitegen/morning.py _seat_match decides it. */
+     seat a "seats" entry needs, as sitegen/morning.py _seat_match decides it. With no seat stored, "zoning" and
+     "seats" keep every entry on the list, as the feeds do (audience-reach/default-signup-seatless). */
   function seatMatch(entry, key, seats) {
     var d = seats ? num(seats.district) : null, w = seats ? num(seats.ward) : null;
+    if ((key === "zoning" || key === "seats") && d === null && w === null) { return true; }
     if (key === "zoning") {
       return (d !== null && num(entry.district) === d) || (w !== null && num(entry.ward) === w);
     }

@@ -55,7 +55,9 @@ task, any PAT Brian makes, and any GitHub App's user-to-server token acting for 
 actor and passes; only an App's installation token, `<app>[bot]`, fails). What it can do: make today's note go out
 on a day it otherwise would not, from the data as of its run. A `gn0sh` dispatch with `send_note` between 00:00 and
 the clock's run claims the day with that earlier run's data, and the clock's run then ends "claimed" (exit 0, no
-issue), so the day's note silently misses the hours between them. What it cannot: change content or audience
+issue), so the day's note silently misses the hours between them. (Since 2026-11-29, note-claim/recovery-green-no-send:
+"claimed" exits 3 and opens the note-failed issue when the clock's plan selects differently; with the same selection
+it sends only the editions not yet created.) What it cannot: change content or audience
 (today's plan from main's gate-verified commit), send twice (day claim), send before 07:00 (in stamp mode,
 `publish = max(send_at, ...)`; `ids` mode is not usable with Buttondown) or after 10:00, or run from a branch (ref
 and `verified`). Collaborators, App installation tokens (`claude[bot]`), `github-actions` and other users fail the

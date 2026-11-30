@@ -27,7 +27,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ROOT_ABSOLUTE_PAGES
+from conftest import DIGEST, ROOT_ABSOLUTE_PAGES
 from sitegen import config
 from test_daylight import DARK, LIGHT, _ratio, site  # noqa: F401  (site: the fixture build)
 
@@ -529,6 +529,10 @@ def test_markup_is_decoration_hidden_until_drawn(site):  # noqa: F811
     assert html.index('id="sky-sun"') < html.index(moon) < html.index('<div class="masthead">')
     for page in site.rglob("*.html"):                         # the moon is wherever the sun is, and nowhere else
         text = page.read_text(encoding="utf-8")
+        if page.relative_to(site).as_posix().startswith(DIGEST):
+            # a Daylight Digest page (switch on): its header variant keeps the sun and drops the moon (7a)
+            assert 'id="sky-moon"' not in text and "sky-moon-frame" not in text, page
+            continue
         assert ('id="sky-moon"' in text) == ('id="sky-sun"' in text), page
 
 
@@ -693,7 +697,7 @@ def test_in_a_browser_the_sky_holds_the_sun_or_the_moon_never_both_and_the_moon_
     is 28px on the phone and about 40px wide, and the page does not scroll sideways."""
     rels = sorted(str(p.relative_to(site)) for p in site.rglob("*.html"))
     body = next(r for r in rels if r != "index.html" and "/" not in r and r not in ROOT_ABSOLUTE_PAGES)   # 404: "/" links
-    deep = next(r for r in rels if "/" in r)
+    deep = next(r for r in rels if "/" in r and not r.startswith(DIGEST))   # a Digest page has no moon (7a)
     script = tmp_path / "clear.js"
     script.write_text(CLEAR_PROBE, encoding="utf-8")
     painted = {"2026-11-12T23:20:00Z": (0.124, 0.05, 0.32), "2026-03-26T00:30:00Z": (0.525, 0.42, 0.68),

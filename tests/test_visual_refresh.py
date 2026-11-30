@@ -168,6 +168,9 @@ def test_nav_lists_every_items_year_newest_first(pages, facts):
     import re
     years = sorted({i["year"] for i in facts["items"]}, reverse=True)
     assert years
+    from sitegen import national_pages as npg
+    digest_on, fl = npg.enabled(), npg.fragment_labels()
+    digest_group = [fl["menu.group"], fl["menu.find"], fl["menu.covered"]]     # the last entry, switch on only
     for name, html in pages.items():
         nav = html[html.index('<nav id="site-nav"'):]
         nav = nav[:nav.index("</nav>")]
@@ -179,4 +182,6 @@ def test_nav_lists_every_items_year_newest_first(pages, facts):
                 "Items",
                 "Finance Coming",
                 "Capital projects Coming", "Data downloads", "Alerts", "Morning note", "Who runs this", "Our rules", "Corrections", "Method", "About", "Changes", "Review (internal)"]
+        if digest_on:
+            want += digest_group
         assert labels == want, (name, labels)

@@ -143,7 +143,12 @@ def test_offline_run_test_is_opt_in_even_with_a_complete_store(monkeypatch, tmp_
     import yaml
     wf = (ROOT / ".github" / "workflows" / "daily-update.yml").read_text(encoding="utf-8")
     assert OFFLINE_RUN_ENV not in wf
-    tests_step = next(s for s in yaml.safe_load(wf)["jobs"]["update"]["steps"] if s.get("name", "").startswith("Tests"))
+    jobs = yaml.safe_load(wf)["jobs"]
+    # the full suite runs in the tests job since PR #107; update runs only the real-data privacy subset (M1), which
+    # sets no opt-in either
+    tests_step = next(s for s in jobs["tests"]["steps"] if s.get("name", "").startswith("Tests"))
+    privacy = next(s for s in jobs["update"]["steps"] if s.get("name") == "Privacy tests on this run's data")
+    assert privacy["env"] == {"RECORDS_REAL_PUBLIC_SITE": "build/site"}
     # The Tests step's only env is where the browser tests find Playwright and whether Chromium checked out (digest
     # switch-on); no opt-in, and its pytest runs are plain (a failing first run reruns only the failures, `--lf`).
     assert tests_step.get("env", {}).keys() <= {"NODE_PATH", "BROWSERS"}

@@ -95,6 +95,17 @@ Architecture `docs/architecture/daylight-national.md` 12.1 row 23, task D-ISO-7.
   the push job's fast-forward pushes still pass), with no bypass for the team's token or GitHub Actions, so only
   Brian can make that reset (he lifts the rule for it, then restores it). This is Brian's PC step, batched with the
   U3-0 ruleset ask (no second card).
+- The step is `scripts\national-data-setup.ps1` (ruleset file `scripts/national-data-ruleset.json`; tested twin
+  `scripts/national-data-setup.sh`), step 1 of the switch-on runbook `docs/ops/digest-switch-on.md`. Re-running it
+  after a reset restores the ruleset from the file.
+- **Accepted: F5** (security review of the setup script, 2026-11-29). R-N blocks deletion and force pushes only: a
+  fast-forward push to `national-data` by any token with `contents: write` still passes, because the national
+  update's push job needs exactly that. Such a push can't hide: its head is unattested, so the gate refuses and the
+  report job opens its issue (above), and the daily lookup skips it. What keeps other workflows' tokens from having
+  that right is the repository's default workflow permissions being read-only, plus each workflow's own
+  `permissions:` block (pinned by `tests/test_workflow_lock.py`). The switch-on runbook's step 0 has Brian confirm
+  the default at https://github.com/gn0sh/clarksville-records/settings/actions (Workflow permissions: "Read
+  repository contents and packages permissions").
 
 ## A rebuild-only run opens no "national pages degraded" issue (S2c nit c)
 Architecture 12.2, task D-ISO-13. Recorded as built; no code change.

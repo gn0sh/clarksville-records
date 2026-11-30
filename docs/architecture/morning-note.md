@@ -50,7 +50,14 @@ Entry ids reuse the feed id scheme (`<body>/item/<item id>/<meeting id>`, etc.),
      `case.ward == seats.ward` (printed ward). Printed values only; the `location` text is never geocoded.
   3. A case with neither printed (27 of the 471 Z/CZ/CZO cases in current data; the 8 CZO cases print neither) never
      matches "near me"; the note adds one neutral line "N zoning cases printed no district or ward" linking the
-     all-zoning feed. City Council zoning items carry no ward and are not linked to RPC cases today, so they match
+     all-zoning feed.
+  4. No seat stored at all (neither district nor ward): `zoning` and `seats` take every entry on that list, placed
+     or not, as the Alerts page shows every feed of a list when no seats are saved (`page.seats_hint`).
+     audience-reach/default-signup-seatless (manager decision, 2026-11-29): the form's default picks (zoning,
+     seats) without saved seats otherwise selected nothing, ever. "No seat stored" means no seat tag at all: a
+     subscriber whose seat tags name no usable district and no usable ward (two districts, out of range) gets no
+     `zoning` or `seats` entry (sender/deliver.py recipient; audience-reach/ambiguous-seat-widens, PR #107 L1).
+     City Council zoning items carry no ward and are not linked to RPC cases today, so they match
      only via the all-zoning feed (a council<->RPC case link is a later task, not M3).
   So: by district for county and city cases, by ward for city cases; never by distance or address.
 
@@ -438,10 +445,21 @@ Order of work for `deliver --live` (any failed check stops before the first writ
    Now later than `latest_send`: exit 3 as "missed" (as built: a distinct non-zero code, so the job fails), open the failure issue, send nothing. The records still reach
    readers by the site and the feeds; a note is never sent the next day.
 3. **Day claim (idempotence)**: list the provider's recent emails and keep those with `metadata.note_date == D`.
+   *As built since 2026-11-29 (note-claim/recovery-green-no-send):* the claim's identity is `metadata.note_plan`,
+   `deliver.plan_digest`: sha256 over what subscribers get, the day, every edition's key and entry ids, and the
+   signature map. `note_sha256` is still written, and no longer compared. So:
    - none: the day is unclaimed, go on;
-   - some, all with `metadata.note_sha256 == plan.note_sha256`: a re-run of the same plan; go on, but only for editions
-     whose key is not among them (finishes a run that died half way);
-   - any with a different `note_sha256`: the day belongs to an earlier, different plan. Send nothing, exit 0. (A second
+   - some, all with this plan's `note_plan`: the same selection (a re-run, or a recovery whose rebuilt note changed
+     anything but who gets which entries); go on, but only for editions whose key is not among them (finishes a run
+     that died half way; those editions carry the newer build's subjects and bodies). Nobody gets two: every shape
+     maps to the same edition, and whoever holds a created edition's stamp is in no audience. In `stamp` mode an
+     email counts as created only in a sending status (`deliver.SENDING`: about_to_send, scheduled, in_flight, sent,
+     partially_sent, resending); one of ours in any other status (a draft taken back after its echo check) is not
+     created again and the run ends exit 2, `held`, after the other editions (note-claim/draft-counts-done);
+   - any with another `note_plan`: the day belongs to a plan that selects differently. Send nothing, exit 3
+     (`deliver.CLAIMED_EXIT`), so the job fails and a person sees the rest of the day was not sent. The text below
+     is the earlier design (whole-note digest, exit 0), kept for its reasoning about `coming_up`.
+   - (earlier design) any with a different `note_sha256`: the day belongs to an earlier, different plan. Send nothing, exit 0. (A second
      collection before 7:00 that adds a document changes the note; its additions are on the site and feeds only.)
      So note D must not change after D's cutoff, except `coming_up` (note/sunrise): the next meetings stay current
      (a calendar change between the morning's builds), so the claim leaves them out. `note_sha256` is
@@ -530,7 +548,7 @@ morning_note:
 - **`max_editions` counts editions that have a recipient**, in the deliver stage, before the first write (exit 2,
   "over-limit"). The plan stage instead caps the size of what it writes (`MAX_PLAN_BYTES`, 32 MB), and the deliver
   command refuses a larger plan file. The fixture's real RPC agenda (27 cases printing 7 districts and 3 wards)
-  gives 191 editions and about 2.7 MB of files (plan.json about 1.1 MB), so **T4.5's "under 2 MB" artifact check
+  gives 191 editions (199 since the seatless shapes take every zoning and seats entry) and about 2.7 MB of files (plan.json about 1.1 MB), so **T4.5's "under 2 MB" artifact check
   must be raised** (to `MAX_PLAN_BYTES`). `max_editions` was 80 for the canary weeks; it is **400** since
   2026-11-17 (see "Switch-on").
 - **Open: the unplaced line** is printed in every edition of a day that has one, as "Body" above says; the preview
@@ -629,6 +647,7 @@ is none), so "verified" means "the public documentation says so".
 | Listing subscribers can filter by metadata; listing emails cannot | verified (api-filtering). So the day claim reads `metadata` from the email list client-side; list order and date filters: **assumed**, probe |
 | Tags are a paid feature; the pricing page shows "Tagging & segmentation" as a +$9 a month add-on, and the first 100 subscribers free | as shown on 2026-11-10. **Probe 2026-11-16 on the free plan:** a metadata-filtered email reached exactly its one subscriber and no API call was refused as paid; `/tags` answered 200. Whether the free plan keeps tags from a form sign-up: **assumed**, first real sign-up. Brian will not pay (2026-11-16) |
 | Updating a subscriber's metadata keeps other keys | **no: it replaces** (probe 2026-11-16) |
+| `GET /v1/subscribers` (the listing) carries each subscriber's tags | **no**: it answers `tags: []` on every row; `GET /v1/subscribers/{id}` carries them (Brian's PC, read-only, 2026-11-29). So the adapter takes only ids from the listing and returns each row as its read by id gives it (sender/listing-tags-empty, at most `MAX_SUBSCRIBERS` = 1000 reads); one more request per listed subscriber in the run-time budget |
 | The provider adds an unsubscribe link to every email; open and click tracking can be turned off | **assumed**, verify in the account (precondition 3) |
 | Template variables in a body (`{{ ... }}`) are evaluated by the provider | **yes** (probe 2026-11-16: `{{ subscriber.email }}` showed the address), which is why titles are neutralised |
 
@@ -713,9 +732,11 @@ Notes for the security review (each is a judgment call unless marked):
   job's 15-minute timeout and the 07:00 to 10:00 window. Tests: `test_a_190_edition_day_is_sent_whole_with_the_
   shipped_limits` (both modes, each edition once, a second run sends nothing) and `test_a_busy_day_cut_off_part_
   way_is_finished_by_a_rerun_without_sending_twice`. **Run-time budget (sender/run-time-budget):** 2 listings, 1
-  request per email and 2 per stamped recipient, so at both caps (2 + 400 + 2 x 1000) x 0.2 s = 8 minutes, inside
-  the job's 15; the test asserts it from the workflow file and the client's pace. `max_recipients` was 2000
-  (about 14 minutes); the free plan stops at 100 subscribers anyway.
+  request per email and 3 per recipient (read by id, re-read, stamp), each taking the longer of the client's 0.2 s
+  pace and its round trip. At the free plan's 100 subscribers that is about 400 requests, under 3 minutes even at
+  0.4 s each. At both caps (2 + 400 + 3 x 1000) it is about 11 minutes only at 0.2 s; at a 0.4 s round trip about
+  23, past the job's 15, so measure the round trip before a list of a few hundred (sender/buttondown.py
+  MAX_SUBSCRIBERS). The tests assert both from the workflow file and the client's pace. `max_recipients` was 2000.
 - **Review fixes (2026-11-17, review of a23427e; branch `r2-note-fix`):**
   - *audience/stamp-rerun-false-stray (L1):* the stray check (`_strays`) skips a holder whose held edition is
     already created (`done`: a re-run after a stamped subscriber changed lists) or has nobody to mail this run. A
@@ -743,10 +764,29 @@ Notes for the security review (each is a judgment call unless marked):
     listing is oldest first (probe), so stopping at old rows is impossible. Relied on: the probe's call of that
     filter answered 200 and kept all of the day's emails; that it drops older rows is unproven. Ignored, it is the
     whole history: still correct, bounded by `MAX_PAGES`.
-  - *sender/claim-plan-identity (CR9):* every email's claim metadata carries `note_plan`, `deliver.plan_digest`
-    (sha256 over the note digest, every edition's key, subject without its "meeting today" lead, body without its
-    "Coming up" lines and entry ids, and the signatures). An email
-    of the day is ours only with both digests, so another plan of the same note claims nothing of ours.
+  - *sender/claim-plan-identity (CR9):* every email's claim metadata carries `note_plan`, `deliver.plan_digest`.
+    Since 2026-11-29 (note-claim/recovery-green-no-send) that is sha256 over the day, every edition's key and entry
+    ids, and the signatures (it was over the note digest, subjects and bodies too). An email of the day is ours only
+    with this digest, so a plan that selects differently claims nothing of ours (and ends "claimed", exit 3).
+  - *sender-silent-zero/reread-mismatch:* in `stamp` mode, when recipients were due and the one-subscriber re-read
+    of every one of them disagreed with the listing (its tags missing, a 404), the run ends exit 2,
+    `reread-mismatch`, not a green "sent" with no email.
+  - *receipt/sent-zero-false-failed:* confirmed recipients of whom no shape selects an edition (new records, none
+    on anyone's lists), with nothing of the plan created that day, end the run `none-due` (exit 0), which the
+    receipt reports as NOTHING NEW; `sent` with 0 emails stays FAILED on the receipt.
+  - *receipt/none-due-masks-tag-loss (security delta S1):* `none-due` needs at least one recipient with a list tag.
+    Recipients with seat tags only (seats alone select no edition) end the run exit 2, `no-list-tags`, totals only,
+    so the receipt says FAILED; a separate status from `no-tags` because the seat tags did arrive.
+  - *audience/none-due-skips-stray-check (security delta S2):* in `stamp` mode the stray check (`_strays`) runs
+    before the `none-due` / `no-list-tags` return, its outcomes unchanged (with no edition to mail it finds none).
+  - *plan-contract/send-true-no-edition:* a note with entries that no shape selects is a plan with `send: false`,
+    reason `unselectable` (deliver: a no-send, exit 0), not `send: true` with no edition (which deliver refuses).
+  - *Opus F9:* `wrong-date` (a plan for another day) exits 2, not 0.
+  - *provider-identity/duplicate-slug (Opus F4):* each email is created with `slug` = `note-<day>-<edition key>`
+    (Buttondown `EmailInput.slug`, `[a-zA-Z0-9_-]{1,100}`, public OpenAPI): left out, the slug is made from the
+    subject, which editions share, and Buttondown has an `email_duplicate` creation error. The slug is not part of
+    the echo check (render/slug-echo-unverified: it decides no audience, and the create answer's slug is unverified,
+    platform-facts): an email stored under another slug or none is sent, and the run prints a count of them.
   - *sender/tags-seat-change (CR5):* the Method page says how to change lists or seats (unsubscribe, sign up
     again; config `page.method_change`), which depends on runbook check 4a.
   - CR6 an entry with no body name reads "<date> <meeting>"; CR7 the preview page prints the meeting day as the

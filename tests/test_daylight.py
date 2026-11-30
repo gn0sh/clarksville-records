@@ -10,6 +10,7 @@ import subprocess
 import pytest
 
 from conftest import FIXTURE, ROOT, build, parse, root_prefix
+from qa import site_checks as SC
 from sitegen import config
 
 SKY_JS = ROOT / "site" / "static" / "sky.js"
@@ -32,8 +33,14 @@ def test_every_page_has_the_name_plate_and_keeps_the_footer_lines(site):
     plate = (f'<span class="plate-name">{config.SITE_NAME}</span> '
              f'<span class="plate-place">{config.SITE["site_place"]}</span>')
     assert config.SITE_NAME == "Daylight" and config.SITE["site_place"] == "Clarksville-Montgomery County"
-    for name, html in _pages(site).items():
-        assert plate in html, name
+    # a Daylight Digest page (switch on) names its own place on the plate (architecture 7a: page-labels digest.place)
+    digest_plate = (f'<span class="plate-name">{config.SITE_NAME}</span> '
+                    f'<span class="plate-place">{SC.digest_label("digest.place")}</span>')
+    for name, html in SC.site_pages(_pages(site)).items():
+        if name.startswith(SC.DIGEST):
+            assert digest_plate in html and plate not in html, name
+        else:
+            assert plate in html, name
         assert "A gnoshcodes project." in html, name
         assert 'data-ext="support"' in html, name
         nav = html[html.index('<nav id="site-nav"'):]
@@ -44,7 +51,7 @@ def test_every_page_has_the_name_plate_and_keeps_the_footer_lines(site):
 def test_every_page_has_the_date_line_and_it_waits_for_the_script(site):
     """Owner, 2026-11-18: the date at the top is on every page, not the landing alone. It is hidden until the script
     fills it (a static page cannot know today's date), and static/js-flag.js in every head keeps its space."""
-    pages = _pages(site)
+    pages = SC.site_pages(_pages(site))       # the geo frame is a framed document, no header (digest/csp holds it)
     assert len(pages) > 20
     for name, html in pages.items():
         depth = root_prefix(name)
@@ -53,7 +60,10 @@ def test_every_page_has_the_date_line_and_it_waits_for_the_script(site):
         assert "hidden" in hero.attrs, name                              # no script, no (stale) date
         assert hero.attrs["data-tz"] == config.SITE["site_timezone"] == "America/Chicago", name
         assert re.search(r'<div class="sky-sun-frame" aria-hidden="true"><div class="sky-sun" id="sky-sun"></div>', html)
-        assert f'<span class="sky-in"> in {config.SITE["today_place"]}</span>' in html, name
+        if name.startswith(SC.DIGEST):       # a Digest page's date line has no " in Clarksville" (7a)
+            assert 'class="sky-in"' not in html, name
+        else:
+            assert f'<span class="sky-in"> in {config.SITE["today_place"]}</span>' in html, name
         assert f'<a class="sky-link" href="{depth}today.html"><time class="sky-date" id="sky-date"></time>' in html, name
         assert html.count(f'<script src="{depth}static/sky.js" defer></script>') == 1, name
         head = html[:html.index("</head>")]
@@ -74,9 +84,17 @@ def test_no_inline_script_or_handlers_and_no_outside_fonts(site):
     for name, html in _pages(site).items():
         for m in re.finditer(r"<script\b([^>]*)>", html):
             attrs = m.group(1)
+            if name == SC.DIGEST_FRAME and attrs == "":
+                continue           # the geo frame's one inline script, allowed by hash in its own CSP (below)
             assert "src=" in attrs or 'type="application/json"' in attrs, (name, attrs)
         assert not re.search(r"\son[a-z]+=", html), name
         assert "fonts.googleapis" not in html and "fonts.gstatic" not in html, name
+    if (site / SC.DIGEST_FRAME).is_file():     # switch on: exactly one inline script there, and digest/csp passes
+        frame = (site / SC.DIGEST_FRAME).read_text(encoding="utf-8")
+        assert len(re.findall(r"<script>", frame)) == 1 == len(re.findall(r"<script\b", frame))
+        parsed = {p.relative_to(site).as_posix(): SC.parse(p) for p in site.rglob("*.html")}
+        problems, _note = SC.check_digest_csp(site, parsed)
+        assert problems == [], problems[:5]
     css = CSS.read_text(encoding="utf-8")
     urls = re.findall(r'url\("([^"]+)"\)', css)
     # the header's weather shapes are masks written into the stylesheet itself (data: SVGs; tests/test_weather.py)
