@@ -40,8 +40,11 @@
 #              secrets (BUTTONDOWN_API_KEY, MORNING_NOTE_CANARY_IDS, in the morning-note environment), each in one
 #              step's env. See docs/ops/morning-note.md. Every other job uses GITHUB_TOKEN only.
 # note-failed: opens or comments on one "Daily update: morning note failed" issue when the note job failed.
-# receipt    : on every morning-note run, one SENT / NOTHING NEW / FAILED line on the "Morning note receipt" issue,
-#              @gn0sh so the owner is emailed (postmortem docs/postmortems/morning-note-misses.md, fix 1).
+# receipt    : one SENT / NOTHING NEW / FAILED line per site day on the "Morning note receipt" issue, @gn0sh so the
+#              owner is emailed (postmortem docs/postmortems/morning-note-misses.md, fix 1; ADR 0015 Amendment R). It
+#              runs on every first attempt on main: every armed send run reports its own day unless the day already
+#              has a line (a FAILED waits until 08:00 unless deliver started), and a closing check posts FAILED for
+#              a day from cutoff_from on that ended with none. It sends nothing; nothing on the send path reads it.
 # gate-failed: opens or comments on one "Daily update: main history check failed" issue when the gate failed.
 # note-missed: on every run on main with MORNING_NOTE_SEND exactly 'true', opens or comments on one "Daily update: no
 #              morning note" issue, once per site day, when yesterday (or today, after latest_send) had no successful
@@ -1905,6 +1908,7 @@ jobs:
       emails: ${{ steps.outcome.outputs.emails }}   # deliver's "emails created N"
       date: ${{ steps.outcome.outputs.date }}       # the note's day, YYYY-MM-DD
       reason: ${{ steps.outcome.outputs.reason }}   # the plan's reason: ok, quiet, backfill, unselectable or disabled
+      delivered: ${{ steps.outcome.outputs.delivered }}   # yes: Deliver started with the key (may have written); else no
     permissions:
       contents: read
     environment: morning-note
@@ -2127,6 +2131,9 @@ jobs:
       # before it is written to GITHUB_OUTPUT (a value that does not match is written as its empty default), so no
       # line of deliver's output can set another output. No key, no token, no repository code: -I -S as the other
       # pythons, with no folder from the checkout on sys.path.
+      # delivered (ADR 0015 Amendment R4): yes when deliver.log exists (Deliver's tee creates it only after the bash
+      # locks pass, so Deliver started and may have written to the provider), else no; one fixed word from a file test.
+      # A job that dies before this step leaves it empty, which the receipt reads as "may have written".
       - name: Record the note's outcome (totals only)
         id: outcome
         if: always()
@@ -2154,7 +2161,10 @@ jobs:
           echo "emails=$((10#$emails))" >> "$GITHUB_OUTPUT"
           echo "date=$day" >> "$GITHUB_OUTPUT"
           echo "reason=$reason" >> "$GITHUB_OUTPUT"
-          echo "Outcome: status $status, emails created $((10#$emails)), plan reason ${reason:-unknown}."
+          delivered=no
+          if [ -f "$RUNNER_TEMP/deliver.log" ]; then delivered=yes; fi
+          echo "delivered=$delivered" >> "$GITHUB_OUTPUT"
+          echo "Outcome: status $status, emails created $((10#$emails)), plan reason ${reason:-unknown}, deliver started: $delivered."
 
   # The note job failed or was cancelled (by hand or by GitHub): one open "Daily update: morning note
   # failed" issue, a comment on it on later days (note-failed/silent-noncompletion). A separate job with fixed text
@@ -2182,33 +2192,49 @@ jobs:
             gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "$body"
           fi
 
-  # The daily receipt (postmortem docs/postmortems/morning-note-misses.md, fix 1): on every morning-note run (the
-  # 03:07 clock's dispatch: send_note and collect true, dispatched by gn0sh, on main), whatever happened (always()),
-  # one comment on one fixed-title "Morning note receipt" issue, ending with @gn0sh so GitHub emails the owner, and
-  # the same text in the step summary. Exactly one line of three:
-  #   SENT: <n> email(s) for <date>                              the note job succeeded, status sent, n > 0
-  #   NOTHING NEW for <date>: no new records on your lists       the note job succeeded, no-send, reason quiet/backfill/unselectable,
-  #                                                              or none-due (new records, none on any recipient's lists)
-  #   FAILED for <date> at <job> / <step>                        anything else: the first job on the note's path
-  #     (gate, update, push, deploy, note) that did not succeed, and its first failed step from the run's jobs list;
-  #     a deploy held by the tripwire is "update / held"; a job skipped by its own lock says why; a note that ran
-  #     but did not send says its status
-  # plus "Also: the test suite failed (the note was not affected)" when the tests job failed: tests never decide the
-  # line. Rule for the owner: no receipt by 07:15 site time means something is broken (a dead clock included).
+  # The daily receipt (postmortem docs/postmortems/morning-note-misses.md, fix 1; ADR 0015 Amendment R, invariant
+  # I-receipt): one line per site day on one fixed-title "Morning note receipt" issue, each ending with @gn0sh so
+  # GitHub emails the owner, and the same text in the step summary. It sends nothing, and nothing on the send path
+  # reads it (R7: no catch-up; a missed day stays missed). The job runs on every first attempt on main; its one step:
+  # - R1 (own line): only a send-route, armed run speaks for itself: the note job's route test, again in bash (a
+  #   schedule event, or a workflow_dispatch with send_note and collect exactly true and gn0sh as both actors), with
+  #   the arm job's send exactly true and its day D a date. Unarmed runs, non-send runs and re-runs post no own line.
+  # - R2 (one line per day): first it reads the issue's lines (its body, and comments by github-actions[bot] of type
+  #   Bot only, REST, since the day before yesterday). A line is day X's when its first line starts "SENT: n
+  #   email(s) for X", "SENT for X", "NOTHING NEW for X" or "FAILED for X". D has a line already: nothing posted.
+  #   A failed read still posts the own line unless a line read names D (a rare duplicate beats a silent day), and
+  #   skips R5.
+  # - R3 (classification, existing outcome codes only; the outcome counts only when the note's date is D):
+  #     SENT: <n> email(s) for <D>                          the note job succeeded, status sent, n > 0
+  #     SENT for <D>: already sent by an earlier run        deliver said published (exit 0) or claimed (exit 3)
+  #     NOTHING NEW for <D>: no new records on your lists   the note job succeeded, no-send with reason quiet,
+  #                                                         backfill or unselectable, or none-due with 0 emails
+  #     FAILED for <D> at <job> / <step>                    anything else (sent with 0 emails included): the first job
+  #       on the note's path (gate, update, push, deploy, note) that did not succeed and its first failed step from
+  #       the run's jobs list; a deploy held by the tripwire is "update / held"; a job skipped by its own lock says
+  #       why; a note that ran but did not send says its status
+  #   plus "Also: the test suite failed (the note was not affected)" when the tests job failed (it never decides).
+  # - R4 (a FAILED waits while D can still be sent): posted at once only when the site time is at or past ARM_UNTIL
+  #   on D (no later run can arm for D) or the note job ran and its `delivered` is not exactly "no" (this run may
+  #   have written to the provider, so a partial day reads FAILED). Otherwise it is logged as deferred, not posted.
+  # - R5 (closing check): yesterday, and today from ARM_UNTIL on, each only when on or after CUTOFF_FROM (T): a day
+  #   with no line gets "FAILED for <X> at no armed run sent or reported the note for this day", once.
+  # - R6 (the owner's rule): from T on, no receipt by 10:30 site time means something is broken; it usually comes
+  #   before 07:00. Before T a line comes only from a run that started 07:00 to 08:00.
+  # Serial runs (the workflow concurrency group) and first attempts only keep it to one line per day.
   # Fixed template: job and step names from this file, deliver's status word and counts, the date; never a record
   # title or any subscriber data. Values come in through env only. Least privilege: actions: read (the jobs list) and
-  # issues: write; no checkout, no repository code. SITE_TZ is config/site.yml's site_timezone (as note-missed).
+  # issues: write; no checkout, no repository code. SITE_TZ, ARM_UNTIL and CUTOFF_FROM equal the arm job's (a test
+  # pins them); SITE_TZ is config/site.yml's site_timezone.
   # Security review PR #107 L2 (receipt/spoofable-public-thread): the issue is public, so anyone could comment a fake
   # "SENT" line. It is locked when created (and locked again if found unlocked): on a locked issue only people with
   # write or triage access and this job's token (issues: write) can comment, and only github-actions[bot] comments
-  # count (runbook docs/ops/morning-note.md). Should GitHub ever refuse the bot's comment on the locked issue, the step
-  # unlocks it for that one comment and locks it again, so the receipt is never lost to the lock; refused again, it
-  # locks it again and fails (receipt/unlock-left-open).
+  # count (runbook docs/ops/morning-note.md, and the R2 read). Should GitHub ever refuse the bot's comment on the
+  # locked issue, the step unlocks it for that one comment and locks it again, so the receipt is never lost to the
+  # lock; refused again, it locks it again and fails (receipt/unlock-left-open).
   receipt:
-    needs: [gate, update, tests, push, deploy, note]
-    if: >-
-      always() && github.event_name == 'workflow_dispatch' && inputs.send_note == true && inputs.collect == true
-      && github.actor == 'gn0sh' && github.ref == 'refs/heads/main'
+    needs: [gate, update, tests, push, deploy, note, arm]
+    if: always() && github.ref == 'refs/heads/main' && github.run_attempt == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -2220,6 +2246,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RECEIPT_TITLE: "Morning note receipt"
           SITE_TZ: America/Chicago
+          ARM_UNTIL: "08:00"
+          CUTOFF_FROM: "2026-12-02"
+          ARM: ${{ needs.arm.outputs.send }}
+          ARM_DAY: ${{ needs.arm.outputs.day }}
+          EVENT: ${{ github.event_name }}
+          SEND_NOTE: ${{ inputs.send_note }}
+          COLLECT: ${{ inputs.collect }}
+          DISPATCH_ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
           GATE_RESULT: ${{ needs.gate.result }}
           UPDATE_RESULT: ${{ needs.update.result }}
           PUSH_RESULT: ${{ needs.push.result }}
@@ -2233,101 +2268,209 @@ jobs:
           NOTE_EMAILS: ${{ needs.note.outputs.emails }}
           NOTE_DATE: ${{ needs.note.outputs.date }}
           NOTE_REASON: ${{ needs.note.outputs.reason }}
+          NOTE_DELIVERED: ${{ needs.note.outputs.delivered }}
         run: |
           set -euo pipefail
-          day=${NOTE_DATE:-}
-          [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || day=$(TZ="$SITE_TZ" date +%F)
-          emails=0
-          if [[ "${NOTE_EMAILS:-}" =~ ^[0-9]{1,6}$ ]]; then emails=$((10#$NOTE_EMAILS)); fi
-          status=${NOTE_STATUS:-}
-          [[ "$status" =~ ^[a-z-]{1,20}$ ]] || status=none
-          reason=${NOTE_REASON:-}
-          # receipt-classify (tests/test_note_receipt.py runs this step with stub results and a stub jobs list)
-          if [ "${NOTE_RESULT:-}" = success ] && [ "$status" = sent ] && [ "$emails" -gt 0 ]; then
-            line="SENT: $emails email(s) for $day"
-          elif [ "${NOTE_RESULT:-}" = success ] && [ "$status" = no-send ] && { [ "$reason" = quiet ] || [ "$reason" = backfill ] || [ "$reason" = unselectable ]; }; then
-            line="NOTHING NEW for $day: no new records on your lists"
-          elif [ "${NOTE_RESULT:-}" = success ] && [ "$status" = none-due ] && [ "$emails" -eq 0 ]; then
-            line="NOTHING NEW for $day: no new records on your lists"     # receipt/sent-zero-false-failed
-          else
-            job=""; result=""
-            for j in gate update push deploy note; do
-              case "$j" in
-                gate) r=${GATE_RESULT:-} ;;
-                update) r=${UPDATE_RESULT:-} ;;
-                push) r=${PUSH_RESULT:-} ;;
-                deploy) r=${DEPLOY_RESULT:-} ;;
-                *) r=${NOTE_RESULT:-} ;;
-              esac
-              if [ "$r" != success ]; then job=$j; result=$r; break; fi
-              # deploy needs held exactly 'no': anything else held it, so the chain stopped at update's tripwire
-              if [ "$j" = update ] && [ "${HELD:-}" != no ]; then job=update; result=held; break; fi
-            done
-            if [ -z "$job" ]; then
-              where="note / Deliver the morning note (status $status, $emails emails created)"
-            elif [ "$result" = held ]; then
-              where="update / held: the published-facts check (I-pub tripwire) held the deploy, so no note"
-            elif [ "$result" = skipped ]; then
-              where="$job / not run"
-              if [ "$job" = deploy ] && [ "${DEPLOY_LOCK:-}" != true ]; then where="deploy / not run: the deploy switch is off"
-              elif [ "$job" = note ] && [ "${SEND:-}" != true ]; then where="note / not run: the send switch is off"
-              fi
-            else
-              step=""
-              jobs="$RUNNER_TEMP/receipt-jobs.json"
-              if gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" -f per_page=100 > "$jobs"; then
-                step=$(JOB="$job" jq -r '[.jobs[]? | select(.name == $ENV.JOB) | .steps[]? | select(.conclusion == "failure" or .conclusion == "cancelled") | .name] | .[0] // empty' "$jobs") || step=""
-              fi
-              step=$(printf '%s' "$step" | tr -cd "A-Za-z0-9 ()'.,:/_-" | cut -c1-120)
-              [ -n "$step" ] || step="a step the run's jobs list did not name"
-              where="$job / $step"
-              if [ "$result" = cancelled ]; then where="$where (cancelled)"; fi
+          # the shell's own locale (bash applies it on assignment): [[ a < b ]] then compares bytes, not by collation
+          LC_ALL=C
+          # the job's `if`, again in bash: only a first attempt on main ever posts (I-receipt part 1)
+          if [ "${GITHUB_RUN_ATTEMPT:-}" != 1 ] || [ "${GITHUB_REF:-}" != refs/heads/main ]; then
+            echo "Not a first attempt on main: no receipt."; exit 0
+          fi
+          hhmm='^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          ymd='^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
+          SITE_TZ=${SITE_TZ:-}; ARM_UNTIL=${ARM_UNTIL:-}; CUTOFF_FROM=${CUTOFF_FROM:-}
+          now=$(TZ="$SITE_TZ" date '+%F %H:%M') || now=""
+          today=""; hm=""; yesterday=""; before=""
+          read -r today hm <<< "$now" || true
+          if [[ "$today" =~ $ymd ]]; then
+            yesterday=$(TZ="$SITE_TZ" date -d "$today 12:00 yesterday" +%F) || yesterday=""
+            before=$(TZ="$SITE_TZ" date -d "$yesterday 12:00 yesterday" +%F) || before=""
+          fi
+          if [ -z "$SITE_TZ" ] || ! [[ "$today" =~ $ymd && "$hm" =~ $hhmm && "$yesterday" =~ $ymd && "$before" =~ $ymd \
+                                     && "$ARM_UNTIL" =~ $hhmm && "$CUTOFF_FROM" =~ $ymd ]]; then
+            echo "::error::could not read the site time ($now), ARM_UNTIL '$ARM_UNTIL' or CUTOFF_FROM '$CUTOFF_FROM'. No receipt."
+            exit 1
+          fi
+          # at or past ARM_UNTIL today: no run can arm for today any more (the arm window ends there; runs are serial)
+          closed=no
+          if ! [[ "$hm" < "$ARM_UNTIL" ]]; then closed=yes; fi
+          # receipt-own (R1): a send-route, armed run speaks for its own day D, the arm's day; no other run does
+          own=no; day=""
+          if [ "${ARM:-}" = true ] && [[ "${ARM_DAY:-}" =~ $ymd ]]; then
+            if [ "${EVENT:-}" = schedule ]; then own=yes
+            elif [ "${EVENT:-}" = workflow_dispatch ] && [ "${SEND_NOTE:-}" = true ] && [ "${COLLECT:-}" = true ] \
+                 && [ "${DISPATCH_ACTOR:-}" = gn0sh ] && [ "${TRIGGERING_ACTOR:-}" = gn0sh ]; then own=yes
             fi
-            line="FAILED for $day at $where"
           fi
-          also=""
-          if [ "${TESTS_RESULT:-}" = failure ] || [ "${TESTS_RESULT:-}" = cancelled ]; then
-            also="Also: the test suite failed (the note was not affected)"
+          line=""; also=""; kind=""; wait=no
+          if [ "$own" = yes ]; then
+            day=$ARM_DAY
+            emails=0
+            if [[ "${NOTE_EMAILS:-}" =~ ^[0-9]{1,6}$ ]]; then emails=$((10#$NOTE_EMAILS)); fi
+            status=${NOTE_STATUS:-}
+            [[ "$status" =~ ^[a-z-]{1,20}$ ]] || status=none
+            reason=${NOTE_REASON:-}
+            # the note's outcome counts only for the day it names, and that must be D (Deliver refuses any other day)
+            note=${NOTE_RESULT:-}
+            if [ "${NOTE_DATE:-}" != "$day" ]; then note="other-day"; fi
+            # receipt-classify (tests/test_note_receipt.py runs this step with stub results and a stub gh)
+            if [ "$note" = success ] && [ "$status" = sent ] && [ "$emails" -gt 0 ]; then
+              line="SENT: $emails email(s) for $day"
+            elif [ "$note" = success ] && [ "$status" = no-send ] && { [ "$reason" = quiet ] || [ "$reason" = backfill ] || [ "$reason" = unselectable ]; }; then
+              line="NOTHING NEW for $day: no new records on your lists"
+            elif [ "$note" = success ] && [ "$status" = none-due ] && [ "$emails" -eq 0 ]; then
+              line="NOTHING NEW for $day: no new records on your lists"     # receipt/sent-zero-false-failed
+            elif { [ "$note" = success ] && [ "$status" = published ]; } || { [ "$note" = failure ] && [ "$status" = claimed ]; }; then
+              line="SENT for $day: already sent by an earlier run"         # R3: that run's own line was lost
+            else
+              kind=failed
+              job=""; result=""
+              for j in gate update push deploy note; do
+                case "$j" in
+                  gate) r=${GATE_RESULT:-} ;;
+                  update) r=${UPDATE_RESULT:-} ;;
+                  push) r=${PUSH_RESULT:-} ;;
+                  deploy) r=${DEPLOY_RESULT:-} ;;
+                  *) r=${NOTE_RESULT:-} ;;
+                esac
+                if [ "$r" != success ]; then job=$j; result=$r; break; fi
+                # deploy needs held exactly 'no': anything else held it, so the chain stopped at update's tripwire
+                if [ "$j" = update ] && [ "${HELD:-}" != no ]; then job=update; result=held; break; fi
+              done
+              if [ -z "$job" ]; then
+                where="note / Deliver the morning note (status $status, $emails emails created)"
+              elif [ "$result" = held ]; then
+                where="update / held: the published-facts check (I-pub tripwire) held the deploy, so no note"
+              elif [ "$result" = skipped ]; then
+                where="$job / not run"
+                if [ "$job" = deploy ] && [ "${DEPLOY_LOCK:-}" != true ]; then where="deploy / not run: the deploy switch is off"
+                elif [ "$job" = note ] && [ "${SEND:-}" != true ]; then where="note / not run: the send switch is off"
+                fi
+              else
+                step=""
+                jobs="$RUNNER_TEMP/receipt-jobs.json"
+                if gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" -f per_page=100 > "$jobs"; then
+                  step=$(JOB="$job" jq -r '[.jobs[]? | select(.name == $ENV.JOB) | .steps[]? | select(.conclusion == "failure" or .conclusion == "cancelled") | .name] | .[0] // empty' "$jobs") || step=""
+                fi
+                step=$(printf '%s' "$step" | tr -cd "A-Za-z0-9 ()'.,:/_-" | cut -c1-120)
+                [ -n "$step" ] || step="a step the run's jobs list did not name"
+                where="$job / $step"
+                if [ "$result" = cancelled ]; then where="$where (cancelled)"; fi
+              fi
+              line="FAILED for $day at $where"
+            fi
+            if [ "${TESTS_RESULT:-}" = failure ] || [ "${TESTS_RESULT:-}" = cancelled ]; then
+              also="Also: the test suite failed (the note was not affected)"
+            fi
+            # end receipt-classify
+            # receipt-wait (R4): a FAILED waits while a later armed run may still send D, unless this run may have
+            # written to the provider (the note job ran and its delivered output is not exactly "no")
+            if [ "$kind" = failed ]; then
+              wait=yes
+              if [[ "$today" > "$day" ]] || { [ "$today" = "$day" ] && [ "$closed" = yes ]; }; then wait=no; fi
+              if [ "${NOTE_RESULT:-}" != skipped ] && [ "${NOTE_DELIVERED:-}" != no ]; then wait=no; fi
+            fi
+          else
+            echo "Not an armed send run (armed '${ARM:-}', event '${EVENT:-}'): no line of its own."
           fi
-          # end receipt-classify
-          body="$RUNNER_TEMP/receipt.md"
-          {
-            echo "$line"
-            if [ -n "$also" ]; then echo "$also"; fi
-            echo
-            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-            echo
-            echo "@gn0sh"
-          } > "$body"
-          cat "$body"
-          cat "$body" >> "$GITHUB_STEP_SUMMARY"
+          # receipt-close (R5): the days this run checks for a missing line; never one before the switch day T
+          check=()
+          for x in "$yesterday" "$today"; do
+            if [ "$x" = "$today" ] && [ "$closed" != yes ]; then continue; fi
+            if ! [[ "$x" < "$CUTOFF_FROM" ]]; then check+=("$x"); fi
+          done
+          if [ "$own" != yes ] && [ "${#check[@]}" -eq 0 ]; then
+            echo "No day to check (site time $today $hm, switch day $CUTOFF_FROM): nothing to post."; exit 0
+          fi
+          # receipt-read (R2): the issue's lines: its body and github-actions[bot]'s own comments only (never a
+          # person's text or another app's), the first line of each; the REST list, since the day before yesterday
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --app github-actions --search "\"$RECEIPT_TITLE\" in:title" \
+                   --json number,title --jq 'map(select(.title == $ENV.RECEIPT_TITLE)) | .[0].number // empty')
+          [ -z "$open" ] || [[ "$open" =~ ^[0-9]{1,9}$ ]] || { echo "::error::The receipt issue's number is not a number."; exit 1; }
+          lines="$RUNNER_TEMP/receipt-lines.txt"
+          : > "$lines"
+          read_ok=yes
+          if [ -n "$open" ]; then
+            bot='.user.login == "github-actions[bot]" and .user.type == "Bot"'
+            first='(.body // "" | split("\n") | .[0] // "" | rtrimstr("\r"))'
+            gh api "repos/$GITHUB_REPOSITORY/issues/$open" --jq "select($bot) | $first" >> "$lines" || read_ok=no
+            gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$open/comments?since=${before}T00:00:00Z&per_page=100" \
+              --jq ".[] | select($bot) | $first" >> "$lines" || read_ok=no
+          fi
+          if [ "$read_ok" != yes ]; then
+            echo "::warning::The receipt issue's lines could not be read: this run's own line is posted unless a line read names its day, and the closing check is skipped."
+          fi
+          # has_line X: a line for day X was read, or posted by this run
+          has_line() {
+            local l re
+            re='^(SENT: [0-9]{1,6} email\(s\) for|SENT for|NOTHING NEW for|FAILED for) '"$1"'([: ]|$)'
+            while IFS= read -r l || [ -n "$l" ]; do
+              if [[ "$l" =~ $re ]]; then return 0; fi
+            done < "$lines"
+            return 1
+          }
           # receipt-lock (tests/test_note_receipt.py): a lock that fails is a warning, never a lost receipt
           lock() {
             gh api -X PUT "repos/$GITHUB_REPOSITORY/issues/$1/lock" --silent \
               || echo "::warning::The receipt issue #$1 could not be locked; only comments by github-actions[bot] count."
           }
-          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --app github-actions --search "\"$RECEIPT_TITLE\" in:title" \
-                   --json number,title --jq 'map(select(.title == $ENV.RECEIPT_TITLE)) | .[0].number // empty')
-          if [ -z "$open" ]; then
-            url=$(gh issue create --repo "$GITHUB_REPOSITORY" --title "$RECEIPT_TITLE" --body-file "$body")
-            echo "$url"
-            num=${url##*/}
-            if [[ "$num" =~ ^[0-9]{1,9}$ ]]; then lock "$num"
-            else echo "::warning::The new receipt issue's number was not read, so it is not locked yet (the next receipt locks it)."; fi
-          else
-            [[ "$open" =~ ^[0-9]{1,9}$ ]] || { echo "::error::The receipt issue's number is not a number."; exit 1; }
-            locked=$(gh api "repos/$GITHUB_REPOSITORY/issues/$open" --jq .locked) || locked=""
-            if [ "$locked" != true ]; then lock "$open"; fi
-            if ! gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file "$body"; then
-              echo "::warning::The comment on the locked receipt issue #$open was refused; unlocking it for this one comment."
-              gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$open/lock" --silent || true
-              # receipt/unlock-left-open (security delta N1): refused again, the issue is locked before the step fails
-              gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file "$body" \
-                || { echo "::error::The receipt comment on issue #$open was refused twice; it is locked again."; lock "$open"; exit 1; }
-              lock "$open"
+          body="$RUNNER_TEMP/receipt.md"
+          unread=no
+          # post LINE [ALSO]: one line on the issue, through the lock and unlock-once guard
+          post() {
+            {
+              echo "$1"
+              if [ -n "$2" ]; then echo "$2"; fi
+              echo
+              echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+              echo
+              echo "@gn0sh"
+            } > "$body"
+            if [ -z "$open" ] && [ "$unread" = yes ]; then
+              echo "::warning::Not posted: $1. The receipt issue this run created has no readable number; the next run's closing check reports the day."
+              return 0
+            fi
+            cat "$body"
+            cat "$body" >> "$GITHUB_STEP_SUMMARY"
+            if [ -z "$open" ]; then
+              url=$(gh issue create --repo "$GITHUB_REPOSITORY" --title "$RECEIPT_TITLE" --body-file "$body")
+              echo "$url"
+              num=${url##*/}
+              if [[ "$num" =~ ^[0-9]{1,9}$ ]]; then lock "$num"; open=$num
+              else echo "::warning::The new receipt issue's number was not read, so it is not locked yet (the next receipt locks it)."; unread=yes; fi
+            else
+              [[ "$open" =~ ^[0-9]{1,9}$ ]] || { echo "::error::The receipt issue's number is not a number."; exit 1; }
+              locked=$(gh api "repos/$GITHUB_REPOSITORY/issues/$open" --jq .locked) || locked=""
+              if [ "$locked" != true ]; then lock "$open"; fi
+              if ! gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file "$body"; then
+                echo "::warning::The comment on the locked receipt issue #$open was refused; unlocking it for this one comment."
+                gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$open/lock" --silent || true
+                # receipt/unlock-left-open (security delta N1): refused again, the issue is locked before the step fails
+                gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file "$body" \
+                  || { echo "::error::The receipt comment on issue #$open was refused twice; it is locked again."; lock "$open"; exit 1; }
+                lock "$open"
+              fi
+            fi
+            echo "$1" >> "$lines"
+          }
+          # end receipt-lock
+          if [ "$own" = yes ]; then
+            if has_line "$day"; then
+              msg="receipt for $day already posted: this run posts nothing about itself"
+              echo "$msg"; echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+            elif [ "$wait" = yes ]; then
+              msg="$line: not posted yet; a later armed run may still send $day before $ARM_UNTIL"
+              echo "$msg"; echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+            else
+              post "$line" "$also"
             fi
           fi
-          # end receipt-lock
+          if [ "$read_ok" != yes ]; then exit 0; fi
+          for x in "${check[@]}"; do
+            if has_line "$x"; then echo "Site day $x has its receipt."
+            else post "FAILED for $x at no armed run sent or reported the note for this day" ""; fi
+          done
 
   # Opens or comments on one fixed-title issue when the gate failed or was cancelled (its refusal names the commit).
   # Runs no repository code and checks nothing out. Recovery: runbook docs/ops/morning-note.md "When the gate fails".
