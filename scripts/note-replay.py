@@ -392,7 +392,8 @@ def main(argv=None) -> int:
     ap.add_argument("--keep", help="keep the sites, plans and staged sender in this folder (made if missing)")
     ap.add_argument("--full", action="store_true", help="build the site once per day (slow) instead of once")
     args = ap.parse_args(argv)
-    os.environ.update(BUILD_ENV)
+    # tests/env-leak-note-replay: BUILD_ENV goes to the child processes only (child_env()), never into this process's
+    # os.environ: main() also runs inside pytest, and a leaked RECORDS_BUILD_TARGET changed later tests' config
     data = Path(args.data)
     data = (data if data.is_absolute() else Path.cwd() / data).resolve()
     if data != (ROOT / "data").resolve():

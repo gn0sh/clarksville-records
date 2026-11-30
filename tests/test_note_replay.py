@@ -214,6 +214,20 @@ def test_main_refuses_another_data_folder(tmp_path, capsys):
     assert "this repository's data/" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("argv", [["--data", "elsewhere"], ["--date", "not-a-day"]])
+def test_main_leaves_this_process_s_environment_alone(argv, monkeypatch):
+    """tests/env-leak-note-replay (fresh review, should-fix 3): main() set BUILD_ENV in os.environ in-process, so a
+    later test reading RECORDS_BUILD_TARGET (test_workflow_lock's launch overrides) saw "pages". BUILD_ENV goes to
+    the child processes only."""
+    for k in nr.BUILD_ENV:
+        monkeypatch.delenv(k, raising=False)
+    before = dict(nr.os.environ)
+    assert nr.main(argv) == 2
+    assert dict(nr.os.environ) == before
+    assert all(k not in nr.os.environ for k in nr.BUILD_ENV)
+    assert nr.child_env()["RECORDS_BUILD_TARGET"] == "pages"            # the children still get it
+
+
 # ------------------------------------------------------------------------------------------------ real data
 def _pinned_data() -> bool:
     data = ROOT / "data"
