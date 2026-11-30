@@ -324,11 +324,25 @@ def test_every_edition_is_created_with_its_own_slug_even_when_subjects_repeat(pl
         assert deliver.SLUG_RE.fullmatch(p["slug"]) and len(p["slug"]) <= 100
 
 
-def test_an_email_stored_under_another_slug_is_taken_back(plan):
-    """provider-identity/duplicate-slug: the echo check accepts our slug and takes back an email stored under
-    another one (for example a slug made from the subject)."""
-    fake = Fake(people(plan), echo=lambda row: {**row, "slug": "a-new-record-your-clarksville-morning-note"})
+@pytest.mark.parametrize("stored_slug", ["a-new-record-your-clarksville-morning-note", None, "absent"])
+def test_an_email_stored_under_another_slug_is_recorded_not_failed(plan, stored_slug):
+    """render/slug-echo-unverified (fresh review, should-fix 1): nothing shows Buttondown echoes the slug, and the
+    slug decides no audience, so an email stored under another slug, a null one or none is not taken back: the run
+    is sent, and a slug that differs is counted in one line (a count, never the slug that came back)."""
+    def echo(row):
+        if stored_slug == "absent":
+            row.pop("slug", None)
+            return row
+        return {**row, "slug": stored_slug}
+    fake = Fake(people(plan), echo=echo)
     res, text = go(plan, fake)
-    assert (res.code, res.status) == (1, "failed") and fake.unscheduled and "taken back to a draft" in text
+    assert (res.code, res.status, res.editions) == (0, "sent", 3) and not fake.unscheduled
+    assert "taken back" not in text and "a-new-record" not in text
+    if stored_slug == "absent":
+        assert "another slug" not in text
+    else:
+        assert "note: 3 email(s) came back with another slug than the one sent (or none); not a failure" in text
+    assert text.splitlines()[-1].startswith(f"morning note {DAY}: sent;")      # the outcome step reads the last line
     ok = Fake(people(plan))
-    assert go(plan, ok)[0].status == "sent" and all("slug" in r for r in ok.email_rows)
+    res, text = go(plan, ok)
+    assert res.status == "sent" and all("slug" in r for r in ok.email_rows) and "another slug" not in text

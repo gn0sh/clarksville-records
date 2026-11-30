@@ -315,6 +315,11 @@ no address or id in it) plus Brian's inbox checks. Brian is on the free plan and
 - **Unverified: `archival_mode` in the create answer** (render/archival-not-echoed). Nothing on record shows that
   `POST /v1/emails` answers with `archival_mode`, so the echo check compares it only when present (it must then be
   `disabled`). Check it on the first real send (the stored email in the dashboard is off the public archive).
+- **Unverified: slug echo** (render/slug-echo-unverified). Nothing on record shows that `POST /v1/emails` answers
+  with the `slug` it was sent (`note-<day>-<edition key>`). The slug decides no audience, so the echo check leaves it
+  out; a run whose stored emails carry another slug (or a null one) still sends and prints
+  `note: N email(s) came back with another slug than the one sent`. Check it on the first real send (the stored
+  email's slug in the dashboard or `GET /v1/emails/{id}`).
 - **Subscriber listing has no tags (sender/listing-tags-empty; seen 2026-11-29 by Brian on his PC, read-only):**
   `GET /v1/subscribers` answers `tags: []` (the key present, the list empty) for every row; `GET /v1/subscribers/{id}`
   answers the real tags (`note-...` and `req-...`). The sender therefore reads every listed subscriber by id and takes

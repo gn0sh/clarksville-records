@@ -528,15 +528,15 @@ def _check_echo(mode: str, payload: dict, stored) -> str:
     """audience/provider-echo: the email as the provider stored it decides who gets it, so it must carry exactly
     the status, claim metadata and (in `stamp` mode) filter deliver sent, and an `ids` draft no filter at all. Its
     archival mode, when it carries one, must be the one sent ("disabled": off the public archive); that the create
-    answer carries it at all is unverified (render/archival-not-echoed, platform-facts). Its slug, when it carries
-    one, must be the one sent (F4: the OpenAPI Email has `slug`, string or null).
+    answer carries it at all is unverified (render/archival-not-echoed, platform-facts). Its slug is not checked
+    (render/slug-echo-unverified): the slug decides no audience, and nothing on record shows the create answer
+    echoes it (platform-facts "Unverified: slug echo"); run() counts a different one instead (slug_differs).
     Returns its id; raises EchoMismatch (with the id when one came back) otherwise."""
     sid = stored.get("id") if isinstance(stored, dict) else stored if isinstance(stored, str) else None
     sid = sid if isinstance(sid, str) and sid else None
     ok = isinstance(stored, dict) and sid is not None and stored.get("status") == payload["status"] \
         and stored.get("metadata") == payload["metadata"] \
-        and ("archival_mode" not in stored or stored["archival_mode"] == payload["archival_mode"]) \
-        and ("slug" not in stored or stored["slug"] == payload.get("slug"))
+        and ("archival_mode" not in stored or stored["archival_mode"] == payload["archival_mode"])
     if ok and mode == "stamp":
         ok = stored.get("filters") == payload["filters"]
     elif ok:
@@ -544,6 +544,12 @@ def _check_echo(mode: str, payload: dict, stored) -> str:
     if not ok:
         raise EchoMismatch(sid)
     return sid
+
+
+def slug_differs(payload: dict, stored) -> bool:
+    """render/slug-echo-unverified: True when the stored email carries a slug key whose value (null included) is not
+    the one sent. Recorded as a count in the run's output, never a failure: the slug decides no audience."""
+    return isinstance(stored, dict) and "slug" in stored and stored["slug"] != payload.get("slug")
 
 
 def _call(sleep, fn, *args):
@@ -633,7 +639,12 @@ def run(plan, settings: Settings, provider: Provider | None = None, live: bool =
         return Outcome(2, "bad-plan")
     day = plan["date"]
 
+    slugs = {"other": 0}       # render/slug-echo-unverified: emails stored under another slug (or none) than sent
+
     def end(code: int, status: str, editions: int = 0, recipients: int = 0, why: str = "") -> Outcome:
+        if slugs["other"]:      # a count only, never the slug that came back (it is provider text)
+            out(f"note: {slugs['other']} email(s) came back with another slug than the one sent (or none); not a "
+                f"failure, the slug decides no audience (docs/platform-facts.md, Unverified: slug echo)")
         out(f"morning note {day}: {status}{' (' + why + ')' if why else ''}; "
             f"emails created {editions}; recipients in total {recipients}")
         return Outcome(code, status, editions, recipients)
@@ -682,7 +693,9 @@ def run(plan, settings: Settings, provider: Provider | None = None, live: bool =
         that email may still be scheduled, so a person must look at it."""
         nonlocal step
         try:
-            return _check_echo(settings.mode, payload, stored)
+            sid = _check_echo(settings.mode, payload, stored)
+            slugs["other"] += slug_differs(payload, stored)
+            return sid
         except EchoMismatch as exc:
             stuck = "email check failed and an email may still be scheduled"
             if exc.email_id is None:

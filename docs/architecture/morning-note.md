@@ -774,8 +774,9 @@ Notes for the security review (each is a judgment call unless marked):
   - *Opus F9:* `wrong-date` (a plan for another day) exits 2, not 0.
   - *provider-identity/duplicate-slug (Opus F4):* each email is created with `slug` = `note-<day>-<edition key>`
     (Buttondown `EmailInput.slug`, `[a-zA-Z0-9_-]{1,100}`, public OpenAPI): left out, the slug is made from the
-    subject, which editions share, and Buttondown has an `email_duplicate` creation error. The echo check takes back
-    an email stored under another slug.
+    subject, which editions share, and Buttondown has an `email_duplicate` creation error. The slug is not part of
+    the echo check (render/slug-echo-unverified: it decides no audience, and the create answer's slug is unverified,
+    platform-facts): an email stored under another slug or none is sent, and the run prints a count of them.
   - *sender/tags-seat-change (CR5):* the Method page says how to change lists or seats (unsubscribe, sign up
     again; config `page.method_change`), which depends on runbook check 4a.
   - CR6 an entry with no body name reads "<date> <meeting>"; CR7 the preview page prints the meeting day as the
