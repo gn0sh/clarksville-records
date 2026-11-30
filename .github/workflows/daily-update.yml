@@ -2434,9 +2434,7 @@ jobs:
           if [ "$own" != yes ] && [ "${#check[@]}" -eq 0 ]; then
             echo "No day to check (site time $today $hm, switch day $CUTOFF_FROM): nothing to post."; exit 0
           fi
-          # receipt-read (R2): the issue's lines: its body and github-actions[bot]'s own comments only (never a
-          # person's text or another app's), the first line of each; the REST list, since the day before yesterday
-          # receipt-find: the issue GitHub Actions opened with this exact title, open or closed (an open one first). A
+          # receipt-find (R2): the issue GitHub Actions opened with this exact title, open or closed (an open one first). A
           # closed one is reopened, never replaced, so its lines still count (receipt/closed-issue-rereads-empty). A
           # lookup that fails twice posts nothing anywhere but the step summary and fails the step: it never creates a
           # second issue (receipt/lookup-failure-loses-own-line)
@@ -2475,6 +2473,8 @@ jobs:
             gh issue reopen "$open" --repo "$GITHUB_REPOSITORY" \
               || echo "::warning::The receipt issue #$open could not be reopened; this run still writes to it."
           fi
+          # receipt-read (R2): the issue's lines: its body and github-actions[bot]'s own comments only (never a
+          # person's text or another app's), the first line of each; the REST list, since the day before yesterday
           lines="$RUNNER_TEMP/receipt-lines.txt"
           : > "$lines"
           read_ok=yes
