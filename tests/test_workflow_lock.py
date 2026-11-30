@@ -999,6 +999,7 @@ if [ "${sum%% *}" != "$NOTE_LIB_SUM" ]; then
 fi
 """
 STAGE_STEP = "Stage the sender outside the checkout"
+OUTCOME_STEP = "Record the note's outcome (totals only)"
 PY_STEPS = {"Validate the plan files": LAUNCH_MAX, "Check the plan (dry run, no secret)": LAUNCH,
             "Deliver the morning note": LAUNCH}
 
@@ -1319,7 +1320,7 @@ def test_note_job_least_privilege():
     assert len(_ws(LAUNCH).findall(_note_steps()["Deliver the morning note"]["run"])) == 1
 
 
-def test_the_api_key_is_in_exactly_one_step_and_live_needs_the_variable():
+def test_the_api_key_is_in_exactly_one_step_and_live_needs_the_variable(tmp_path):
     key_steps = [s["name"] for j in WF["jobs"].values() for s in j["steps"]
                  if "BUTTONDOWN_API_KEY" in (s.get("env") or {})]
     assert key_steps == ["Deliver the morning note"]
@@ -1329,7 +1330,7 @@ def test_the_api_key_is_in_exactly_one_step_and_live_needs_the_variable():
         script = _ws(LAUNCH).sub("echo ARGS", _ws(VERIFY).sub("", deliver["run"]))
         assert script.count("echo ARGS") == 1 and "NOTE_LIB_SUM" not in script
         r = subprocess.run(["bash", "-c", script], env={**os.environ, **NOTE_ROUTE_ENV, "MORNING_NOTE_SEND": var,
-                                                        "PLAN": "p.json"},
+                                                        "PLAN": "p.json", "RUNNER_TEMP": str(tmp_path)},
                            capture_output=True, text=True, check=True)
         assert ("--live" in r.stdout) == live, var
     # the job that parses untrusted PDFs holds no secret and no write token
@@ -1480,7 +1481,7 @@ def _deliver_script() -> str:
     ({"DISPATCH_ACTOR": None}, False),
     ({"TRIGGERING_ACTOR": None}, False),
 ])
-def test_the_deliver_step_rechecks_the_route_before_live(change, ok):
+def test_the_deliver_step_rechecks_the_route_before_live(change, ok, tmp_path):
     """ADR 0014 decision 3, the second lock (as allow_shrink's): with MORNING_NOTE_SEND on, --live is passed only
     when bash sees exactly a workflow_dispatch, send_note true and gn0sh as both actors; anything else stops the
     step before the sender runs (exit 2, nothing sent, note-failed opens its issue)."""
@@ -1490,7 +1491,7 @@ def test_the_deliver_step_rechecks_the_route_before_live(change, ok):
     assert deliver["env"]["TRIGGERING_ACTOR"] == "${{ github.triggering_actor }}"
     assert deliver["env"]["DISPATCH_ACTOR"] == "${{ github.actor }}"
     env = {k: v for k, v in {**os.environ, **NOTE_ROUTE_ENV, **change, "MORNING_NOTE_SEND": "true",
-                             "PLAN": "p.json"}.items() if v is not None}
+                             "PLAN": "p.json", "RUNNER_TEMP": str(tmp_path)}.items() if v is not None}
     r = subprocess.run(["bash", "-c", _deliver_script()], env=env, capture_output=True, text=True)
     if ok:
         assert r.returncode == 0 and "ARGS" in r.stdout and "--live" in r.stdout, r.stdout + r.stderr
@@ -1502,10 +1503,11 @@ def test_the_deliver_step_rechecks_the_route_before_live(change, ok):
 
 
 @pytest.mark.parametrize("change", [{}, {"GITHUB_EVENT_NAME": "schedule"}, {"DISPATCH_ACTOR": "mallory"}])
-def test_with_the_variable_off_the_deliver_step_is_a_dry_run_on_any_route(change):
+def test_with_the_variable_off_the_deliver_step_is_a_dry_run_on_any_route(change, tmp_path):
     """The variable's lock comes first and is unchanged: not exactly 'true' is a dry run, never --live."""
     for var in ("", "false", "TRUE"):
-        env = {**os.environ, **NOTE_ROUTE_ENV, **change, "MORNING_NOTE_SEND": var, "PLAN": "p.json"}
+        env = {**os.environ, **NOTE_ROUTE_ENV, **change, "MORNING_NOTE_SEND": var, "PLAN": "p.json",
+               "RUNNER_TEMP": str(tmp_path)}
         r = subprocess.run(["bash", "-c", _deliver_script()], env=env, capture_output=True, text=True, check=True)
         assert "ARGS" in r.stdout and "--live" not in r.stdout, (var, change)
 
@@ -1611,10 +1613,17 @@ def test_clock_missed_counts_from_midnight_site_time(tmp_path, day, since):
     assert f"-f created=>={since}" in calls[0] and "-f event=workflow_dispatch -f branch=main" in calls[0]
 
 
-@pytest.mark.parametrize("hour,send", [("00", "true"), ("04", "true"), ("12", "TRUE"), ("12", ""), ("12", "false")])
-def test_clock_missed_checks_nothing_before_five_or_with_the_variable_off(tmp_path, hour, send):
-    code, calls, _, _ = _run_clock_step(tmp_path, [], hour=hour, send=send)
+@pytest.mark.parametrize("hour", ["00", "04"])
+def test_clock_missed_checks_nothing_before_five(tmp_path, hour):
+    code, calls, _, _ = _run_clock_step(tmp_path, [], hour=hour, send="true")
     assert code == 0 and calls == []
+
+
+@pytest.mark.parametrize("send", ["TRUE", "True", "", "false", "true "])
+def test_clock_missed_fails_loudly_when_the_switch_is_not_exactly_true(tmp_path, send):
+    """note-switch/case-insensitive: the job's `if` lets 'True' through; the step then fails (exit 2), never a skip."""
+    code, calls, _, out = _run_clock_step(tmp_path, [], hour="12", send=send)
+    assert code == 2 and calls == [] and "::error::MORNING_NOTE_SEND is not exactly 'true'" in out
 
 
 @pytest.mark.parametrize("hour", ["05", "08", "09", "23"])
@@ -2948,12 +2957,20 @@ _VERIFY_WORDS = {"find", "sort", "xargs", "sha256sum"}
 # main-protect/test-launcher-coverage: the programs each note-job step may run (beyond _SHELL); a new one is a review
 NOTE_STEP_COMMANDS = {
     "Mask the canary ids": set(),
+    "Check the send switch is exactly 'true'": set(),
     STALE_STEP: {"git"},
     STAGE_STEP: {"mktemp", "mkdir", "git", "find", "sort", "xargs", "sha256sum"},
     "Validate the plan files": _VERIFY_WORDS | {"mktemp", "python", "wc", "head", "awk"},
     "Check the plan (dry run, no secret)": _VERIFY_WORDS | {"mktemp", "python"},
-    "Deliver the morning note": _VERIFY_WORDS | {"mktemp", "python"},
+    "Deliver the morning note": _VERIFY_WORDS | {"mktemp", "python", "tee"},   # tee: the summary line for the receipt
+    OUTCOME_STEP: {"mktemp", "python"},
 }
+# Note reliability (postmortem fix 1): the outcome step, after Deliver and holding no key, reads the plan's reason with
+# the standard library only: -I -S, a fresh pycache_prefix, nothing added to sys.path, nothing imported from the
+# checkout or the staged sender. The fourth python in the job, and the only one not after the digest re-check.
+OUTCOME_PY = ("""pc=$(mktemp -d)\nreason=$(python -I -S -X pycache_prefix="$pc" -c 'import json, sys; r = """
+              """json.load(open(sys.argv[1], encoding="utf-8")).get("reason"); print(r if isinstance(r, str) """
+              """else "")' \\\n "$PLAN") || reason=\"\"""")
 
 
 def test_every_python_in_the_note_job_is_isolated_from_the_checkout():
@@ -2983,11 +3000,15 @@ def test_every_python_in_the_note_job_is_isolated_from_the_checkout():
         if s.get("name") in PY_STEPS:
             assert n == 1 and len(_ws(PY_STEPS[s["name"]]).findall(run)) == 1, s["name"]
             assert re.match(_ws("set -euo pipefail\n" + VERIFY).pattern, run), s["name"]  # the re-check comes first
+        elif s.get("name") == OUTCOME_STEP:
+            assert n == 1 and len(_ws(OUTCOME_PY).findall(run)) == 1, s["name"]
+            assert "NOTE_LIB" not in run and "sys.path" not in run and "import json, sys;" in run
+            assert not s.get("env") and "BUTTONDOWN" not in run and "CANARY" not in run    # no key, no ids
         else:
             assert n == 0 and "python" not in run.replace("setup-python", ""), s.get("name")
         assert "-m sender" not in run and "PYTHONPATH" not in run
         total += n
-    assert total == 3
+    assert total == 4
     assert [u.split("@")[0] for u in (s.get("uses") for s in steps) if u] == [
         "actions/checkout", "actions/setup-python", "actions/download-artifact"]
 
@@ -4007,11 +4028,12 @@ def _lock_pins() -> dict:
 
 
 def test_the_update_job_installs_only_hashed_pins_from_the_lock():
-    steps = {s.get("name"): s for s in WF["jobs"]["update"]["steps"]}
-    run = steps["Install system tools and Python packages"]["run"]
     pip = "pip install --require-hashes --only-binary :all: -r requirements.lock"   # hashed wheels only (F-pip)
-    assert f"python -m {pip}" in run and "requirements.txt" not in run
-    assert re.findall(r"pip install -[^\n]*", TEXT) == [pip]
+    for job in ("update", "tests"):     # the suite's own job installs the same lock (postmortem fix 2)
+        steps = {s.get("name"): s for s in WF["jobs"][job]["steps"]}
+        run = steps["Install system tools and Python packages"]["run"]
+        assert f"python -m {pip}" in run and "requirements.txt" not in run, job
+    assert re.findall(r"pip install -[^\n]*", TEXT) == [pip, pip]
     pins = _lock_pins()
     assert pins and all(hashes for _, hashes in pins.values()), "every locked package carries its sha256"
 
