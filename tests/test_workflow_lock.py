@@ -1883,6 +1883,32 @@ def test_the_arm_cut_is_pinned_to_the_notes_cutoff():
     assert not morning.problems(SITE_CFG), morning.problems(SITE_CFG)
 
 
+def test_the_receipt_window_is_pinned_to_the_arm():
+    """ADR 0015 Amendment R, invariant I-receipt ("It rests on"): the receipt's SITE_TZ, ARM_UNTIL and CUTOFF_FROM are
+    the arm job's, and so the config's (site_timezone, morning_note.cutoff_from). A FAILED that waits for 08:00 (R4)
+    and the closing check from T on (R5) then use the very window the arm opens; moving T (FX5) in only one place
+    fails here."""
+    arm, receipt = _arm_step()["env"], WF["jobs"]["receipt"]["steps"][0]["env"]
+    for k in ("SITE_TZ", "ARM_UNTIL", "CUTOFF_FROM"):
+        assert receipt[k] == arm[k], k
+    assert receipt["SITE_TZ"] == SITE_CFG["site_timezone"]
+    assert receipt["CUTOFF_FROM"] == SITE_CFG["morning_note"]["cutoff_from"]
+
+
+def test_the_arm_outputs_are_read_by_the_note_and_the_receipt_only():
+    """The arm's send and day reach the note job (its `if`, the Deliver step) and the receipt's env (R1), nowhere else;
+    the receipt only reports, it never sends."""
+    readers = {(j, s.get("name"), k) for j, job in WF["jobs"].items() for s in job.get("steps", [])
+               for k, v in (s.get("env") or {}).items() if "needs.arm" in str(v)}
+    assert readers == {("note", "Deliver the morning note", "ARM"), ("note", "Deliver the morning note", "ARM_DAY"),
+                       ("receipt", "Post the morning note receipt", "ARM"),
+                       ("receipt", "Post the morning note receipt", "ARM_DAY")}
+    assert [j for j, job in WF["jobs"].items() if "needs.arm" in str(job.get("if", ""))] == ["note"]
+    receipt = WF["jobs"]["receipt"]
+    assert "arm" in receipt["needs"] and receipt["permissions"] == {"actions": "read", "issues": "write"}
+    assert "environment" not in receipt and "secrets." not in json.dumps(receipt)
+
+
 def _arm_minutes(tmp_path, epochs: list, **env_over) -> dict:
     """The arm bash's verdict for many instants, in a few bash processes: real `date` turns each epoch into site
     time (one call, `date -f`), and the step's own script runs once per instant as a function with `date` answering
