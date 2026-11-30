@@ -20,3 +20,8 @@ Tests: 9 note-path files, 1560 passed, 1 failed (finding 3; passes alone).
 6. nit receipt/lock-fallback-unlocked: same as security N1.
 7. nit privacy-gate/data-precondition: tests/test_site_raw_leaks.py preconditions (`assert raw`) now gate the note on a
    day with no unmatched names. Same at base; consider skip + issue.
+
+## Delta re-review at 4e726dc0 (2026-11-30): APPROVE
+Findings 1-6 closed (d76548fd, 883db636, 0bd6bca5, f8f4c64e, efd7e464, b0b4c823); 681d2e73 sound; merge of main
+byte-identical to #104. Tests: 1234 passed, 57 skipped, 0 failed (note-path files). Accepted limit: none-due cannot tell
+"nothing due" from a plan/deliver signature disagreement; both share common.signature, covered by recovery/replay tests.
