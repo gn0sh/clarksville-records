@@ -61,3 +61,57 @@ Tests: test_note_receipt, test_workflow_lock, test_clock_report, test_morning, t
 
 Checked and holding: issue lookup (--app github-actions, exact title, numeric id, bot-only comments and body); no PR/issue event triggers; no ${{ }} in run blocks, step names sanitized by tr -cd; deliver.log strings fixed text; permissions (arm none, note contents: read with key only in Mask/Deliver, receipt and note-missed actions: read + issues: write, no secrets, no checkout); #108 guards kept (exact MORNING_NOTE_SEND l.1937, gn0sh actor checks in if and bash, run_attempt 1 twice, stale re-run refusal l.1959, staged-sender checksum, arm/today/plan date equality, lock on create/unlocked, N1 relock l.2451); schedule route only from main's gated latest commit; no catch-up send (nothing reads the receipt; clock-report read-only GETs).
 Tests: test_note_receipt, test_clock_report pass; test_workflow_lock passes except 3 needing data/ (fetch-data not run offline).
+
+## Code review delta at 3c6603a (fixes 12d355b, 9737945, 6617cd4)
+(code-reviewer, opus/high, delta, 2026-11-30) **APPROVE WITH NITS**
+
+- receipt/closed-issue-rereads-empty: **fixed**, daily-update.yml:2441-2475 (`--state all`, open issue first, exact `<n> OPEN|CLOSED`, reopen with a warning if it fails; the stub honours --state; tests 761-820).
+- receipt/lookup-failure-loses-own-line: **fixed**, 2446-2464 (one retry; the second failure writes the own or deferred line to the step summary, `::error::`, exit 1, never creates an issue; tests 823-845).
+- receipt/deferred-lost-before-T: **fixed**, 2423 (no wait before T; cost recorded in ADR R4 iii; only Dec 1 exposed; test 1097).
+- receipt/claimed-reads-sent: **fixed**, 2333 (new wording, still matched by has_line 2494); the draft-claim case is accepted risk in the ADR risks list.
+- receipt/deadline-ignores-tests-job: **fixed** in ADR R6 and the runbooks (11:20 worst case = 07:59 + 14 + 180 + 5).
+- Added scope, receipt-cause (2336-2410): the status words match every `end()` status in sender/deliver.py; text is fixed apart from the validated status and count; the lowercase switch checks match GitHub's case-insensitive `if` and the jobs' exact bash checks; it falls back to the job and step name; no other consumer parses the old R5 text.
+- nit receipt/header-comment-stale, daily-update.yml:46: add "or the day is before cutoff_from".
+- nit receipt/find-regex-exit-loses-line, 2468: the format-check exit skips the summary line (not reachable with gh output today).
+
+Tests: test_note_receipt, test_workflow_lock, test_clock_report: 920 passed (after fetch-data). ruff: 1 E501 at test_note_receipt.py:136, already present at 7cb423c.
+
+## Security review delta at 3c6603a
+
+(security-engineer, opus/high, fresh, 2026-11-30; scope `git diff 7cb423c 3c6603a`: 12d355b, 9737945, 6617cd4)
+
+**Verdict: OK WITH FOLLOW-UPS** (no critical, high or medium findings).
+
+Earlier follow-ups:
+- L1 `receipt/branch-workflow-forgery`: accepted as a residual risk in ADR 0015 Amendment R (write access is trusted; the run link names the branch workflow). Closed.
+- L2 `receipt/deferred-lost-before-T`: fixed. `daily-update.yml` ~2423 sets `wait=no` when the day is before `CUTOFF_FROM`. Its cost (before T, an early FAILED line is not followed by a later SENT line) is documented in R4(iii). Only 2026-12-01 is affected. Closed.
+- L3 `receipt/claimed-reads-sent`: fixed (~2333) with separate "claimed" wording, which `has_line` still matches. Closed.
+
+New:
+- L4 [low] `receipt/lookup-failure-loses-own-line`, `daily-update.yml` ~2469: if a successful lookup's output fails the `^([0-9]{1,9}) (OPEN|CLOSED)$` check, the step exits 1 without writing the run's own line to the step summary (the lookup-failure branch does write it). Not exploitable: the input is `gh`'s own jq output. Fix: write `$line`/`$also` to `$GITHUB_STEP_SUMMARY` before `exit 1`. Owner: devops-engineer.
+
+Checked and holding:
+- **Permissions:** receipt permissions unchanged (`actions: read`, `issues: write`, no secrets, no checkout). No new `${{ }}` in `run:` lines; all values come through `env` and are validated (emails, status, date).
+- **Lookup and reopen:** lookup is still `--app github-actions` with an exact title, open issues first. The number is checked as numeric before `gh issue reopen`.
+- **Cause text:** fixed wording chosen from the status word; an unknown word adds nothing.
+- **Send path:** the receipt is still not read anywhere on it (grep of `RECEIPT_TITLE`), so no new double-send or wrong-day path.
+- **Secrets in logs:** the step summary holds only template lines and the run URL.
+- **protect-main pin:** only `national-update.yml` is pinned. It is unchanged, and its blob `7ce9473d…` matches `protect-main.sh:408` and `.ps1:513`. The shape checks on `daily-update.yml` are unaffected.
+
+Tests: `test_note_receipt` and `test_clock_report` pass (234). `test_workflow_lock` not finished in this run (covered by the code-review and QA runs).
+
+## QA at 3c6603a (FX11, six simulator days)
+(qa-engineer, sonnet/high, 2026-11-30) **PASS**, no defects. Ran the real arm and receipt bash from `daily-update.yml` through the repo's receipt harness (stub `gh`, fake America/Chicago clock), T = 2026-12-02 pinned in the `arm` and `receipt` env. 35 QA tests (kept at project files `clarksville-records/qa/test_qa_fx11-2026-11-30.py`, not committed).
+
+| Day | Criterion (ADR 0015 Amendment R, I-receipt) | Result | Evidence |
+|---|---|---|---|
+| A send day | One SENT line; a later run posts nothing | PASS | 01:00 `sent 4` gives `SENT: 4 email(s) for 2026-12-03`; the 03:07 PC run ends `sent 0`, no comment, logs "already posted". |
+| B quiet day | NOTHING NEW, ending `@gn0sh` | PASS | `NOTHING NEW for D: no new records on your lists`. |
+| C failed run | Plain-word cause, held until 08:00 from T | PASS | 07:59 posts nothing; 08:00 posts `FAILED for D: deploy is locked` (also switch-off and I-pub tripwire wording; collect failure names the step). A run whose deliver step started posts at once (R4 ii). |
+| D repeat run | A second run on a reported day posts nothing | PASS | 14 combinations (7 outcomes x scheduled/PC) leave the issue unchanged; a FAILED day too; attempt 2 posts nothing; forged lines (human, User-type github-actions[bot], evil[bot]) don't count. |
+| E before T (2026-12-01) | No deferral; no receipt from the unarmed 03:07 run | PASS | Unarmed PC run makes no `gh` call; a 07:05 failure posts at once (R4 iii); a later SENT adds no line, as documented; T's closing check never covers 2026-12-01. |
+| F closing check, no catch-up | A silent day becomes one FAILED; nothing sends late | PASS | 09:10 run posts one `FAILED for D: no run sent or reported this day`; arm is `false` at T 08:00/08:01/12:00/23:59 and for 12-01 before 07:00; no send-path job reads the receipt. |
+
+Mutation checks: dropping the before-T rule (1 test fails), closing check ignoring T (2), receipt `ARM_UNTIL` 06:00 (3), removing the already-posted skip (13).
+Suites: receipt + clock-report + register-clock 244 passed, 1 skipped; wider workflow-lock/national set 1108 passed (3 failures + 1 error caused by QA's own concurrent fetch-data; 163 passed on rerun). `note-replay.py --days 7`: no FAIL. No stale `07:15` in docs/ops or docs/architecture.
+Residual: the harness stubs `gh`/`date`/`sleep`, so the real issue lock, `--app` filter and comment visibility are first checked live on T and T+1 (FX12).

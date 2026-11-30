@@ -20,7 +20,10 @@
 - Receipt clash found in the merge: #108's receipt assumed only the 03:07 dispatch sends. Fixed by ADR 0015 Amendment R / invariant I-receipt (0452dcf) and FX9/FX10 (9aa9fa0): one line per site day (SENT / NOTHING NEW / FAILED), armed scheduled runs post, a later run on a reported day posts nothing, already-sent reads SENT, FAILED waits until 08:00, closing check turns silence into FAILED, deadline 10:30 from T. No catch-up send (Brian). Assumption: with MORNING_NOTE_SEND off or deploy locked, every day from T reads FAILED (switched off is worth seeing).
 - Full suite at 9aa9fa0: 9570 passed, 604 skipped. 7-day replay: no FAIL. pwsh tests not run in cloud.
 - FX11 round 1 at 7cb423c: code APPROVE WITH NITS (2 should-fix), security OK WITH FOLLOW-UPS (3 low). All fixed or recorded as accepted risk at 6617cd4 (full suite 9615 passed, replay no FAIL); FAILED lines now name their cause (owner request).
-- Next: delta code + security re-review and QA (six simulator days) at 6617cd4, FX12 transition-day choice, then Brian's merge line after 10:00 CT Dec 1 (before T 2026-12-02).
+- FX11 round 2 at 3c6603a (Nov 30 evening): code delta APPROVE WITH NITS (all 5 receipt keys fixed), security fresh delta OK WITH FOLLOW-UPS (1 low), QA PASS six simulator days. Reports in docs/reviews/permanent-clock-reviews.md.
+- Decision (manager): the low/nit `receipt/find-regex-exit-loses-line` (= security L4; the format-check exit at daily-update.yml ~2468 skips the summary line, unreachable with gh output) and the stale header comment at :46 are NOT fixed before merge; a code change now would restart reviews and QA a day before T. Follow-up branch after merge. Counted as a receipt/ hit; no re-plan, since it is unreachable and not a broken invariant.
+- FX12: #98 won't merge before Dec 1, so Dec 1 runs on today's main (PC 03:07 clock as usual); no by-hand 07:00-07:45 run. First live receipt check on T (Dec 2) and T+1.
+- Next: Brian's merge line after 10:00 CT Tue Dec 1 (before T 2026-12-02); run `TZ=America/Chicago date` and check no daily-update run is active first.
 - clock/ family: 4 hits. New key proposed: receipt/multi-run-one-day (design finding at merge, not a review hit).
 - Follow-ups (not blocking): FX4 outside watcher (gnosh-uptime build-info age); FX13 clock-report partial-day flag (was "FX9 partial-send"); V1 protect-main repo-level secrets check; full-repo ruff errors pre-existing.
 
@@ -40,6 +43,9 @@
 | 2026-11-30 | code-reviewer | opus/high | PR #98 fresh at 7cb423c | approve with nits (receipt/closed-issue-rereads-empty, receipt/lookup-failure-loses-own-line should-fix) |
 | 2026-11-30 | security-engineer | opus/high | PR #98 fresh at 7cb423c | OK with follow-ups (3 low: branch-workflow-forgery accepted, deferred-lost-before-T, claimed-reads-sent) |
 | 2026-11-30 | backend-engineer | opus/high | FX11 fixes + FAILED causes | done (6617cd4; 9615 passed) |
+| 2026-11-30 | code-reviewer | opus/high | delta review at 3c6603a | approve with nits (2 nits) |
+| 2026-11-30 | security-engineer | opus/high | fresh delta review at 3c6603a | OK with follow-ups (1 low) |
+| 2026-11-30 | qa-engineer | sonnet/high | FX11 six simulator days at 3c6603a | PASS |
 | 2026-11-30 | code-reviewer | opus/high | PR #108 at ce5ac8b (+ delta b0738f8f) | approve (4 should-fix, 3 nits; render/slug-echo-unverified fixed) |
 | 2026-11-30 | security-engineer | opus/high | PR #108 delta dc04ca9...ce5ac8b5 | OK with follow-ups (N1 low receipt/unlock-left-open) |
 | 2026-11-30 | manager | n/a | PR #108 merge (big PC, merge-reviewed.ps1) | merged 580cc987 (rule suite 5465569720 bypass) |
