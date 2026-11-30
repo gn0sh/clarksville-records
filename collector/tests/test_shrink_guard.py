@@ -14,6 +14,7 @@ import yaml
 
 import collector.__main__ as M
 from collector import rpc
+from collector.tests.test_run import _shut_network
 
 ROOT = Path(__file__).resolve().parents[2]
 WF = yaml.safe_load((ROOT / ".github" / "workflows" / "daily-update.yml").read_text(encoding="utf-8"))
@@ -127,8 +128,14 @@ def county(tmp_path, monkeypatch):
                         ("run_agendas", lambda log, offline, fetcher=None: state["ran"].append("agendas")),
                         ("run_rpc", run_rpc), ("cmd_fetch", lambda store, log, fetcher=None: None),
                         ("finance_fetcher", lambda: None), ("name_candidates", lambda b, roster: {}),
-                        ("load_seat_rows", lambda: None)):
+                        ("load_seat_rows", lambda: None),
+                        # the county committees, school videos and city books steps write the real data/ and fetch
+                        # their sites online (tests/writes-real-data): tested in their own files, fakes here
+                        ("run_county_committees", lambda log, offline, fetcher=None: 0),
+                        ("run_school_videos", lambda log, offline: 0),
+                        ("run_city_books", lambda log, offline, fetcher=None: None)):
         monkeypatch.setattr(M, name, value)
+    _shut_network(monkeypatch)                     # a step added to `run` later fails loudly instead of fetching
     monkeypatch.setattr(sitegen.build, "build", site)
     monkeypatch.setattr(sitegen.build, "write_publish_manifest", lambda *a, **k: None)
     monkeypatch.setattr(collector.export, "export_site", export)
