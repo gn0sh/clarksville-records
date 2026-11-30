@@ -14,6 +14,7 @@ import collector.__main__ as M
 from collector import rpc, rpc_agenda
 from collector.fetch import USER_AGENT, PoliteFetcher
 from collector.store import Store
+from collector.tests import run_isolation
 from collector.tests.test_fetch import Clock, FakeNet
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -493,12 +494,36 @@ def county_run(tmp_path, monkeypatch):
                         ("cmd_build", build), ("run_finance", lambda store, log, offline, **kw: 0),
                         ("run_agendas", lambda log, offline, fetcher=None: state["order"].append("agendas")),
                         ("run_rpc", run_rpc), ("shrink_reason", lambda facts, log, path: None),
+                        # every other step: none may fetch or rewrite the committed data/, offline or online
+                        # (test-isolation/live-fetch-in-run-fixture; each is tested in its own files)
+                        ("cmd_fetch", lambda store, log, fetcher=None: None), ("finance_fetcher", lambda: None),
+                        ("run_county_committees", lambda log, offline, fetcher=None: state["order"].append("committees")
+                         or 0),
+                        ("run_school_videos", lambda log, offline: state["order"].append("videos") or 0),
+                        ("run_city_books", lambda log, offline, fetcher=None: state["order"].append("books")),
                         ("name_candidates", lambda b, roster: {}), ("load_seat_rows", lambda: None)):
         monkeypatch.setattr(M, name, value)
     monkeypatch.setattr(sitegen.build, "build", lambda *a, **k: state["order"].append("site"))
     monkeypatch.setattr(sitegen.build, "write_publish_manifest", lambda *a, **k: None)
     monkeypatch.setattr(collector.export, "export_site", lambda *a, **k: [])
     return state
+
+
+@pytest.mark.parametrize("argv", [["run", "--offline"], ["run"]])
+def test_the_county_run_fixture_replaces_every_run_step(county_run, argv):
+    """test-isolation/live-fetch-in-run-fixture: offline, an unreplaced county committees step rebuilt the committed
+    agendas.json; online it would fetch the county's pages. Every step cmd_run calls is replaced, and the run makes no
+    request, starts no process and writes nothing under the real data/ or build/."""
+    code = None
+    with run_isolation.sealed() as tried:
+        try:
+            code = M.main(argv)
+        except PermissionError:
+            if not tried:
+                raise                                        # not the seal's own refusal
+    assert (run_isolation.unreplaced_steps(), tried) == ([], [])
+    # the whole run path ran (no early refusal made the seal vacuous), to the site build after the last step
+    assert code == 0 and county_run["order"][-2:] == ["books", "site"]
 
 
 @pytest.mark.parametrize("rpc_code,county_fails,code", [
@@ -515,7 +540,8 @@ def test_run_reports_the_rpc_step_with_its_own_code(county_run, capsys, tmp_path
     assert ("gh issue create" in out) == (code not in (0, M.RPC_FILLING))
     if code == M.RPC_FAILED:
         assert "Collector RPC step failed" in out and "HostBlocked" in out
-    assert county_run["order"] == ["agendas", "rpc", "site"]         # before the site build, which reads rpc.json
+    # before the site build, which reads rpc.json (and the committees', videos' and books' files)
+    assert county_run["order"] == ["agendas", "rpc", "committees", "videos", "books", "site"]
     assert county_run["rpc_args"] == (True, None)                    # offline: no fetcher, no request
     assert json.loads((tmp_path / "build" / "run-log.json").read_text())["rpc"]["exit"] == rpc_code
     assert (M.RPC_FAILED, M.RPC_FILLING, M.KEPT) == (5, 6, 7) and not {5, 6, 7} & {0, 2, 3, M.REFUSED}
@@ -589,7 +615,7 @@ def test_an_rpc_failure_with_a_good_county_run_still_commits_the_county_data(cou
     county_run["rpc"] = rpc.STEP_FETCH
     assert M.main(["run", "--offline"]) == M.RPC_FAILED
     assert json.loads((tmp_path / "facts.json").read_text())["meetings"] == [{"id": "m"}]     # county data written
-    assert county_run["order"] == ["agendas", "rpc", "site"]
+    assert county_run["order"] == ["agendas", "rpc", "committees", "videos", "books", "site"]
     wf = yaml.safe_load((ROOT / ".github" / "workflows" / "daily-update.yml").read_text(encoding="utf-8"))
     steps = {s.get("name"): s for s in wf["jobs"]["update"]["steps"]}
     script = steps["Collect (polite fetch, parse, verify)"]["run"].replace(
