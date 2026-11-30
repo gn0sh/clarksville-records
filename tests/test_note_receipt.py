@@ -1,7 +1,7 @@
 """Note reliability (docs/postmortems/morning-note-misses.md, fixes 1 and 2), daily-update.yml:
 - the tests job: the full suite runs beside update, off the morning note's path (push, deploy and note never wait on
   it), and opens one fixed-title issue when it fails; every content check that guards the site or the email stays
-  blocking in update and note;
+  blocking in update and note, the real-data privacy tests included (update's "Privacy tests on this run's data");
 - the note job's outcome step: deliver's status word, its emails count and the plan's reason as job outputs, each
   checked against a fixed pattern;
 - the receipt job: on every morning-note run, exactly one SENT / NOTHING NEW / FAILED line (plus an "Also" line when
@@ -27,6 +27,16 @@ INSTALL = "Install Playwright and Chromium (browser tests)"
 TESTS = "Tests (full suite, about 12 min, default settings)"
 BR_ISSUE = "Open or update the browser-tests-skipped issue"
 TESTS_ISSUE = "Open or update the tests-failed issue"
+PRIVACY = "Privacy tests on this run's data"
+# Security review PR #107 M1 (privacy-gate/realdata-tests-off-deploy-path): the real-data privacy tests qa.site_checks
+# does not restate, run blocking in update on the fresh data/ and the build/site it deploys.
+PRIVACY_TESTS = [
+    "tests/test_site_raw_leaks.py::test_real_public_export_has_status_and_check_names_only",
+    "tests/test_site_raw_leaks.py::test_real_public_files_carry_no_check_detail",
+    "tests/test_site_raw_leaks.py::test_real_public_files_carry_no_unmatched_raw_name",
+    "tests/test_transcript_privacy.py::test_committed_transcripts_are_masked_at_rest",
+    "tests/test_transcript_privacy.py::test_the_qa_rule_agrees_with_the_masker",
+]
 RECEIPT_STEP = "Post the morning note receipt"
 OUTCOME_STEP = "Record the note's outcome (totals only)"
 RECEIPT_IF = ("always() && github.event_name == 'workflow_dispatch' && inputs.send_note == true && "
@@ -77,7 +87,8 @@ def test_the_tests_job_holds_the_suite_and_update_no_longer_does():
     assert names.index(INSTALL) + 1 == names.index(TESTS)
     assert names.index(TESTS) + 1 == names.index(BR_ISSUE)
     assert names.index(BR_ISSUE) + 1 == names.index(TESTS_ISSUE) == len(names) - 1
-    update = "\n".join(json.dumps(s) for s in JOBS["update"]["steps"])
+    # update runs pytest in one step only: the real-data privacy subset (below), never the suite or a browser
+    update = "\n".join(json.dumps(s) for s in JOBS["update"]["steps"] if s.get("name") != PRIVACY)
     assert "pytest" not in update and "playwright" not in update.lower() and "steps.browsers" not in update
     for name in (INSTALL, TESTS, BR_ISSUE):
         assert name not in _steps("update"), name
@@ -114,6 +125,50 @@ def test_every_check_that_guards_the_site_or_the_email_stays_blocking_in_update(
     assert JOBS["update"]["outputs"]["held"] == "${{ steps.tripwire.outputs.held }}"
     assert JOBS["deploy"]["needs"] == ["gate", "update", "push"] and "needs.update.outputs.held == 'no'" in JOBS["deploy"]["if"]
     assert JOBS["note"]["needs"] == ["gate", "update", "deploy"]
+
+
+def test_the_real_data_privacy_tests_block_in_update_on_the_fresh_data():
+    """M1: right after the site checks, before the plan, the tripwire and every upload; blocking (no
+    continue-on-error, no if, no rerun), no secret or token, and it reads the site this run built."""
+    steps = _steps("update")
+    names = list(steps)
+    assert names.index("Site checks") + 1 == names.index(PRIVACY) \
+        < names.index("Plan the morning note (dry run, no network)")
+    assert names.index(PRIVACY) < names.index("Upload refreshed data") < names.index("Upload Pages artifact")
+    step = steps[PRIVACY]
+    assert set(step) == {"name", "timeout-minutes", "env", "run"}
+    assert step["env"] == {"RECORDS_REAL_PUBLIC_SITE": "build/site"} and 5 <= step["timeout-minutes"] <= 15
+    assert step["run"].split() == ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", *PRIVACY_TESTS]
+    assert "secrets." not in json.dumps(step) and "github.token" not in json.dumps(step) and "--lf" not in step["run"]
+
+
+def test_every_named_privacy_test_exists_and_reads_the_given_site(tmp_path):
+    """A renamed test would make pytest stop with 'not found' (exit 4, which still fails the step); this names it
+    first. The raw-leak fixture reads RECORDS_REAL_PUBLIC_SITE when set, and refuses a folder that is no site."""
+    for node in PRIVACY_TESTS:
+        path, name = node.split("::")
+        assert f"\ndef {name}(" in (ROOT / path).read_text(encoding="utf-8"), node
+    import test_site_raw_leaks as L
+    assert L.REAL_SITE_ENV == "RECORDS_REAL_PUBLIC_SITE"
+
+    def run(site):
+        return subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", PRIVACY_TESTS[0]],
+                              cwd=ROOT, env={**os.environ, "RECORDS_REAL_PUBLIC_SITE": str(site)},
+                              capture_output=True, text=True, timeout=300)
+
+    r = run(tmp_path)
+    assert r.returncode == 1 and "is not a built site" in r.stdout, r.stdout[-2000:]
+    # a made-up site: the test reads its data/facts.json, so a check detail there fails it, and none passes
+    (tmp_path / "data").mkdir()
+    (tmp_path / "index.html").write_text("<p>x</p>", encoding="utf-8")
+    for detail, rc in (("unmatched Qqraw Name", 1), (None, 0)):
+        check = {"check": "names", "ok": False, **({"detail": detail} if detail else {})}
+        facts = {"roll_calls": [{"id": "rc-x", "verification": {"status": "unverified", "checks": [check]}}],
+                 "motions": [], "meetings": []}
+        (tmp_path / "data" / "facts.json").write_text(json.dumps(facts), encoding="utf-8")
+        r = run(tmp_path)
+        assert r.returncode == rc, r.stdout[-2000:]
+        assert (rc == 0) or "rc-x" in r.stdout
 
 
 def test_the_tests_failed_issue_is_fixed_text_and_actions_only():

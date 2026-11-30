@@ -14,6 +14,7 @@
 #              untrusted downloaded PDFs, so it has read-only repo access and no persisted token. It never publishes.
 # tests job  : the full test suite (browser tests included) on the gate's S and D, beside update. Off the note's path:
 #              push, deploy and note never wait on it; a failure opens one "Daily update: tests failed" issue.
+#              The real-data privacy tests also run in update, blocking, on this run's fresh data (PR #107 M1).
 # push job   : commits the refreshed data/ (from the update job's artifact) as one commit on the gate's D, checks
 #              it against I-data'' with the gate's own helper, attests its tree listing (actions/attest-build-provenance), and only
 #              then pushes it to records-data (fast-forward only: a concurrent push fails loudly). Only after the gate
@@ -695,6 +696,27 @@ jobs:
           RECORDS_BUILD_TARGET: pages
         run: python -m qa.site_checks --site build/site --facts data/facts.json --store data/store --no-browser
 
+      # Security review PR #107 M1 (privacy-gate/realdata-tests-off-deploy-path): the real-data privacy tests that
+      # qa.site_checks does not restate, on this run's fresh data/ and the build/site it deploys, blocking (no
+      # continue-on-error, no rerun: a leak is not a flake), so a leak stops push, deploy and the note as at base.
+      # tests/test_site_raw_leaks.py: no unmatched raw OCR name, no verification-check detail and only status and
+      # check names in any public file (RECORDS_REAL_PUBLIC_SITE: these files, not a second build).
+      # tests/test_transcript_privacy.py: the committed transcripts are masked at rest, and the site checks' restated
+      # rule agrees. Left to the tests job, with why: test_csp's real-data part is a browser run (static CSP: site
+      # checks' external), test_unconfirmed_values has none (site checks' unverified), committees and transcripts on
+      # pages are site checks' committee-motions and transcripts/private-addresses. About 45 s. No secret, no token.
+      - name: Privacy tests on this run's data
+        timeout-minutes: 10
+        env:
+          RECORDS_REAL_PUBLIC_SITE: build/site
+        run: >-
+          python -m pytest -q -p no:cacheprovider
+          tests/test_site_raw_leaks.py::test_real_public_export_has_status_and_check_names_only
+          tests/test_site_raw_leaks.py::test_real_public_files_carry_no_check_detail
+          tests/test_site_raw_leaks.py::test_real_public_files_carry_no_unmatched_raw_name
+          tests/test_transcript_privacy.py::test_committed_transcripts_are_masked_at_rest
+          tests/test_transcript_privacy.py::test_the_qa_rule_agrees_with_the_masker
+
       # Morning note, plan stage (docs/architecture/morning-note.md "Workflow changes"): the dry run, every day, no
       # network and no secret. It reads build/site/morning/<today>.json and writes build/morning-send/<today>/ (no
       # subscriber data: safe as a public artifact). While the sender is disabled it is a rehearsal and exits 0 on a
@@ -1262,12 +1284,13 @@ jobs:
   # is off the morning note's path. Nothing waits on it but the receipt: push, deploy and note need update (and the
   # gate), never this job, and a failure here holds back no data commit, deploy or note. It opens or comments on one
   # "Daily update: tests failed" issue instead, and the receipt job adds "Also: the test suite failed". Every check
-  # that guards the site or the email stays in update and note and stays blocking (site checks, the I-pub tripwire,
-  # data age, the plan step, and the note job's own checks). It tests the gate's commit S on the gate's data D, as a
-  # local run does after scripts/fetch-data.sh; it no longer sees this run's freshly collected data, which update's
-  # site checks and tripwire and the push job's I-data'' check still guard. No national data: the suite builds its own
-  # fixtures (the Tests step never had RECORDS_NATIONAL_DATA). Least privilege: contents: read for the two checkouts (no
-  # token on disk), issues: write for its two issues. Budget: checkout and setup about 10 minutes, the browser
+  # that guards the site or the email stays in update and note and stays blocking (site checks, the real-data privacy
+  # tests, the I-pub tripwire, data age, the plan step, and the note job's own checks). It tests the gate's commit S on
+  # the gate's data D, as a local run does after scripts/fetch-data.sh; it no longer sees this run's freshly collected
+  # data, which update's site checks, privacy tests and tripwire and the push job's I-data'' check still guard (PR #107
+  # M1: update runs the real-data privacy subset on the fresh data before anything is pushed). No national data: the
+  # suite builds its own fixtures (the Tests step never had RECORDS_NATIONAL_DATA). Least privilege: contents: read for
+  # the two checkouts (no token on disk), issues: write for its two issues. Budget: checkout and setup about 10 minutes, the browser
   # install's worst case 70, the suite at most about 90, the issues 10.
   tests:
     needs: gate

@@ -54,7 +54,9 @@ and 5).
   included, on the gate's commit and records-data head, beside `update`. Nothing on the note's path waits on it, so
   a failing test never stops the data commit, the deploy or the note; it opens one issue titled **"Daily update:
   tests failed"**, or comments on it if it is open. Every check that guards the site or the email stays blocking in
-  `update` and `note`.
+  `update` and `note`, including the real-data privacy tests: `update`'s step "Privacy tests on this run's data"
+  (about 45 s, right after the site checks) runs the raw-leak and transcript-at-rest tests on the fresh `data/` and
+  the `build/site` it deploys, so a leak stops the push, the deploy and the note (security review PR #107 M1).
 - `receipt` job (postmortem fix 1): on every "Daily update (morning note)" run, whatever happened, one comment on the
   issue **"Morning note receipt"** ending with `@gn0sh`, so GitHub emails the owner, and the same in the run's
   summary. One line: `SENT: <n> email(s) for <date>`, `NOTHING NEW for <date>: no new records on your lists`, or

@@ -2,6 +2,7 @@
 or data file. Raw fields live only in internal builds (review.html, --internal exports)."""
 import copy
 import json
+import os
 import re
 from html import unescape
 from pathlib import Path
@@ -138,14 +139,25 @@ def test_public_html_never_prints_outcome_text(tmp_path, facts):
 # --- raw-ocr-leak/verification-detail: the REAL committed facts, built and exported as a public site ---------------
 
 REAL = Path(__file__).resolve().parent.parent / "data" / "facts.json"
+# Security review PR #107 M1 (privacy-gate/realdata-tests-off-deploy-path): daily-update.yml's blocking step
+# "Privacy tests on this run's data" sets this to build/site, the site that run built from its fresh data/ and deploys,
+# so the real_* tests below read those exact files instead of building their own (a minute saved on the note's path).
+# Unset (a local run, the tests job): the tests build data/facts.json themselves, as before.
+REAL_SITE_ENV = "RECORDS_REAL_PUBLIC_SITE"
 
 
 @pytest.fixture(scope="module")
 def real_public(tmp_path_factory):
-    """The committed data/facts.json, built without --internal and exported the public way: {path: text}."""
-    out = tmp_path_factory.mktemp("real") / "build" / "site"
-    build(REAL, out, internal=False, target="pages")   # the public host; the real site is over the preview's file cap
-    export(json.loads(REAL.read_text(encoding="utf-8")), out)
+    """The committed data/facts.json, built without --internal and exported the public way: {path: text}.
+    With RECORDS_REAL_PUBLIC_SITE set (a folder, relative to the repository): that built site instead."""
+    given = os.environ.get(REAL_SITE_ENV, "")
+    if given:
+        out = (REAL.parent.parent / given).resolve()
+        assert (out / "index.html").is_file(), f"{REAL_SITE_ENV}={given!r} is not a built site"
+    else:
+        out = tmp_path_factory.mktemp("real") / "build" / "site"
+        build(REAL, out, internal=False, target="pages")   # the public host; the real site is over the preview's file cap
+        export(json.loads(REAL.read_text(encoding="utf-8")), out)
     files = {p.relative_to(out).as_posix(): p.read_text(encoding="utf-8")
              for p in out.rglob("*") if p.is_file() and p.suffix in (".html", ".csv", ".json", ".js", ".txt")}
     assert "review.html" not in files and "data/facts.json" in files
