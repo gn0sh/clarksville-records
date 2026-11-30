@@ -51,7 +51,7 @@ from html import unescape
 
 from .common import (ADDRESS, AUTHORITY, BODY_BUDGET, CONTAINERS, CREDIT_LINE, DATE_RE, EMPTY, INLINE, KEY_RE, LINKS, MARKUP,
                      COMING_N, PLAN_SCHEMA, REASONS, REFS, SIGNATURE_RE, SUBJECT_CAP, SUBJECT_KEYS, TAG,
-                     exact_url_ok, link_ok, read_tags, signature, subject_line, subject_parse)
+                     exact_url_ok, link_ok, read_tags, seat_tag_prefix, signature, subject_line, subject_parse)
 from .settings import Settings
 
 NAMESPACE = uuid.UUID("6f1d2c1e-8b0a-5d3e-9c47-2a1b7e5d4c30")     # fixed: the idempotency keys must not change
@@ -393,13 +393,26 @@ def _one_seat(values: list, most: int) -> int | None:
     return next(iter(got)) if len(got) == 1 and len(values) == 1 else None
 
 
+SEAT_LISTS = ("zoning", "seats")    # the lists a stored seat narrows (sitegen.morning._seat_match)
+_SEAT_PREFIXES = (seat_tag_prefix("district"), seat_tag_prefix("ward"))
+
+
+def _seat_tagged(tags) -> bool:
+    """True when any tag starts with one of our seat prefixes ("note-district-", "note-ward-"), usable or not."""
+    return isinstance(tags, (list, tuple)) and any(isinstance(t, str) and t.startswith(_SEAT_PREFIXES) for t in tags)
+
+
 def recipient(raw, settings: Settings) -> Recipient | None:
     """One subscriber as the provider returned it, reduced to what the sender may know: None unless it is a
     confirmed (`type == "regular"`) subscriber with an id. The address and every field but the id and the tags
     are dropped here. Lists, district and ward come from the sender's own tags (common.read_tags: "note-zoning",
     "note-district-5"); every other tag is ignored, and metadata is never read for an audience (the public form
     can write it; only held_stamps reads its note_edition). More than MAX_LIST_VALUES of our tags: not a picker's
-    output, so no lists. Out-of-range or repeated seats: not set."""
+    output, so no lists. Out-of-range or repeated seats: not set.
+    audience-reach/ambiguous-seat-widens (security review PR #107 L1): only a subscriber with no seat tag at all
+    gets every "zoning" and "seats" entry (sitegen.morning._seat_match with no seat). Seat tags that name no usable
+    district and no usable ward (two districts, out of range, malformed) drop "zoning" and "seats" from the lists:
+    less, never everyone's. One usable seat of the two is kept, as before."""
     if not isinstance(raw, dict) or raw.get("type") != "regular":
         return None
     sid = raw.get("id")
@@ -408,8 +421,10 @@ def recipient(raw, settings: Settings) -> Recipient | None:
     lists, districts, wards = read_tags(raw.get("tags"))
     if len(lists) + len(districts) + len(wards) > MAX_LIST_VALUES:
         lists, districts, wards = (), [], []
-    return Recipient(id=sid, lists=lists, district=_one_seat(districts, settings.district_count),
-                     ward=_one_seat(wards, settings.ward_count))
+    district, ward = _one_seat(districts, settings.district_count), _one_seat(wards, settings.ward_count)
+    if district is None and ward is None and _seat_tagged(raw.get("tags")):
+        lists = tuple(k for k in lists if k not in SEAT_LISTS)
+    return Recipient(id=sid, lists=lists, district=district, ward=ward)
 
 
 # ------------------------------------------------------------------------------------------------ provider calls

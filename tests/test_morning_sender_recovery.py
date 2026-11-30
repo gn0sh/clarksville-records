@@ -87,6 +87,64 @@ def test_seatless_shapes_keep_the_busy_day_plan_under_its_ceiling(msite):  # noq
         assert common.signature(lists, None, None) in p["signatures"]
 
 
+# ------------------------------------------------------------------ audience-reach/ambiguous-seat-widens (PR #107 L1)
+# Seat tags that name no usable district and no usable ward: two districts, out of range (99), malformed (0, 07,
+# a suffix). Before the fix each read as "no seat" and so widened to every zoning and seats entry.
+UNUSABLE_SEATS = [["note-district-5", "note-district-3"], ["note-district-99"], ["note-ward-99"], ["note-district-0"],
+                  ["note-district-07"], ["note-ward-3; x"],
+                  ["note-district-5", "note-district-3", "note-ward-1", "note-ward-2"]]
+
+
+def _tagged(n: int, tags: list) -> dict:
+    row = sub(n, [])
+    row["tags"] = list(tags)
+    return row
+
+
+def _entries_of(plan, fake: Fake, sid: str) -> set:
+    """The entry ids of every email created this run that reaches subscriber `sid` (stamp mode)."""
+    by_stamp = {deliver.stamp_value(DAY, ed["key"], SECRET): ed for ed in plan["editions"]}
+    return {i for p in fake.created if sid in fake.audience(p)
+            for i in by_stamp[p["filters"]["filters"][0]["value"]]["entry_ids"]}
+
+
+@pytest.mark.parametrize("seat_tags", UNUSABLE_SEATS)
+def test_unusable_seat_tags_drop_zoning_and_seats_never_widen(seat_tags):
+    s = settings()
+    one = lambda tags: deliver.recipient({"id": "a", "type": "regular", "tags": tags, "metadata": {}}, s)  # noqa: E731
+    r = one(["note-zoning", *seat_tags])
+    assert (r.lists, r.district, r.ward) == ((), None, None)
+    r = one(["note-zoning", "note-seats", "note-budget", *seat_tags])
+    assert common.signature(r.lists, r.district, r.ward) == "budget|-|-"
+    # no seat tag at all: still every zoning and seats entry (audience-reach/default-signup-seatless)
+    r = one(["note-zoning", "note-seats"])
+    assert common.signature(r.lists, r.district, r.ward) == "seats,zoning|-|-"
+    # one usable seat of the two is kept, as before
+    r = one(["note-zoning", "note-district-5", "note-district-3", "note-ward-2"])
+    assert common.signature(r.lists, r.district, r.ward) == "zoning|-|2"
+    r = one(["note-zoning", "note-district-5", "note-ward-99"])
+    assert common.signature(r.lists, r.district, r.ward) == "zoning|5|-"
+
+
+@pytest.mark.parametrize("seat_tags", [["note-district-5", "note-district-3"], ["note-district-99"]])
+def test_the_reviewers_case_selects_no_zoning_entry(plan, msite, seat_tags):  # noqa: F811
+    """The security review's proof: note-zoning with note-district-5 and note-district-3 (or note-district-99) took
+    every zoning entry of the day. Now that person gets no email, and with Budget picked too, only budget entries;
+    a seatless subscriber beside them still gets every zoning entry."""
+    zoning = {e["id"] for e in read_note(msite)["entries"] if "zoning" in e["lists"]}
+    assert zoning
+    rows = [_tagged(1, ["note-zoning", *seat_tags]), _tagged(2, ["note-zoning", "note-budget", *seat_tags]),
+            _tagged(3, ["note-zoning"])]
+    fake = Recording(rows)
+    res, text = go(plan, fake)
+    assert (res.code, res.status) == (0, "sent"), text
+    assert _entries_of(plan, fake, rows[0]["id"]) == set()
+    got = _entries_of(plan, fake, rows[1]["id"])
+    assert got and not got & zoning and got == set(next(ed["entry_ids"] for ed in plan["editions"]
+                                                        if ed["key"] == plan["signatures"]["budget|-|-"]))
+    assert zoning <= _entries_of(plan, fake, rows[2]["id"])
+
+
 # ------------------------------------------------------------------ note-claim/recovery-green-no-send (fix 2)
 def _rebuilt(plan):
     """The recovery run's plan: the note was collected and rebuilt (another note digest, one edition's body
