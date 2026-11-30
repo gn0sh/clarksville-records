@@ -60,14 +60,16 @@ class FakeButtondown(FakeHTTP):
     sides, so a +variant comes back too; "plus_only": only the rows that are a +variant, the Nov 29 suspicion).
     `by_email`: the row GET /subscribers/{email} answers (default: the one with that address). `form_lands`:
     which record the form post changes: "exact" (the row with exactly the posted address) or "variant" (another row
-    of the same inbox: "+" part, capitals or Gmail dots; national/tag-probe/form-resolves-variant)."""
+    of the same inbox: "+" part, capitals or Gmail dots; national/tag-probe/form-resolves-variant). `list_tags`:
+    what the listing does with `tags` ("keep"; "drop": the key is left out of every list row, the Nov 30 suspicion;
+    "null"); the read by id always carries them."""
 
     def __init__(self, subscribers=(), form="adds", lag=0, patch_fault=None, form_status=302, post_meta=None,
                  patch_meta=None, post_type=None, patch_ignores=False,
                  location="https://buttondown.com/daylight/subscribed", listing="exact", by_email=None,
-                 form_lands="exact", **kw):
+                 form_lands="exact", list_tags="keep", **kw):
         super().__init__(subscribers, **kw)
-        self.listing, self.by_email, self.form_lands = listing, by_email, form_lands
+        self.listing, self.by_email, self.form_lands, self.list_tags = listing, by_email, form_lands, list_tags
         self.form, self.lag, self.patch_fault, self.form_status = form, lag, patch_fault, form_status
         self.post_meta, self.patch_meta, self.post_type = post_meta, patch_meta, post_type
         self.patch_ignores, self.location = patch_ignores, location
@@ -118,14 +120,19 @@ class FakeButtondown(FakeHTTP):
 
     def answer(self, method, u, body):
         route, ident = self.route(u.path), unquote(u.path.rstrip("/").split("/")[-1])
-        if (method, route) == ("GET", "/subscribers") and self.listing != "ignore":
+        if (method, route) == ("GET", "/subscribers"):
+            rows = list(self.subs.values())
             want = parse_qs(u.query).get("email_address", [None])[0]
-            if want is not None:
+            if want is not None and self.listing != "ignore":
                 keep = {"exact": lambda e: e == want,
                         "plus": lambda e: self._bare(e) == self._bare(want),
                         "plus_only": lambda e: e != want and self._bare(e) == self._bare(want)}[self.listing]
-                return self._page([r for r in self.subs.values() if keep(r["email_address"])], "/subscribers",
-                                  u.query)
+                rows = [r for r in rows if keep(r["email_address"])]
+            if self.list_tags == "drop":
+                rows = [{k: v for k, v in r.items() if k != "tags"} for r in rows]
+            elif self.list_tags == "null":
+                rows = [{**r, "tags": None} for r in rows]
+            return self._page(rows, "/subscribers", u.query)
         if (method, route) == ("GET", "/subscribers/{id}"):
             if "@" in ident:
                 row = self.by_email or next((r for r in self.subs.values() if r["email_address"] == ident), None)
@@ -1056,4 +1063,158 @@ def test_the_real_run_shows_the_dry_runs_preview_before_the_yes(capsys):
     assert code == 0 and len(seen) == 1 and seen[0] == preview
     assert "team inbox rows in Buttondown (2" in preview and "picked row" in preview and MATCHED in preview
     assert "3 tags (note-ward-3, note-zoning, req-county-47125; req-probe: absent)" in preview
+    assert http.form_posts == [] and http.calls("PATCH") == []
+
+
+# national/tag-probe-inspect: --inspect is read-only and tells "tags gone" from "the listing omits tags"
+def inspected(http, capsys, argv=("--inspect",)):
+    code, out, err, sleeps, asked = run(http, capsys, argv, address=None)      # no address prompt at all
+    assert asked == []                                                         # no "yes" asked
+    assert out.endswith("read-only: nothing was posted or changed\n")
+    assert all(r[0] == "GET" and r[3] is None for r in http.requests)          # only GETs, no body
+    assert http.form_posts == [] and http.calls("PATCH") == [] and http.calls("POST") == []
+    assert "probe.person" not in out + err and "someone.else" not in out + err
+    return code, out, err
+
+
+def test_inspect_reads_only_and_matches(capsys):
+    http = FakeButtondown([person(), person(email=OTHER, id_="sub_0007")])
+    code, out, err = inspected(http, capsys)
+    assert code == 0, err
+    paths = [(urlsplit(r[1]).path, urlsplit(r[1]).query) for r in http.requests]
+    assert paths == [("/v1/subscribers", ""), (f"/v1/subscribers/{SUB}", "")]      # the other row is not read
+    names = "note-ward-3, note-zoning, req-county-47125"
+    assert out.splitlines()[1:] == [
+        "listing: 2 rows, 2 with a tags key, 0 not an object",
+        "list row keys (first row, names only): creation_date, email_address, id, metadata, tags, type",
+        "team inbox rows (1, in a fixed order):",
+        f"  1. {MASKED}, type regular",
+        f"     list:  tags key yes (list), 3 tags, note- 2, req- 1: {names}",
+        f"     by id: tags key yes (list), 3 tags, note- 2, req- 1: {names} -> MATCH",
+        "summary: 1 team rows: 1 MATCH, 0 DIFFERENT",
+        "read-only: nothing was posted or changed",
+    ]
+    assert http.subs[SUB] == person()                                            # nothing changed
+
+
+@pytest.mark.parametrize("list_tags, list_line", [
+    ("drop", "tags key no, 0 tags, note- 0, req- 0"),
+    ("null", "tags key yes (null, not a list), 0 tags, note- 0, req- 0"),
+])
+def test_inspect_a_listing_without_tags_is_different_from_the_read_by_id(capsys, list_tags, list_line):
+    http = FakeButtondown([person(), gmail_person(tags=["req-county-47125"])], list_tags=list_tags)
+    code, out, err = inspected(http, capsys)
+    assert code == 0, err
+    assert out.count(f"     list:  {list_line}\n") == 2
+    assert "by id: tags key yes (list), 3 tags, note- 2, req- 1: note-ward-3, note-zoning, req-county-47125 " \
+           "-> DIFFERENT" in out
+    assert "by id: tags key yes (list), 1 tags, note- 0, req- 1: req-county-47125 -> DIFFERENT" in out
+    assert "summary: 2 team rows: 0 MATCH, 2 DIFFERENT" in out
+    if list_tags == "drop":
+        assert "listing: 2 rows, 0 with a tags key" in out
+        assert "list row keys (first row, names only): creation_date, email_address, id, metadata, type\n" in out
+        assert "the listing has no tags key on 2 team rows whose read by id shows tags" in out
+        assert "sender/buttondown.py subscribers()" in out
+
+
+def test_inspect_tags_really_gone_is_a_match(capsys):
+    http = FakeButtondown([person(tags=[])])
+    code, out, _err = inspected(http, capsys)
+    assert code == 0
+    assert out.count("tags key yes (list), 0 tags, note- 0, req- 0: none") == 2 and "-> MATCH" in out
+    assert "the listing has no tags key" not in out
+
+
+def test_inspect_by_id_answering_another_address_is_not_compared(capsys):
+    http = FakeButtondown([person()])
+    real = http.answer
+
+    def answer(method, u, body):
+        resp = real(method, u, body)
+        if u.path == f"/v1/subscribers/{SUB}":
+            return Resp(200, person(email=OTHER))
+        return resp
+    http.answer = answer
+    code, out, _err = inspected(http, capsys)
+    assert code == 0 and "by id: answered another subscriber (not compared)" in out
+    assert "summary: 1 team rows: 0 MATCH, 0 DIFFERENT, 1 not compared" in out
+
+
+def test_inspect_hides_a_tag_name_holding_an_at_and_escapes_odd_names(capsys):
+    http = FakeButtondown([person(tags=["note-a", "x" + "@example.net", "Note B"])])
+    code, out, _err = inspected(http, capsys)
+    assert code == 0 and "(a name with an at sign, not shown)" in out and "'Note B'" in out
+
+
+@pytest.mark.parametrize("fault, text", [
+    (Resp(401, {"detail": ADDR}), "Buttondown refused the key (check it)"),
+    (OSError("reset " + ADDR + " " + KEY), "could not list the subscribers"),
+])
+def test_inspect_listing_errors_are_fixed_text_and_still_read_only(capsys, fault, text):
+    http = FakeButtondown([person()], faults={("GET", "/subscribers"): [fault]})
+    code, out, err = inspected(http, capsys)
+    assert code == 1 and err == f"error: {text}\n"
+
+
+def test_inspect_with_no_team_row(capsys):
+    http = FakeButtondown([person(email=OTHER)])
+    code, out, _err = inspected(http, capsys)
+    assert code == 0 and "no team inbox row in the listing" in out and len(http.requests) == 1
+
+
+def test_inspect_does_not_mix_with_the_other_modes(capsys):
+    for argv in (["--inspect", "--dry-run"], ["--inspect", "--restore-tags", "note-a"]):
+        with pytest.raises(SystemExit):
+            tp.main(argv, env={tp.KEY_ENV: KEY}, opener=FakeButtondown([person()]))
+        capsys.readouterr()
+
+
+def test_the_read_only_adapter_refuses_every_write_before_sending():
+    http = FakeButtondown([person()])
+    bd = tp.ReadOnlyButtondown(KEY, opener=tp.GetOnlyOpener(http), sleep=lambda _s: None, monotonic=lambda: 1.0)
+    stamp = "2026-11-18." + "a" * 12 + "." + "b" * 16
+    for call in (lambda: bd.set_metadata(SUB, {"note_edition": stamp}, "k" * 32),
+                 lambda: bd.send_draft("em0001", [SUB], "k" * 32),
+                 lambda: bd.unschedule("em0001", "k" * 32),
+                 lambda: bd._send("GET", bd._path("GET", "/subscribers/{id}", id=SUB), "/subscribers/{id}",
+                                  body={"tags": []})):
+        with pytest.raises(tp.ReadOnlyViolation):
+            call()
+    assert http.requests == []
+
+
+def test_the_get_only_opener_refuses_a_post_and_another_host():
+    http = FakeButtondown([person()])
+    op = tp.GetOnlyOpener(http)
+    for req in (urllib.request.Request("https://api.buttondown.com/v1/subscribers/sub_0001", data=b"{}",
+                                       method="PATCH"),
+                urllib.request.Request(tp.FORM_URL, data=b"email=x", method="POST"),
+                urllib.request.Request("https://buttondown.com/v1/subscribers", method="GET")):
+        with pytest.raises(tp.ReadOnlyViolation):
+            op.open(req)
+    assert http.requests == [] and http.form_posts == []
+
+
+def test_inspect_a_write_attempt_is_never_swallowed(capsys, monkeypatch):
+    # if inspect ever tried a write, it would end in the ReadOnlyViolation, not a soft "could not" line
+    http = FakeButtondown([person()])
+    monkeypatch.setattr(tp.ReadOnlyButtondown, "raw_subscriber",
+                        lambda self, sid: self._send("PATCH", self._path("PATCH", "/subscribers/{id}", id=sid),
+                                                     "/subscribers/{id}", body={"tags": []}))
+    with pytest.raises(tp.ReadOnlyViolation):
+        tp.main(["--inspect"], env={tp.KEY_ENV: KEY}, opener=http, sleep=lambda _s: None, monotonic=lambda: 1.0)
+    capsys.readouterr()
+    assert [r[0] for r in http.requests] == ["GET"]
+
+
+def test_pick_says_tags_missing_from_the_list_row_not_no_note_tag(capsys):
+    http = FakeButtondown([person(), gmail_person()], list_tags="drop")
+    code, out, err, _s, _a = picked(http, capsys)
+    assert code == 1
+    rows = table(out)
+    assert len(rows) == 2 and all("note- tag unknown (no tags key)" in r for r in rows)
+    assert all("does not qualify (tags missing from the list row)" in r for r in rows)
+    assert "no note- tag" not in out
+    assert "2 of the 2 list rows have no tags key" in err and "check-digest-tags.cmd" in err
+    assert "nothing was posted or changed" in err
     assert http.form_posts == [] and http.calls("PATCH") == []
