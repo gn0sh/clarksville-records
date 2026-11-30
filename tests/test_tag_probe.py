@@ -1156,9 +1156,11 @@ def test_inspect_null_tags_on_a_row_outside_the_team_still_warns_of_the_sender(c
 
 def test_inspect_ctrl_c_during_the_reads_by_id_stops_the_run(capsys):
     http = FakeButtondown([person(), gmail_person()], faults={("GET", "/subscribers/{id}"): [KeyboardInterrupt()]})
-    with pytest.raises(KeyboardInterrupt):
-        tp.main(["--inspect"], env={tp.KEY_ENV: KEY}, opener=http, sleep=lambda _s: None, monotonic=lambda: 1.0)
-    out = capsys.readouterr().out
+    code = tp.main(["--inspect"], env={tp.KEY_ENV: KEY}, opener=http, sleep=lambda _s: None, monotonic=lambda: 1.0)
+    cap = capsys.readouterr()
+    out = cap.out
+    assert code == 1 and cap.err == "error: interrupted (read-only: nothing was posted or changed)\n"
+    assert KEY not in out + cap.err
     no_address_in(out)
     assert "summary:" not in out and len([r for r in http.requests if "/subscribers/" in r[1]]) == 1
     assert {r[0] for r in http.requests} == {"GET"}
@@ -1299,8 +1301,8 @@ def test_pick_a_row_not_read_by_id_does_not_qualify(capsys, by_id, why):
     http = FakeButtondown([person()], faults={("GET", "/subscribers/{id}"): [by_id]})
     code, out, err, _s, _a = picked(http, capsys)
     assert code == 1 and "no team inbox row qualifies" in err and KEY not in out + err
-    assert table(out) == [f"  1. {MASKED}: exact rows 1, variants 0, note- tag unknown ({why}), type regular "
-                          f"-> does not qualify ({why})"]
+    assert table(out) == [f"  1. {MASKED}: exact rows 1, variants 0, note- tag unknown ({why}), type unknown "
+                          f"-> does not qualify ({why}, type not regular)"]
     assert http.form_posts == [] and http.calls("PATCH") == []
 
 
@@ -1321,3 +1323,52 @@ def test_the_pick_only_reads(capsys, monkeypatch):
     with pytest.raises(tp.ReadOnlyViolation):
         run(http, capsys, ("--pick",), address=None)
     assert [r[0] for r in http.requests] == ["GET"] and http.form_posts == []
+
+
+def test_the_pick_opener_refuses_anything_but_a_get(capsys, monkeypatch):
+    # the pick is read-only at the transport too: its opener is the GET-only one
+    seen = []
+    real = tp.ReadOnlyButtondown.__init__
+
+    def spy(self, key, **kw):
+        seen.append(kw["opener"])
+        real(self, key, **kw)
+    monkeypatch.setattr(tp.ReadOnlyButtondown, "__init__", spy)
+    http = FakeButtondown([person()])
+    picked(http, capsys, ("--dry-run", "--pick"))
+    op = seen[0]
+    assert isinstance(op, tp.GetOnlyOpener)
+    for method, data in (("POST", b"x=1"), ("PATCH", b"{}"), ("GET", b"x=1")):
+        req = urllib.request.Request("https://api.buttondown.com/v1/subscribers", data=data, method=method)
+        with pytest.raises(tp.ReadOnlyViolation):
+            op.open(req)
+
+
+def test_pick_a_read_by_id_without_tags_is_unknown_and_does_not_qualify(capsys):
+    body = person()
+    del body["tags"]
+    http = FakeButtondown([person()], faults={("GET", "/subscribers/{id}"): [Resp(200, body)]})
+    code, out, err, _s, _a = picked(http, capsys)
+    why = "no tags in the read by id"
+    assert code == 1 and "no team inbox row qualifies" in err
+    assert table(out) == [f"  1. {MASKED}: exact rows 1, variants 0, note- tag unknown ({why}), type regular "
+                          f"-> does not qualify ({why})"]
+
+
+def test_pick_type_comes_from_the_read_by_id_only(capsys):
+    # the listing says regular, the read by id says unactivated: it does not qualify and prints the read's type
+    http = FakeButtondown([person()], faults={("GET", "/subscribers/{id}"): [Resp(200, person(type_="unactivated"))]})
+    code, out, err, _s, _a = picked(http, capsys)
+    assert code == 1 and "no team inbox row qualifies" in err
+    assert table(out) == [f"  1. {MASKED}: exact rows 1, variants 0, note- tag yes (tags read by id), type "
+                          "unactivated -> does not qualify (type not regular)"]
+
+
+def test_pick_a_row_not_read_by_id_prints_type_unknown_never_the_list_rows():
+    rows = [{"id": SUB, "email_address": ADDR, "type": "regular", "tags": [*TAGS]}]
+
+    def read(_sid):
+        raise OSError("down")
+    (item,) = tp.pick_rows(rows, read)
+    assert item["type"] == "unknown" and not item["ok"] and item["unread"] == "not read by id"
+    assert "type unknown" in tp.pick_line(1, item)

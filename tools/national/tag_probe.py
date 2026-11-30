@@ -318,7 +318,8 @@ def pick_rows(rows: list, read) -> list[dict]:
     by the bare form's hash, then by id. Each: {"address", "hash", "exact", "variants", "unread", "note", "type",
     "probe", "usable", "blind", "ok"}. The listing only finds the rows (address, id): its tags are never trusted,
     because Buttondown's listing answers `tags: []` for every row (Brian's --inspect, 2026-11-30), so note-, req-probe
-    and type come from `read(id)`, the read by id (by_id); "unread" says why a row was not read ("" when it was).
+    and type come from `read(id)`, the read by id (by_id); "unread" says why a row was not read ("" when it was; a
+    read without a `tags` key counts as unread). "type" is the read by id's, "unknown" when it has none.
     "blind": the read by id holds note- names the list row lacks (the morning sender's blind spot). A row without an
     address fails the whole listing: it could hide a variant."""
     t = "/subscribers"
@@ -338,11 +339,16 @@ def pick_rows(rows: list, read) -> list[dict]:
         for said, raw in sorted(members, key=lambda m: str(m[1].get("id"))):
             exact = sum(1 for s, _r in members if same_address(s, said))
             row, unread = by_id(read, raw)
+            if row is not None and "tags" not in row:
+                unread = "no tags in the read by id"          # unknown, never "no": an absent key says nothing
             tags = (row or {}).get("tags") or []
+            type_ = (row or {}).get("type")
+            if not isinstance(type_, str):
+                type_ = "unknown"                             # never the list row's type: only the read by id counts
             note = any(x.startswith(NOTE_PREFIX) for x in tags)
             usable = bool(_EMAIL.fullmatch(said)) and ".." not in said
             item = {"address": said, "hash": h, "exact": exact, "variants": len(members) - exact, "unread": unread,
-                    "note": note, "type": (row or raw).get("type"), "probe": PROBE_TAG in tags, "usable": usable,
+                    "note": note, "type": type_, "probe": PROBE_TAG in tags, "usable": usable,
                     "blind": bool(_note_names(row) - _note_names(raw))}
             item["ok"] = (exact == 1 and item["variants"] == 0 and not unread and note
                           and item["type"] == "regular" and not item["probe"] and usable)
@@ -811,7 +817,10 @@ def main(argv: list[str] | None = None, env=None, opener=None, ask=None, confirm
         return _err(f"set {KEY_ENV} to your Buttondown API key, or type it when asked (nothing was sent)", 2)
     if args.inspect:                                 # only GETs, enforced twice: the opener and the adapter
         ro = GetOnlyOpener(opener if opener is not None else make_opener())
-        return inspect(ReadOnlyButtondown(key, opener=ro, sleep=sleep, monotonic=monotonic), sleep)
+        try:
+            return inspect(ReadOnlyButtondown(key, opener=ro, sleep=sleep, monotonic=monotonic), sleep)
+        except KeyboardInterrupt:
+            return _err("interrupted (read-only: nothing was posted or changed)")
     ask = ask or getpass.getpass
     confirm = confirm or input
     address = None
@@ -825,7 +834,8 @@ def main(argv: list[str] | None = None, env=None, opener=None, ask=None, confirm
     if address is None:
         if args.restore_tags is not None:
             return _err("--restore-tags needs the address typed, it never picks (nothing was sent)", 2)
-        picker = ReadOnlyButtondown(key, opener=opener, sleep=sleep, monotonic=monotonic)    # the pick only reads
+        picker = ReadOnlyButtondown(key, opener=GetOnlyOpener(opener), sleep=sleep,
+                                    monotonic=monotonic)    # the pick only reads, at the transport too
         address, why = _pick(picker, sleep)
         if address is None:
             return _err(why)
