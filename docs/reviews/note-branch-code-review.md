@@ -37,3 +37,6 @@ tests/writes-real-data: collector/tests/test_shrink_guard.py `county` fixture ra
 against montgomerytn.gov (also tests/test_rpc_daily.py `county_run`, offline). Present on main since 4c5cd910. Fixed
 (test files only: fake the unfaked steps, shut the network). At 48cc243a + fix: 9267 passed, 604 skipped, 0 errors,
 nothing new under data/ or build/ (76 min, was 92). b62a5379 (launcher) adds only audience-check tests: 57 passed.
+Delta review of b0738f8f (test-only fix): APPROVE. Fake signatures match; run() ignores their returns; the shrink-guard
+and run-order code still runs; network shut in both fixtures; 85 passed, data/ and build/ unchanged. Nit
+tests/fake-step-log: the fakes write nothing to `log`.
