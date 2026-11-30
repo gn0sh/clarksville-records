@@ -182,10 +182,16 @@ def test_real_public_files_carry_no_check_detail(real_public):
     details = {c["detail"] for coll in ("roll_calls", "motions", "meetings") for x in f[coll]
                for c in x["verification"]["checks"] if len(c.get("detail") or "") >= 8}
     assert any("unmatched" in d for d in details), "the committed facts have raw-name details to test against"
+    # privacy/test-output-prints-match (security delta N2): this runs in the public log of the blocking privacy step,
+    # so a failure names the files and counts the hits, never the text (pytest prints a failing assert's operands)
+    leaked = {}
     for name, text in real_public.items():
         body = text + "\n" + unescape(text)
-        for d in details:
-            assert d not in body, (name, d)
+        n = sum(1 for d in details if d in body)
+        if n:
+            leaked[name] = n
+    files = sorted(leaked)
+    assert not files, f"{len(files)} public file(s) carry check detail ({sum(leaked.values())} hit(s)): {files}"
 
 
 def test_real_public_files_carry_no_unmatched_raw_name(real_public):
@@ -199,10 +205,35 @@ def test_real_public_files_carry_no_unmatched_raw_name(real_public):
     shown = sorted({n for o in f["officials"] for n in [o["name"], o["surname"], *o["aliases"]]}, key=len, reverse=True)
     mask = re.compile("|".join(map(re.escape, shown)))
     rx = re.compile(r"(?<!\w)(" + "|".join(map(re.escape, raw)) + r")(?!\w)")
+    leaked = {}           # privacy/test-output-prints-match: file names and counts only, never the matched name
     for name, text in real_public.items():
-        body = mask.sub(" ", text + "\n" + unescape(text))
-        hit = rx.search(body)
-        assert hit is None, (name, hit and hit.group(1))
+        n = sum(1 for _ in rx.finditer(mask.sub(" ", text + "\n" + unescape(text))))
+        if n:
+            leaked[name] = n
+    files = sorted(leaked)
+    assert not files, f"{len(files)} public file(s) carry an unmatched raw name ({sum(leaked.values())} hit(s)): {files}"
+
+
+@pytest.mark.parametrize("test", [test_real_public_files_carry_no_check_detail,
+                                  test_real_public_files_carry_no_unmatched_raw_name])
+def test_a_real_public_failure_names_files_never_the_leaked_text(test):
+    """privacy/test-output-prints-match (security delta N2): fed a public file holding a real check detail and a real
+    unmatched raw name, each real_public test fails with a message (and the operands pytest prints) naming the file
+    and a count, never the leaked text."""
+    f = _real_facts()
+    detail = next(c["detail"] for coll in ("roll_calls", "motions", "meetings") for x in f[coll]
+                  for c in x["verification"]["checks"] if "unmatched" in (c.get("detail") or ""))
+    refs = [m[k] for m in f["motions"] for k in ("moved_by", "seconded_by") if m[k]]
+    shown = {n for o in f["officials"] for n in [o["name"], o["surname"], *o["aliases"]] if n}
+    raw = next(x["raw_name"].strip() for x in refs if not x["official_id"] and len(x["raw_name"].strip()) >= 4
+               and not any(n in x["raw_name"] for n in shown))           # one the test does not mask
+    with pytest.raises(AssertionError) as exc:
+        test({"leak/page.html": f"<p>{detail}</p><p> {raw} </p>", "data/facts.json": "{}"})
+    text = str(exc.value)
+    names_file = "leak/page.html" in text and "1 public file(s)" in text
+    prints_leak = detail in text or raw in text       # booleans, so this test's own failure prints no leaked text
+    assert names_file, "the failure does not name the file and the count"
+    assert not prints_leak, "the failure message carries the leaked text"
 
 
 def test_internal_export_keeps_check_detail(tmp_path):
