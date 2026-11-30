@@ -86,3 +86,14 @@ Verdicts: prep OK WITH LOWS; flip OK WITH LOWS; rollback BLOCKED (H1). Release: 
   #103 closed unmerged; 4a starts with fetch + cat-file -e of the three shas; pin in the consumer list. Nit: the morning
   clock is 03:07 CT (09:07 UTC in CST, 08:07 UTC from Mar 14 2027): runbook line added. Record wording fixed.
   Everything else held: flip/rollback switch-only, cherry-pick + checks a-c sound, date rule errs toward waiting.
+
+## Round 6: merge deltas to 3b186d4 (Nov 30 2026)
+- 231960db + origin/main c1f01c5 (#104) -> 1148ee9, + claude/tests-no-live-county-fetch 8f8cb2b (PR #109) -> 3b186d4.
+- Code review delta (code-reviewer, sonnet/medium): APPROVE. `git diff 8f8cb2b 3b186d4` is only config/site.yml and
+  tests/test_national_pages.py, byte-identical (apart from index lines) to the reviewed `git diff 772552d 231960db`;
+  `git diff c1f01c5 3b186d4` is the switch plus #109's reviewed files, no conflict resolution, no stray file; the
+  runbook is main's copy. Security: no new change to review (the switch is unchanged since the round 5 sign-off).
+- Full suite (manager), REQUIRE_BROWSER=1, no xdist: 1148ee9 gave 9121 passed, 604 skipped, 1 error (the session
+  guard catching a live county fetch by a test, test-isolation/live-fetch-in-run-fixture, fixed by #109); 3b186d4
+  gave 9131 passed, 604 skipped.
+- R1 gate Q2(a) (R-A, add-vs-replace): settled Nov 29 by Brian's live tag probe (PR #105 @153326b): ADDS, restored.
