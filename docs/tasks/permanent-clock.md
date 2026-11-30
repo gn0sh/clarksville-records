@@ -20,6 +20,7 @@ schedule edit drops that day's pending runs).
 | T7 Merge and the 14-day measurement | manager, data-analyst | T6 pass | after T6 |
 | T8 Option B (only if T7's decision says so) | devops-engineer, then Brian | T7 | conditional |
 | FX1 to FX6 Fixes from the PR #98 reviews (fourth `clock/` hit) | see "Fixes after the PR #98 reviews" | ADR 0015 as restated | FX1, FX2, FX3 in parallel |
+| FX9 to FX13 One receipt per site day (ADR 0015 Amendment R) | see "Receipt with several send runs" | Amendment R | FX9, FX10 in parallel |
 
 ## T0 Retire the cloud task (manager)
 Pause or delete the claude.ai scheduled task described in `docs/ops/morning-clock.md`. It is the team's own task, so
@@ -211,6 +212,80 @@ open keys `clock/cutoff-le-arm-from`, `clock/cutoff-switch-day`, `clock/arm-day-
 `security/arm-stale-on-rerun`, `clock/report-s3-same-plan-sent`, `clock-alarm/silent-schedule-unwatched`,
 `clock/alarm-green-not-sent`, `security/clock-report-robustness`. Ask both to attack the invariant as restated
 (parts 3 and 4) and the consumer table. Then T6 (QA) as written, plus the T-1 arm cases.
+
+## Receipt with several send runs (ADR 0015 Amendment R, 2026-11-30)
+On branch `claude/permanent-clock-on-108`. Invariant I-receipt and its consumer table are in the amendment. The
+earlier follow-up named "FX9 partial-send visibility" in `docs/status.md` is now FX13 (its runbook half is covered
+by R4 and FX10). A second `receipt/` hit after this goes back to the architect.
+
+| Task | Owner (model) | Files | Depends on | Parallel |
+|---|---|---|---|---|
+| FX9 Receipt: one line per site day | devops-engineer (opus/high: CI, a public issue, the note job's outputs) | `.github/workflows/daily-update.yml` (`receipt`, the note job's outcome step and `outputs`, comments), `tests/test_note_receipt.py`, `tests/test_workflow_lock.py` | none | with FX10 |
+| FX10 Docs for the receipt | technical-writer (sonnet/medium) | `docs/ops/morning-note.md`, `docs/ops/morning-clock.md`, `docs/architecture/morning-note.md` | Amendment R | with FX9 |
+| FX11 Reviews and QA | code-reviewer and security-engineer (opus/high, fresh: CI and the note job), then qa-engineer | FX9 + FX10 commit SHA | FX9, FX10 | after them |
+| FX12 Transition day | manager | none | FX11, merge | at merge |
+| FX13 clock-report partial-day flag (follow-up, not blocking) | devops-engineer (sonnet/medium) | `scripts/clock-report.py`, `tests/test_clock_report.py` | none | any time |
+
+### FX9 (devops-engineer)
+- `receipt` job: `needs` adds `arm`; `if: always() && github.ref == 'refs/heads/main' && github.run_attempt ==
+  '1'`. New env (values through env only): the arm's `send` and `day`, `ARM_UNTIL`, `CUTOFF_FROM`, the note's
+  `delivered`, `EVENT`, `SEND_NOTE`, `COLLECT`, `DISPATCH_ACTOR`, `TRIGGERING_ACTOR`.
+- One step, in order: read the lines (R2: issue body and bot comments, REST, `since`); own line only on a send-route
+  armed run (R1, the note job's route test in bash) for D = the arm's day, classified per R3, posted unless D has a
+  line, and a FAILED deferred per R4; then the closing check (R5). The lock and unlock-once block is reused for
+  every post, unchanged.
+- Note job: the "Record the note's outcome" step writes `delivered=yes` when `$RUNNER_TEMP/deliver.log` exists,
+  else `no`; `outputs` gains `delivered`. Nothing else in the job changes.
+- Comments: the file header's `receipt` line and the receipt job comment state R1 to R6.
+- Done when (output in the PR):
+  - `CASES` gains: `published` and `claimed` with no line give `SENT for D: already sent by an earlier run`;
+    each of the three kinds already posted for D gives no post (no `issue comment` or `issue create` call);
+    unarmed, `send=false`, non-`gn0sh` dispatch, `send_note` false, and a `push`-like event give no own line;
+    FAILED before 08:00 with the note `skipped` or `delivered=no` is deferred (no post, the log says so); with
+    `delivered=yes` or empty on a note that ran, and at or after 08:00, it posts;
+  - closing check: yesterday (>= T) with no line gets one FAILED; today before 08:00 is not checked, after is; a
+    day before T is never checked; a person's comment naming the day does not count as its line; a failed read
+    posts the own line and skips the check;
+  - a day simulator (a stub `gh` that keeps the issue in a file) runs the job's bash over a sequence of runs and
+    asserts exactly one line per day for: (1) before T, PC 03:07 unarmed, then a 07:30 armed run that sends: one
+    SENT; (2) after T, a 01:00 run sends, the 03:07 PC run ends `sent 0`: one SENT; (3) after T, a 01:00 run fails
+    in update, a 04:00 run sends: one SENT; (4) a 01:00 run creates 2 emails and fails, a 07:10 run ends
+    `published`: one FAILED; (5) every run of the day unarmed or failing before deliver: no line before 08:00,
+    then one FAILED from the next run, and none from the run after; (6) a 07:50 run ends `missed` at 10:05: one
+    FAILED;
+  - pin tests: the receipt env's `SITE_TZ`, `ARM_UNTIL` and `CUTOFF_FROM` equal the `arm` env (and so the config);
+    `RECEIPT_IF` updated; permissions still `actions: read`, `issues: write`; no checkout, no action, no python;
+  - the note job's least-privilege and output-pattern tests still pass with `delivered` added; the full suite
+    passes.
+
+### FX10 (technical-writer)
+- `docs/ops/morning-note.md` l.65-76: who posts (R1), one line per day (R2), the new SENT wording (R3), a FAILED
+  that waits until 08:00 (R4), the closing check (R5); the rule becomes "from the switch day on, no receipt by
+  10:30 site time means something is broken; it usually comes before 07:00" plus the before-T exception (R6).
+  "When the note job fails": close `note-failed` once that day's receipt reads SENT or NOTHING NEW. "The clock":
+  the PC run before T posts no receipt.
+- `docs/ops/morning-clock.md`: the PC run posts a receipt only when it is armed and the day has none yet.
+- `docs/architecture/morning-note.md` l.774-779: add the "already sent" line and R2.
+- Done when `grep -rn "07:15" docs/ops docs/architecture` finds only history, and the three files match Amendment
+  R (reviewed in FX11).
+
+### FX11 (reviews and QA)
+Fresh `code-reviewer` and `security-engineer` reviews at the FX9 + FX10 SHA (CI, a public issue, an output of the
+job that holds the key). Ask both to attack I-receipt parts 1 and 2 (a duplicate or a lost line) and the R2 read
+(what a person, a fork or a bot comment on another issue can make count). Then `qa-engineer` checks the six
+simulator days against the amendment and the runbook wording. Done when both approve with no high findings and QA
+passes.
+
+### FX12 (manager, transition day)
+At merge (with FX5): if the merge's site date is T-1 (Dec 1 for T = 2026-12-02) or earlier, decide whether to
+start one by-hand `send_note` run between 07:00 and 07:45 site time on each day between the merge and T (runbook
+recovery rule), and record the choice in `docs/status.md`. Done when the choice is recorded; on T and later the
+receipt arrives by 10:30 every day (checked on T and T+1).
+
+### FX13 (devops-engineer, follow-up)
+`scripts/clock-report.py` flags a "partial day": a run of D whose deliver line has `emails created N > 0` and a
+failing status, followed by `published` or `sent 0` on D (QA `clock-alarm/partial-send-green`). Done when a
+fixture test shows the flag on that day and not on a clean two-run day.
 
 ## Follow-up for V1 (protect-main)
 - `protect-main` should check that `BUTTONDOWN_API_KEY` and `MORNING_NOTE_CANARY_IDS` are not repository-level secrets (they belong to the protected environment only). Owner: devops-engineer.

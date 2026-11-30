@@ -7,7 +7,8 @@ send window. Tasks: `docs/tasks/permanent-clock.md`. Problem family: `clock/` (t
 Nov 27 refusal; **fourth hit: the PR #98 reviews at cc59aa8**, `clock/cutoff-le-arm-from` and
 `clock/cutoff-switch-day`), so the invariant and every consumer are stated below before any fix. The fourth hit
 restated the invariant (section "Invariant I-note-day") and changed decisions 3, 4 and 6; its findings and their
-fixes are in "Review of PR #98".
+fixes are in "Review of PR #98". **Amended 2026-11-30** ("Amendment R", at the end): one receipt per site day
+with several send runs.
 
 ## Context
 - ADR 0014's clock was a claude.ai scheduled cloud task. On **Nov 27** its AI safety check refused the dispatch
@@ -266,3 +267,158 @@ Other risks:
 - The cutoff transition: `sender plan --rehearse` for T-1, T and T+1 on a fixture whose records sit on each side of
   07:00 and 00:00. Every record must appear exactly once.
 - Security review of the T2 PR (send path, CI), in session. Merge after 10:00 site time with the PC clock on.
+
+## Amendment R (2026-11-30): one receipt per site day with several send runs
+software-architect, branch `claude/permanent-clock-on-108` at cb4754c (PR #98 merged with PR #108). Design only, no
+code. Tasks FX9 to FX13 in `docs/tasks/permanent-clock.md`. Problem family `receipt/`, proposed key
+`receipt/multi-run-one-day`.
+
+### Context
+PR #108 added the daily receipt (`docs/postmortems/morning-note-misses.md`, fix 1): one SENT / NOTHING NEW / FAILED
+line on the locked "Morning note receipt" issue, ending `@gn0sh`: Brian's one daily status. Its job `if` is the
+dispatch route only (the PC clock's 03:07 `send_note` run), because #108 was built when that was the day's one send
+run. With decisions 1, 3 and 4 above, a day has zero to five send-route runs, some armed and some not. Together the
+two break the receipt three ways:
+1. Before T the 03:07 dispatch is not armed, the note job is skipped, and the receipt says `FAILED ... note / not
+   run` every day, for a run that was never meant to send.
+2. From T, when a scheduled run sends first, a later dispatch ends `sent; emails created 0` (same plan, before
+   07:00), `published` (same plan, after 07:00) or `claimed` (another plan, exit 3). The receipt calls all three
+   FAILED on a day whose note went out.
+3. A scheduled run that sends posts no receipt, and "no receipt by 07:15" contradicts the before-T arm window
+   (07:00 to 08:00 start, so a note can go out at 09:30).
+
+Requirements (the receipt's owning thread, relayed by the coordinator, 2026-11-30): (a) a missed day stays missed,
+no catch-up send ever (Brian, Nov 29; postmortem fix 4); (b) every site day gets exactly one receipt, saying sent,
+nothing new or failed, with no fourth kind, so an unarmed run posts nothing rather than "not armed"; (c) a later run
+that finds the day already sent (`claimed`, `published`) never makes the day read FAILED and posts no second line.
+
+### Decision
+- **R1. Who posts a line about its own run.** The `receipt` job runs on every first-attempt run on `main`: `if:
+  always() && github.ref == 'refs/heads/main' && github.run_attempt == '1'`, and `needs` gains `arm`. It posts a
+  line about its own run only when the run is a **send-route, armed** run: the note job's route test (a `schedule`
+  event, or a `workflow_dispatch` with `send_note` and `collect` exactly true and `gn0sh` as actor and triggering
+  actor), re-checked in bash from env, with the arm job's `send` exactly `true` and its `day` a date. The day it
+  reports is the arm job's `day` (D). Armed scheduled runs post, like the PC run. **Unarmed runs, non-send runs and
+  re-runs post no line of their own** (requirement b). The route test serves honesty, not safety: the receipt
+  sends nothing.
+- **R2. Read before posting; one line per day.** The job first reads the receipt issue's lines: the body of the
+  issue GitHub Actions opened, and comments by `github-actions[bot]` with `user.type == "Bot"` only (as the runbook
+  already says only those count), read with the REST comments list and `since` = the day before yesterday. A line
+  belongs to day X when its first line matches `^(SENT: [0-9]{1,6} email\(s\) for|SENT for|NOTHING NEW
+  for|FAILED for) X([: ]|$)`. **If D already has a line, the job posts nothing** and logs "receipt for D already
+  posted". Runs are serial (the workflow `concurrency` group) and only first attempts post, so two runs never race
+  for one day. If the read fails, the job still posts its own line (a rare duplicate beats a silent day) and skips
+  R5.
+- **R3. Classification: existing outcome codes only.** Unchanged: `SENT: n email(s) for D` (note `success`,
+  status `sent`, n > 0) and `NOTHING NEW for D: no new records on your lists` (`no-send` with reason quiet,
+  backfill or unselectable, or `none-due`). One new wording of SENT: **`SENT for D: already sent by an earlier
+  run`** when deliver reports `published` (exit 0) or `claimed` (exit 3) and D has no line yet (the earlier run's
+  own receipt was lost). Everything else stays `FAILED for D at <job> / <step>`, including `sent` with 0 emails
+  when D has no line (it can also mean nobody was mailed: no audience, or every stamp changed). In the normal case
+  a later run on a reported day never gets here: R2 stops it first. No new deliver status, exit code or sender
+  change.
+- **R4. FAILED waits while the day can still be sent.** A FAILED line is posted at once when (i) the site time is
+  at or past `ARM_UNTIL` (08:00) on D, so no later run can arm for D (a run arms only if it starts before 08:00, and
+  runs are serial), or (ii) this run may have written to the provider: the note job ran (`result` is not
+  `skipped`) and its new output `delivered` is not exactly `no`. The existing "Record the note's outcome" step
+  (`if: always()`) sets `delivered=yes` when `$RUNNER_TEMP/deliver.log` exists (the Deliver step's `tee` creates it
+  only after the bash locks pass, so `yes` means deliver started with the key), else `no`; a job that died before
+  that step leaves it empty, which counts as "may have written". Otherwise (a failure before deliver started, and
+  before 08:00: gate, update, push or deploy failed, the tripwire held, the stale check or the plan download
+  failed) the line is **deferred**: the job logs `FAILED for D at ...: not posted yet; a later armed run may still
+  send D before 08:00` and posts nothing. A later armed run then posts SENT, NOTHING NEW or its own FAILED; if none
+  comes, R5 posts FAILED. A run that created some emails and then failed posts FAILED at once (honest about a
+  partial day); a later run that finishes the day finds that line and adds none.
+- **R5. The closing check: a silent day becomes FAILED.** After its own line (or none), every first-attempt run
+  on `main`, armed or not, on any route, checks each day X in {yesterday, and today once the site time is past
+  `ARM_UNTIL`} with `X >= CUTOFF_FROM` (T). A day with no line gets `FAILED for X at no armed run sent or reported
+  the note for this day`, one comment per day. Serial runs and the R2 read keep it to once. Days before T are
+  never checked (the issue has no history to compare yet, and T is already pinned later than the merge's site
+  date, invariant part 4), so no new date constant is needed.
+- **R6. Deadline.** From T on: **no receipt by 10:30 site time means something is broken.** 10:30 is the latest
+  an armed run's own line lands: it started before 08:00, deliver refuses after `latest_send` 10:00, the note job
+  has 15 minutes and the receipt 5, plus margin. On most days after T the line comes before 07:00 (the first armed
+  run starts by 05:00). Before T (the day or days between the merge and T): a line only from a run that started
+  07:00 to 08:00, and none is expected when no run did; R5 does not cover those days. The runbook's "07:15" rule
+  goes.
+- **R7. No catch-up; the receipt never drives a send.** Nothing on the send path reads the receipt issue. A day is
+  sent only by its own armed runs (start in `[cut(D), 08:00)`, deliver by `latest_send` 10:00, the `ARM_DAY ==
+  today == plan date` lock), never on a later day. Assumption (recorded, not asked): a later armed run of the
+  **same** site day that finishes a note an earlier run of that day failed (decision 1's retry) is not a catch-up;
+  requirement (a) forbids sending a day after its window, which ADR 0015 already never does.
+
+Kept as they are: the lock and unlock-once guard (`receipt/spoofable-public-thread`, `receipt/unlock-left-open`),
+the `--app github-actions` lookup, the fixed template and pattern-checked values, env-only inputs, `actions: read`
+and `issues: write` only, no checkout, no repository code, `@gn0sh` on every line posted. `note-failed` and
+`note-missed` are unchanged: they stay the team's channels (issues); the receipt is Brian's.
+
+### Invariant I-receipt (new; family `receipt/`)
+For each site day D:
+1. **At most one.** The receipt issue holds at most one bot line for D (R2; serial runs; first attempts only).
+2. **Exactly one from T on.** For D >= T, D has a line once any first-attempt run on `main` has ended after 08:00
+   on D (R4 (i) or R5). Before that it may be missing only while D can still be sent; silence at 10:30 is itself
+   the alarm (a dead clock, a failed receipt job).
+3. **Honest.** SENT only when emails of D were created (by this run, n > 0, or by an earlier run: `published`,
+   `claimed`); NOTHING NEW only when a note job for D succeeded with `no-send` (quiet, backfill, unselectable) or
+   `none-due`; otherwise FAILED. A day where a run created some emails and then failed reads FAILED.
+4. **Final.** A line is posted only when D's outcome can no longer change: SENT and NOTHING NEW are final (the day
+   claim and I-note-day part 3 make every later run of D build the same plan and end `sent` 0, `published` or the
+   same NOTHING NEW); FAILED only when no later run can arm for D or this run may have written.
+5. **Only armed send runs speak for themselves, and the receipt never sends.** Unarmed runs, non-send runs and
+   re-runs post no line of their own (R5 speaks only for a day with none). Nothing on the send path reads the
+   receipt (no catch-up, R7).
+
+It rests on: serial runs (workflow `concurrency`), the arm window (no run arms for D after 08:00 on D), the day
+claim (`sender/deliver.py` `_claim`), only `github-actions[bot]` lines counting (the lock and the bot filter), and
+`SITE_TZ`, `ARM_UNTIL` and `CUTOFF_FROM` in the receipt env equal to the `arm` env (pinned by a test).
+
+Consumers:
+| Consumer | Relies on | Change | Task |
+|---|---|---|---|
+| `receipt` job: `if`, `needs` (+`arm`), env (+ the arm's `send` and `day`, `ARM_UNTIL`, `CUTOFF_FROM`, the note's `delivered`, the route inputs and actors), its one step | 1-5 | R1 to R5; the lock block unchanged | FX9 |
+| `note` job "Record the note's outcome" step and `outputs` (+`delivered`: `yes` or `no`) | 3, 4 | one fixed word from a file test; nothing else changes in the job that holds the key | FX9 |
+| `arm` job outputs `send`, `day` | 1, 2, 4 | none (now read by the receipt too) | FX9 (pin test) |
+| `sender/deliver.py` statuses `sent` (n), `none-due`, `no-send`, `published` (0), `claimed` (3) and the rest | 3, 4 | none; its docstring "`sent` with 0 emails stays a failure on the receipt" still holds (when D has no line) | none |
+| `note-failed`, `note-missed` | 2 (team backstop) | none | none |
+| Workflow header (`receipt` line, l.43) and the receipt job comment (l.2185-2206) | all | "every armed send run; one line per day; closing check" | FX9 |
+| `tests/test_note_receipt.py` (`RECEIPT_IF`, needs, least privilege, `_receipt` stub, `CASES`), `tests/test_workflow_lock.py` (env pins) | all | new cases and a day simulator | FX9 |
+| `docs/ops/morning-note.md` l.65-76 (receipt), "The clock", "When the note job fails" (close `note-failed` once the day's receipt reads SENT or NOTHING NEW) | 2, 3, 5 | rewrite those lines | FX10 |
+| `docs/ops/morning-clock.md` (the PC run posts nothing before T, and nothing on a day already reported) | 1, 5 | a few lines | FX10 |
+| `docs/architecture/morning-note.md` l.774-779 (receipt bullets) | 3 | the "already sent" line, R2 | FX10 |
+| `scripts/clock-report.py` | none | none required; FX13 adds a "partial day" flag (QA's earlier follow-up) | FX13 |
+
+### Consequences
+- From T on, Brian gets one line a day from whichever armed run settled the day, usually before 07:00. The PC run
+  adds nothing when a scheduled run already reported the day, and before T posts nothing.
+- An early failure followed by a successful later line reads SENT, not FAILED then SENT. The early run's
+  `note-failed` issue stays open for the team until the day's receipt reads SENT or NOTHING NEW.
+- A partial day (some emails, then a failure) reads FAILED even if a later run finished it before 07:00. Accepted:
+  it over-reports, never under-reports, and the run link shows the rest.
+- When every armed run of a day failed before deliver and before 08:00, the FAILED line comes from the next run
+  after 08:00 (often the afternoon, given the measured lateness). Silence at 10:30 is the alarm meanwhile.
+- The day(s) between the merge and T (Dec 1 for a Nov 30 merge): a line only if a run started 07:00 to 08:00 (the
+  PC's 03:07 run is not armed). Otherwise no note and no receipt that day, as decision 3 already says for the
+  note. The manager may start one by-hand `send_note` run between 07:00 and 07:45 that day under the runbook's
+  recovery rule (team decision, not an ask to Brian).
+- About 30 more lines of bash in the receipt job (postmortem finding 7: complexity). No new job, deliver status,
+  date constant or permission.
+
+### Alternatives considered
+- **Receipts from the PC dispatch only, with new wording for unarmed and already-sent runs** (smallest diff). Fails
+  requirement (b) on every PC-off day, and before T needs a fourth "not armed" kind.
+- **Post every FAILED at once and a correcting SENT later.** Simplest code, but two lines on a retried day
+  (requirement b).
+- **A FAILED receipt closes the day (later runs do not send).** Exactly one line with no deferral, but it couples
+  the send path to a public issue and turns one transient failure into a lost day. Rejected (R7).
+- **Post the late FAILED from `note-missed`.** It already finds days without a successful note, but two jobs
+  writing the receipt issue would duplicate the lock guard. Rejected; R5 lives in the receipt job.
+- **A deliver status for "published but incomplete".** Needs a subscriber read after `send_at`, which
+  `security/stamp-cleared-after-publish` avoids on purpose. Rejected; R4 (ii) covers the partial day.
+
+### Risks
+- **Most serious: the R2 read is all that stands between two runs and a duplicate line.** A GitHub lag on the
+  comments list, or a bot comment edited later (`since` filters on update time), could hide a line. Mitigation:
+  the REST list (not search), serial runs, and a duplicate is visible, not silent. Judgment call, high confidence.
+- `ARM_UNTIL` and `CUTOFF_FROM` copied into the receipt env could drift from the arm job's: pinned by a test.
+- A receipt job that fails twice leaves the day to R5, which then says FAILED for a day that may have been sent.
+  The run link shows it; accepted.
