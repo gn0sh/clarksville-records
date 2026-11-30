@@ -17,10 +17,13 @@ step of the update job and the note job), with no network and no secret:
 4. deliver: the dry run, as the note job runs it: sender/'s top-level *.py and config/site.yml staged into a new
    folder outside the checkout, then `python -I -S -X pycache_prefix=<empty> -c ... deliver --plan P --config
    <staged site.yml>` (no --live: it opens no connection; -S: no site-packages, so no PyYAML).
-5. fake: sender.deliver.run(live=True) against the in-memory provider the tests use (qa/fake_provider.py), with the
-   clock frozen at D 06:50 site time and made-up confirmed subscribers carrying note- tags (one per edition), so the
-   whole guard chain runs: the claim, the recipients, the stamps, each edition's create and its echo check. Each
-   created email must reach exactly its subscriber, and a second run of the same plan must create nothing.
+5. fake: sender.deliver.run(live=True) through the real Buttondown adapter (sender/buttondown.py) over an HTTP-level
+   fake (qa/fake_buttondown.py) of the in-memory provider the tests use (qa/fake_provider.py), with the clock frozen
+   at D 06:50 site time and made-up confirmed subscribers carrying note- tags (one per edition). The fake's listing
+   answers `tags: []` as the live one does, so the adapter's reads by id must find the tags
+   (sender/listing-tags-empty). So the whole guard chain runs: the claim, the listing and each read by id, the
+   recipients, the stamps, each edition's create and its echo check. Each created email must reach exactly its
+   subscriber, and a second run of the same plan must create nothing.
 
 One line per day:  D: SENT-WOULD n edition(s), m entries  |  D: NOTHING NEW (quiet|backfill|unselectable)  |
 D: FAIL <stage>: <first error line>. Exit 1 when any day failed, 2 on a usage error (no data/, a bad date).
@@ -283,8 +286,9 @@ def run_fake(plan: dict, day: date, settings=None) -> str:
     import dataclasses
     from zoneinfo import ZoneInfo
 
+    from qa.fake_buttondown import Opener
     from qa.fake_provider import Fake
-    from sender import deliver, settings as settings_mod
+    from sender import buttondown, deliver, settings as settings_mod
     s = settings or settings_mod.load(ROOT / "config" / "site.yml")
     s = dataclasses.replace(s, enabled=True)      # the rehearsal runs the live branch whatever the switch says
     if plan.get("reason") == "disabled" and plan.get("editions"):
@@ -293,20 +297,26 @@ def run_fake(plan: dict, day: date, settings=None) -> str:
     rows, want = fake_subscribers(plan, s, s.max_editions)
     canary = frozenset(r["id"] for r in rows) if s.canary_only else None
     fake = Fake(rows)
+    # the real adapter, over the fake's HTTP: FAKE_SECRET stands in for the key, as the key is the stamps' secret live
+    http = Opener(fake)
+    provider = buttondown.Buttondown(FAKE_SECRET.decode("ascii"), opener=http, sleep=lambda _s: None,
+                                     monotonic=lambda: 0.0)
 
     def go():
         lines = []
-        res = deliver.run(plan, s, provider=fake, live=True, now=now, sleep=lambda _s: None, out=lines.append,
+        res = deliver.run(plan, s, provider=provider, live=True, now=now, sleep=lambda _s: None, out=lines.append,
                           canary_ids=canary, stamp_secret=FAKE_SECRET)
         return res, first_line("\n".join(lines))
 
     res, line = go()
     if not plan.get("send"):
-        if res.status != "no-send" or fake.calls:
+        if res.status != "no-send" or fake.calls or http.requests:
             raise StageFailed("fake", f"a send-false plan gave {res.status} with {len(fake.calls)} provider call(s): {line}")
         return "no-send, no provider call"
     if (res.code, res.status, res.editions, res.recipients) != (0, "sent", len(want), len(want)):
         raise StageFailed("fake", line)
+    if http.requests.count(("GET", "/subscribers/{id}")) < len(rows):
+        raise StageFailed("fake", "the adapter did not read each listed subscriber by id")
     by_payload = {p["metadata"]["note_edition"]: p for p in fake.created}
     if len(by_payload) != len(want):
         raise StageFailed("fake", f"{len(fake.created)} email(s) created for {len(want)} edition(s)")

@@ -6,9 +6,12 @@ What it may do, and nothing else:
 - GET    /v1/emails?creation_date__start=<yesterday>
                                           every page, reduced to {"id", "status", "metadata", "archival_mode"} per
                                           row (the day claim; sender/claim-listing-unbounded)
-- GET    /v1/subscribers                  every page, reduced to {"id", "type", "tags", "metadata"} per row: the address and
-                                          every other field are dropped here, at the boundary
-- GET    /v1/subscribers/{id}             one subscriber, reduced the same way (None when there is none)
+- GET    /v1/subscribers                  every page, for the ids only (sender/listing-tags-empty: the listing answers
+                                          `tags: []` for every row, seen on the live account 2026-11-29), then
+- GET    /v1/subscribers/{id}             once for each listed id: that read is the row subscribers() returns, reduced
+                                          to {"id", "type", "tags", "metadata"}: the address and every other field are
+                                          dropped here, at the boundary. Also one subscriber on its own (None when
+                                          there is none)
 - PATCH  /v1/subscribers/{id}             body exactly {"metadata": {"note_edition": <stamp>}} (it replaces the whole
                                           object, T4.0 probe): never type, address, tags or anything else
 - POST   /v1/emails                       one email from the deliver stage's payload (known fields only)
@@ -26,7 +29,10 @@ Rules (security checklist in docs/tasks/morning-note.md T4.5; threat points 1, 2
 - any answer whose shape is not the documented one raises ProviderError: the deliver stage then sends nothing more
   (fail closed);
 - at most 5 requests a second, one at a time; a 429 raises deliver.RateLimited with its Retry-After, and the
-  deliver stage obeys it three times, then stops.
+  deliver stage obeys it three times, then stops (inside subscribers(), each read by id obeys it the same way, so a
+  late 429 does not start the listing over);
+- `read_only=True` (the audience check, `python -m sender audience-check`): every method but GET is refused before
+  any request.
 
 Unverified against a real account (there is none yet): each "verify in T4.0 probe" item in
 docs/tasks/morning-note.md T4.4. Until the probe, every doubt is resolved by failing closed.
@@ -44,7 +50,7 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import quote, urlsplit
 
-from .deliver import STAMP_RE, Provider, ProviderError, RateLimited
+from .deliver import STAMP_RE, Provider, ProviderError, RateLimited, _call
 from .settings import API_PATH, PROVIDER_HOSTS
 
 KEY_ENV = "BUTTONDOWN_API_KEY"
@@ -54,6 +60,11 @@ TIMEOUT = 30                    # seconds, per request (connect and each read)
 MIN_INTERVAL = 0.2              # seconds between two requests: at most 5 a second (the limit is 600 a minute)
 MAX_RESPONSE = 16_000_000       # bytes in one answer; more is not a page we asked for
 MAX_PAGES = 2_000               # pages in one listing; more fails the run (it would not be cut short silently)
+# sender/listing-tags-empty: subscribers() reads each listed subscriber by id, one request each. More listed rows than
+# this fails the run before any of those reads. It is config max_recipients (1000; the free plan stops at 100), and
+# keeps the run-time budget (sender/run-time-budget) inside the note job's 15 minutes: at every cap
+# (2 listings + 400 emails + 3 x 1000 subscriber requests: read by id, re-read, stamp) x 0.2 s = about 11 minutes.
+MAX_SUBSCRIBERS = 1_000
 DEFAULT_RETRY = 5.0             # seconds, when a 429 carries no Retry-After we can read
 USER_AGENT = "daylight-morning-note"
 # a key goes into one header line: printable ASCII, no space, so it cannot add a header or end the request
@@ -141,7 +152,7 @@ class Buttondown(Provider):
     the real ones. `key` is never stored anywhere but the Authorization header value."""
 
     def __init__(self, key: str, api_base: str = API_BASE, opener=None, sleep=time_mod.sleep,
-                 monotonic=time_mod.monotonic):
+                 monotonic=time_mod.monotonic, read_only: bool = False):
         if api_base != API_BASE:
             raise ValueError(f"the API base must be exactly {API_BASE}")
         if not (isinstance(key, str) and _KEY.fullmatch(key)):
@@ -150,6 +161,14 @@ class Buttondown(Provider):
         self._open = (opener if opener is not None else make_opener()).open
         self._sleep, self._monotonic = sleep, monotonic
         self._last = None
+        self.__read_only = read_only is True
+        # what the last subscribers() saw, as counts only (the audience check prints them): listed rows, listed rows
+        # carrying any tag, and listed rows gone (404) by the time they were read on their own
+        self.listing_counts = {"rows": 0, "tagged": 0, "gone": 0}
+
+    @property
+    def read_only(self) -> bool:
+        return self.__read_only
 
     def __repr__(self) -> str:      # never the key
         return "Buttondown(...)"
@@ -165,6 +184,8 @@ class Buttondown(Provider):
     def _send(self, method: str, url: str, template: str, body=None, idempotency_key: str | None = None,
               ok=(200,), allow_404: bool = False) -> _Response | None:
         """One request. `template` is what an error may say about the path. None for an allowed 404."""
+        if self.__read_only and method != "GET":
+            raise _fail(method, template, "a write refused: this client is read-only")
         if not isinstance(url, str) or _UNSAFE_URL.search(url):
             raise _fail(method, template, "a URL off the pinned host")
         parts = urlsplit(url)
@@ -273,7 +294,28 @@ class Buttondown(Provider):
         return [_reduce_email(r, "GET", t) for r in self._listing(f"/emails?creation_date__start={since}", t)]
 
     def subscribers(self) -> list[dict]:
-        return [_reduce_subscriber(r, "GET", "/subscribers") for r in self._listing("/subscribers")]
+        """Every listed subscriber, each as its own read by id returns it (sender/listing-tags-empty).
+
+        The listing gives only the ids: on the live account (2026-11-29, read-only) it answers `tags: []` for every
+        row while the read by id holds the form's tags. Every field deliver reads (type and tags for the audience,
+        metadata for held_stamps) then comes from that one read, whatever the row's type: held_stamps reads the stamp
+        of every row (L3, paying or trial subscribers too), and the listing's metadata is no better proven than its
+        tags. A listed id that is gone (404) by its read has left: dropped. An id listed twice is read once. More
+        than MAX_SUBSCRIBERS listed rows fail before any read by id; any other error fails closed, as everywhere."""
+        t = "/subscribers"
+        listed = [_reduce_subscriber(r, "GET", t) for r in self._listing(t)]
+        ids = list(dict.fromkeys(r["id"] for r in listed))
+        self.listing_counts = {"rows": len(listed), "tagged": sum(1 for r in listed if r.get("tags")), "gone": 0}
+        if len(ids) > MAX_SUBSCRIBERS:
+            raise _fail("GET", t, "more subscribers than MAX_SUBSCRIBERS to read one by one")
+        out = []
+        for sid in ids:
+            row = _call(self._sleep, self.subscriber, sid)
+            if row is None:
+                self.listing_counts["gone"] += 1
+            else:
+                out.append(row)
+        return out
 
     def subscriber(self, subscriber_id: str) -> dict | None:
         t = "/subscribers/{id}"

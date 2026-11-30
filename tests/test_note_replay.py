@@ -107,6 +107,28 @@ def test_the_fake_delivery_runs_the_whole_guard_chain(msite):  # noqa: F811
     assert exc.value.stage == "fake" and "not valid" in exc.value.text
 
 
+def test_the_fake_delivery_goes_through_the_adapters_reads_by_id(msite, monkeypatch):  # noqa: F811
+    """sender/listing-tags-empty: the rehearsal runs the real adapter over a listing that answers `tags: []`, as the
+    live one does, so an adapter that took the tags from the listing fails it ("no-tags"), as it failed live."""
+    from qa.fake_buttondown import Opener
+    from sender import buttondown
+    plan = plan_mod.build(msite, D, cfg_with())["plan"]
+    s = shipped_settings()
+    seen = []
+    real_open = Opener.open
+    monkeypatch.setattr(Opener, "open", lambda self, req, timeout=None: seen.append(req.get_method()) or
+                        real_open(self, req, timeout))
+    assert nr.run_fake(plan, D, settings=s).startswith("sent ")
+    assert seen and set(seen) <= {"GET", "PATCH", "POST"}
+
+    def from_the_listing(self):
+        return [buttondown._reduce_subscriber(r, "GET", "/subscribers") for r in self._listing("/subscribers")]
+    monkeypatch.setattr(buttondown.Buttondown, "subscribers", from_the_listing)
+    with pytest.raises(nr.StageFailed) as exc:
+        nr.run_fake(plan, D, settings=s)
+    assert exc.value.stage == "fake" and "no-tags" in exc.value.text
+
+
 def test_the_fake_subscribers_cover_each_edition_once(msite):  # noqa: F811
     plan = plan_mod.build(msite, D, cfg_with())["plan"]
     s = shipped_settings()

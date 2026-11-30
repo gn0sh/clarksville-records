@@ -315,6 +315,11 @@ no address or id in it) plus Brian's inbox checks. Brian is on the free plan and
 - **Unverified: `archival_mode` in the create answer** (render/archival-not-echoed). Nothing on record shows that
   `POST /v1/emails` answers with `archival_mode`, so the echo check compares it only when present (it must then be
   `disabled`). Check it on the first real send (the stored email in the dashboard is off the public archive).
+- **Subscriber listing has no tags (sender/listing-tags-empty; seen 2026-11-29 by Brian on his PC, read-only):**
+  `GET /v1/subscribers` answers `tags: []` (the key present, the list empty) for every row; `GET /v1/subscribers/{id}`
+  answers the real tags (`note-...` and `req-...`). The sender therefore reads every listed subscriber by id and takes
+  type, tags and metadata from that read. Whether the listing's `metadata` is complete: unverified (not relied on).
+  Check it against the account with `python -m sender audience-check` (counts only, GET only).
 - **Email listing filter (sender/claim-listing-unbounded):** the probe's `GET /emails?creation_date__start=<that
   day>` answered 200 with all 4 of that day's emails, so the filter keeps the day's rows. Whether it leaves older
   rows out is unproven (there were none). The sender asks for emails created since yesterday; ignored, the listing

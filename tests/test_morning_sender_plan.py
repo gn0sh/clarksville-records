@@ -451,5 +451,5 @@ def test_no_sender_module_imports_anything_that_can_open_a_connection(path):
 
 def test_the_sender_package_is_only_the_modules_this_task_defines():
     assert sorted(p.name for p in (ROOT / "sender").glob("*.py")) == [
-        "__init__.py", "__main__.py", "buttondown.py", "common.py", "deliver.py", "plan.py", "render.py",
+        "__init__.py", "__main__.py", "audience.py", "buttondown.py", "common.py", "deliver.py", "plan.py", "render.py",
         "settings.py"]

@@ -2,12 +2,17 @@
 
     python -m sender plan [--date D] [--site build/site] [--out build/morning-send] [--rehearse]
     python -m sender deliver --plan build/morning-send/<D>/plan.json [--config config/site.yml] [--live]
+    python -m sender audience-check [--config config/site.yml]
 
 `plan` is the dry run: no connection, no secret. `deliver` describes what a live run would do and opens no
 connection, unless `--live` is passed and `morning_note.sender.enabled` is true in the config. Then the provider key
 must be in the environment (`BUTTONDOWN_API_KEY`): missing or malformed, the command exits 2 with a fixed message
 (never the value). Only a live run imports the provider adapter (sender/buttondown.py, the one module that opens a
 connection).
+
+`audience-check` (sender/listing-tags-empty) is for Brian's PC only: with the key in `BUTTONDOWN_API_KEY` it reads the
+subscriber list through a read-only adapter (GET only) and prints counts and a verdict (sender/audience.py); it
+writes and sends nothing.
 """
 from __future__ import annotations
 
@@ -131,6 +136,28 @@ def _deliver(args) -> int:
                        stamp_secret=secret).code
 
 
+def _audience_check(args) -> int:
+    import os
+
+    from . import settings
+    try:
+        cfg = settings.load(args.config)
+    except settings.SettingsError as exc:
+        print(f"sender audience-check: {exc}", file=sys.stderr)
+        return 2
+    key = os.environ.get(KEY_ENV)
+    if not key:
+        print(f"sender audience-check: {KEY_ENV} is not set", file=sys.stderr)
+        return 2
+    from . import audience, buttondown
+    try:
+        provider = buttondown.Buttondown(key, api_base=cfg.api_base, read_only=True)
+    except Exception:       # noqa: BLE001  the text could quote the key, so it is never printed
+        print(f"sender audience-check: {KEY_ENV} is not a usable key (or api_base is wrong)", file=sys.stderr)
+        return 2
+    return audience.check(provider, cfg)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m sender", description="The morning note's sender.")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -148,6 +175,10 @@ def main(argv=None) -> int:
     d.add_argument("--live", action="store_true",
                    help=f"send for real (needs {KEY_ENV}); a dry run while sender.enabled is false")
     d.set_defaults(fn=_deliver)
+    a = sub.add_parser("audience-check", help=f"read-only (GET only): count who a live run would find, from the "
+                                              f"real subscriber list (needs {KEY_ENV}); writes and sends nothing")
+    a.add_argument("--config", default="config/site.yml")
+    a.set_defaults(fn=_audience_check)
     args = ap.parse_args(argv)
     return args.fn(args)
 
