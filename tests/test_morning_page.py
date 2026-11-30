@@ -633,6 +633,14 @@ def test_enabled_form_shows_a_visible_seats_box_and_keeps_the_seat_fields_off_wi
     row = next(n for n in nodes if n.attrs.get("id") == "mn-seats")
     assert "hidden" in row.attrs                                       # shown by the script only when seats are stored
     assert cfg["morning_note"]["page"]["seats_include"] in row.all_text()
+    # privacy-text/seatless-unticked (security review PR #107 L3): under the box, outside its label, what unticking
+    # does to the note (no seat sent, so every zoning and seats item), shown whenever the box is
+    unticked = cfg["morning_note"]["page"]["seats_unticked"]
+    assert unticked.startswith("Unticked, no seats are sent") and "every item on the zoning and seats lists" in unticked
+    hint = next(n for n in nodes if n.attrs.get("id") == "mn-seats-unticked")
+    assert hint.all_text().strip() == unticked and hint in list(row.walk()) and "hidden" not in hint.attrs
+    label = next(n for n in row.walk() if n.tag == "label")
+    assert unticked not in label.all_text()
     values = next(n for n in nodes if n.attrs.get("id") == "mn-seats-values")
     assert (values.attrs["data-district-label"], values.attrs["data-ward-label"]) == ("District", "Ward")
     assert note.index('id="note-seats"') < note.index('type="submit"')   # before the button

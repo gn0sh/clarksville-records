@@ -350,6 +350,10 @@ morning_note:
     # {box} in seats_sent and method_sent is filled with seats_include without its colon, so the sentences always
     # name the box by the label it carries (privacy-text/label-wording-drift).
     seats_include: "Include my saved seats:"
+    # privacy-text/seatless-unticked (security review PR #107 L3): printed under the box, so a reader who unticks it
+    # knows what changes: unticked, the form posts no seat tag, and a subscriber with no seat tag gets every item on
+    # the zoning and seats lists (sender/deliver.py recipient, sitegen/morning.py _seat_match).
+    seats_unticked: "Unticked, no seats are sent, so the morning note brings every item on the zoning and seats lists, as when no seats are saved."
     seats_sent: "Your saved district and ward leave this device only if you sign up for the morning note and keep \"{box}\" ticked; then they go to {provider}."
     method_heading: Morning note
     method_sent: "The morning note is an email you sign up for on the Alerts page. Sending the sign-up form gives {provider} your email address and the lists you picked. Your saved district and ward go with it only while \"{box}\" is ticked; the form shows the numbers before you send it. None of this is sent until you send the form."

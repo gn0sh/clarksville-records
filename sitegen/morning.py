@@ -46,7 +46,7 @@ TEXT_KEYS = ("agenda_item", "vote", "vote_unconfirmed", "agenda", "minutes", "bu
 PAGE_KEYS = {"heading": (), "about": (), "legend": (), "state_off": (), "feeds_heading": (), "no_feed": (),
              "seats_hint": (), "seats_link": (), "preview_link": (), "email_label": (), "submit": (),
              "sent_line": ("{provider}",), "privacy_label": (), "preview_title": (),
-             "seats_include": (), "seats_sent": ("{provider}", "{box}"), "method_heading": (),
+             "seats_include": (), "seats_unticked": (), "seats_sent": ("{provider}", "{box}"), "method_heading": (),
              "method_sent": ("{provider}", "{box}"), "method_unsubscribe": (), "method_change": (),
              "method_logo": (), "method_signup_link": (),
              "front_pitch": (), "front_button": (),
