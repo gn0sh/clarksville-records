@@ -62,15 +62,35 @@ and 5).
   `update` and `note`, including the real-data privacy tests: `update`'s step "Privacy tests on this run's data"
   (about 45 s, right after the site checks) runs the raw-leak and transcript-at-rest tests on the fresh `data/` and
   the `build/site` it deploys, so a leak stops the push, the deploy and the note (security review PR #107 M1).
-- `receipt` job (postmortem fix 1): on every "Daily update (morning note)" run (the dispatch route only: a
-  scheduled run posts no receipt), whatever happened, one comment on the
-  issue **"Morning note receipt"** ending with `@gn0sh`, so GitHub emails the owner, and the same in the run's
-  summary. One line: `SENT: <n> email(s) for <date>`, `NOTHING NEW for <date>: no new records on your lists`
-  (a quiet, backfill or unselectable plan, or deliver's `none-due`: new records, and no subscriber's lists or seats
-  select any of them), or `FAILED for <date> at <job> / <step>` (a `sent` with 0 emails is a FAILED line, and so is
-  deliver's `no-list-tags`: subscribers with seat tags but no list tag, receipt/none-due-masks-tag-loss), plus `Also: the test suite failed (the note was not affected)` when only
-  the tests failed. Fixed text: no record title, no subscriber data. `actions: read` and `issues: write` only; no
-  checkout. **No receipt by 07:15 site time means something is broken** (a dead clock included).
+- `receipt` job (postmortem fix 1; ADR 0015 Amendment R): **one line per site day** on the issue **"Morning note
+  receipt"**, ending with `@gn0sh` so GitHub emails the owner, and the same in the run's summary. It runs on every
+  first-attempt run on `main` and sends nothing; nothing that sends reads it, so a missed day stays missed.
+  - **Who posts a line about its own run:** only an armed run on a send route (a scheduled run, or a `gn0sh`
+    dispatch with `send_note` and `collect` ticked, that the `arm` job armed). The line is about the arm's day.
+    Unarmed runs, ordinary runs and re-runs post nothing about themselves.
+  - **One line per day:** before it posts, the job reads the issue's lines (its body and the comments by
+    `github-actions[bot]`). If the day already has a line, it posts nothing ("receipt for <date> already posted" in
+    the log). So when a scheduled run sent at 01:00, the PC run at 03:07 adds nothing. If that read fails, the run
+    still posts its own line (a rare duplicate is better than a silent day) and skips the closing check.
+  - **The line:** `SENT: <n> email(s) for <date>`; `SENT for <date>: already sent by an earlier run` (deliver said
+    `published` or `claimed`: the day went out from an earlier run whose own line was lost); `NOTHING NEW for
+    <date>: no new records on your lists` (a quiet, backfill or unselectable plan, or deliver's `none-due`: new
+    records, and no subscriber's lists or seats select any of them); or `FAILED for <date> at <job> / <step>`
+    (everything else: a `sent` with 0 emails is a FAILED line, and so is deliver's `no-list-tags`: subscribers with
+    seat tags but no list tag, receipt/none-due-masks-tag-loss). Plus `Also: the test suite failed (the note was not
+    affected)` when only the tests failed.
+  - **A FAILED waits until 08:00:** a run that failed before deliver started (gate, update, push or deploy failed,
+    the tripwire held, the plan was missing) does not post its FAILED before 08:00 site time, because a later armed
+    run may still send that day; the log says "not posted yet". A run whose deliver started (it may have created
+    emails), or any run at or after 08:00, posts its FAILED at once. A day where a run created some emails and then
+    failed reads FAILED even if a later run finished it: the run link shows the rest.
+  - **The closing check:** every run also checks yesterday, and today from 08:00 on, for days from the switch day
+    (`morning_note.cutoff_from`) on. A day with no line gets `FAILED for <date> at no armed run sent or reported the
+    note for this day`, once.
+  - **The rule for the owner: from the switch day on, no receipt by 10:30 site time means something is broken** (a
+    dead clock or a failed receipt job). It usually comes before 07:00. Before the switch day a line comes only from
+    a run that started 07:00 to 08:00 site time; on a day with no such run there is no note and no receipt.
+  Fixed text: no record title, no subscriber data. `actions: read` and `issues: write` only; no checkout.
   The issue is public, so the job locks it when it creates it (and again if it finds it unlocked): only people with
   write access and the job itself can comment there. **Only comments by `github-actions[bot]` count** as a receipt;
   a comment by anyone else, even one that reads "SENT", is not one (security review PR #107 L2). Don't unlock it.
@@ -638,7 +658,7 @@ involved.
   night. The site time when the run starts decides whether it sends (the `arm` job, the arm window), not the line.
   The first armed run sends; a later run on the same plan ends "sent; emails created 0". Before the switch day
   (`morning_note.cutoff_from`), the note goes only from a run that starts 07:00 to 08:00 site time; the PC clock's
-  03:07 run skips it. Merge only before the switch day and after 10:00 site time (a schedule edit drops that day's
+  03:07 run skips it and posts no receipt. Merge only before the switch day and after 10:00 site time (a schedule edit drops that day's
   pending runs); on or after the switch day, move `cutoff_from` to the merge day + 1 in `config/site.yml` and the
   `arm` env together first.
 - **PC clock (optional):** `scripts/register-morning-clock.ps1` still starts a "Daily update (morning note)" run at
@@ -691,8 +711,8 @@ run did not, when its plan selects the same (the same editions and entries for e
 the rebuild changed), and in `stamp` mode only before `send_at` 07:00 (from then on a run of the same plan ends
 "published" and creates nothing). If the re-collect changed the selection (a new record in the window), it ends
 "claimed", exit 3, and sends nothing more that day. After 08:00, don't: the run is not armed and the note is
-skipped that day. Close the "morning note failed" issue once that day's note went out (the `note` job of a later
-run was green). A
+skipped that day. Close the "morning note failed" issue once that day's receipt reads SENT or NOTHING NEW (a later
+armed run of the same day settled it; ADR 0015 Amendment R). A
 cancelled `note` job opens the same issue. A failure in "Download the morning note plan", "Validate the plan files"
 or "Check the plan" means the plan from the update job was missing or did not pass the checks: look at that run's
 "Plan the morning note" step. A failure in "Check this commit's sender and config are main's" means an older run was

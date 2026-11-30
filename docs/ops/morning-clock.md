@@ -17,12 +17,17 @@ the optional PC clock and how to read the report that shows whether the schedule
 - The note covers everything first found yesterday (midnight to midnight site time: `docs/architecture/morning-note.md`
   "New today").
 - If a day gets no note, the next run opens or comments on the issue **"Daily update: no morning note"**.
+- Each day gets one line on the issue **"Morning note receipt"** (SENT, NOTHING NEW or FAILED), from whichever armed
+  run settled the day (`morning-note.md`, the `receipt` job; ADR 0015 Amendment R). From the switch day on, no line
+  by 10:30 site time means something is broken.
 
 ## The PC clock (optional)
 `scripts/register-morning-clock.ps1` adds one Windows Task Scheduler task, "Daylight morning clock", that starts a run
 at 03:07 every day with Brian's `gh` sign-in. It is an extra, on-time path: it is not required, and the schedule works
 without it. It stores no token and refuses unless the PC's time zone is Central. It runs only while Brian is signed in
 to Windows (a locked screen is fine) and wakes the PC from sleep. It does not catch up a missed morning.
+It posts a receipt line only when it is armed and the day has none yet: before the switch day (not armed at 03:07) it
+posts nothing, and on a day a scheduled run already reported it adds nothing.
 
 It runs this command, which makes a run named "Daily update (morning note)" (the note job's dispatch route needs
 `gn0sh` as both actors):
