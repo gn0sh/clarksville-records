@@ -359,6 +359,18 @@ CASES = {
                                 "Also: the test suite failed (the note was not affected)"]),
     "sent-zero-emails": (_route(NOTE_STATUS="sent", NOTE_EMAILS="0", NOTE_DATE=DAY, NOTE_REASON="ok"), None,
                          [f"FAILED for {DAY} at note / Deliver the morning note (status sent, 0 emails created)"]),
+    # receipt/sent-zero-false-failed: records were new, and no recipient's lists or seats selected an edition
+    "none-due": (_route(NOTE_STATUS="none-due", NOTE_EMAILS="0", NOTE_DATE=DAY, NOTE_REASON="ok"), None,
+                 [f"NOTHING NEW for {DAY}: no new records on your lists"]),
+    "none-due-and-tests-failed": (_route(TESTS_RESULT="failure", NOTE_STATUS="none-due", NOTE_EMAILS="0",
+                                         NOTE_DATE=DAY, NOTE_REASON="ok"), None,
+                                  [f"NOTHING NEW for {DAY}: no new records on your lists",
+                                   "Also: the test suite failed (the note was not affected)"]),
+    "none-due-but-note-failed": (_route(NOTE_RESULT="failure", NOTE_STATUS="none-due", NOTE_EMAILS="0", NOTE_DATE=DAY,
+                                        NOTE_REASON="ok"),
+                                 [_job("note", SETUP + [("Deliver the morning note", "failure"),
+                                                        (OUTCOME_STEP, "success")])],
+                                 [f"FAILED for {DAY} at note / Deliver the morning note"]),
     "quiet-but-sender-disabled": (_route(NOTE_STATUS="disabled", NOTE_EMAILS="0", NOTE_DATE=DAY, NOTE_REASON="quiet"),
                                   None, [f"FAILED for {DAY} at note / Deliver the morning note "
                                          "(status disabled, 0 emails created)"]),

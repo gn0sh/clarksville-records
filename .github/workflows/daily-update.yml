@@ -1803,7 +1803,7 @@ jobs:
     timeout-minutes: 15
     # For the receipt job only: fixed-pattern words and numbers (the Record step checks each), never a subscriber.
     outputs:
-      status: ${{ steps.outcome.outputs.status }}   # deliver's status word: sent, no-send, claimed, missed, ...
+      status: ${{ steps.outcome.outputs.status }}   # deliver's status word: sent, no-send, none-due, claimed, missed, ...
       emails: ${{ steps.outcome.outputs.emails }}   # deliver's "emails created N"
       date: ${{ steps.outcome.outputs.date }}       # the note's day, YYYY-MM-DD
       reason: ${{ steps.outcome.outputs.reason }}   # the plan's reason: ok, quiet, backfill, unselectable or disabled
@@ -2060,7 +2060,8 @@ jobs:
   # one comment on one fixed-title "Morning note receipt" issue, ending with @gn0sh so GitHub emails the owner, and
   # the same text in the step summary. Exactly one line of three:
   #   SENT: <n> email(s) for <date>                              the note job succeeded, status sent, n > 0
-  #   NOTHING NEW for <date>: no new records on your lists       the note job succeeded, no-send, reason quiet/backfill/unselectable
+  #   NOTHING NEW for <date>: no new records on your lists       the note job succeeded, no-send, reason quiet/backfill/unselectable,
+  #                                                              or none-due (new records, none on any recipient's lists)
   #   FAILED for <date> at <job> / <step>                        anything else: the first job on the note's path
   #     (gate, update, push, deploy, note) that did not succeed, and its first failed step from the run's jobs list;
   #     a deploy held by the tripwire is "update / held"; a job skipped by its own lock says why; a note that ran
@@ -2118,6 +2119,8 @@ jobs:
             line="SENT: $emails email(s) for $day"
           elif [ "${NOTE_RESULT:-}" = success ] && [ "$status" = no-send ] && { [ "$reason" = quiet ] || [ "$reason" = backfill ] || [ "$reason" = unselectable ]; }; then
             line="NOTHING NEW for $day: no new records on your lists"
+          elif [ "${NOTE_RESULT:-}" = success ] && [ "$status" = none-due ] && [ "$emails" -eq 0 ]; then
+            line="NOTHING NEW for $day: no new records on your lists"     # receipt/sent-zero-false-failed
           else
             job=""; result=""
             for j in gate update push deploy note; do

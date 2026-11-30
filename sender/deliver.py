@@ -26,7 +26,10 @@ Order of work, each check stopping before the first write:
     form's tags did not arrive, and a green run would hide it. With
     `canary_only`, only the subscriber ids listed in the note job's environment (`MORNING_NOTE_CANARY_IDS`); with
     no list, nobody and no provider call. Never subscriber metadata or tags for that: a subscriber writes both
-    through the public form.
+    through the public form. Confirmed recipients of whom none selects an edition of the plan, with nothing of
+    this plan created today, end the run green with its own status ("none-due", exit 0; the receipt says NOTHING
+    NEW, receipt/sent-zero-false-failed): new records, none on anyone's lists. "sent" with 0 emails stays a failure
+    on the receipt.
  6. per edition, in key order, by `mode` (`stamp` or `ids`). The email the provider says it stored must echo the
     status, claim metadata and filter that were sent (`ids`: no filter), or it is taken back to a draft and the run
     fails before anything else is sent (audience/provider-echo).
@@ -174,7 +177,7 @@ class Recipient:
 class Outcome:
     code: int               # the process exit code
     status: str             # dry-run | disabled | no-send | wrong-date | missed | claimed | held | no-tags |
-    #                         reread-mismatch | sent | failed | ...
+    #                         none-due | reread-mismatch | sent | failed | ...
     editions: int = 0       # emails created by this run
     recipients: int = 0     # recipients of those emails, in total
 
@@ -755,6 +758,11 @@ def run(plan, settings: Settings, provider: Provider | None = None, live: bool =
         # edition any shape could get), counted before the first write
         if len(by_key) > settings.max_editions:
             return end(2, "over-limit", why="more editions with a recipient than max_editions")
+        # receipt/sent-zero-false-failed: confirmed recipients, and no edition of this plan selects any of them (their
+        # lists and seats have no new record today), with nothing of the plan created earlier today: a quiet day for
+        # these readers, not a failure. Its own status (not "sent" with 0 emails, which the receipt calls FAILED).
+        if audience and not by_key and not created:
+            return end(0, "none-due", why="no recipient's lists and seats select an edition of today's plan")
 
         reread = {"asked": 0, "kept": 0}
 

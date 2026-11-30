@@ -59,8 +59,9 @@ and 5).
   the `build/site` it deploys, so a leak stops the push, the deploy and the note (security review PR #107 M1).
 - `receipt` job (postmortem fix 1): on every "Daily update (morning note)" run, whatever happened, one comment on the
   issue **"Morning note receipt"** ending with `@gn0sh`, so GitHub emails the owner, and the same in the run's
-  summary. One line: `SENT: <n> email(s) for <date>`, `NOTHING NEW for <date>: no new records on your lists`, or
-  `FAILED for <date> at <job> / <step>`, plus `Also: the test suite failed (the note was not affected)` when only
+  summary. One line: `SENT: <n> email(s) for <date>`, `NOTHING NEW for <date>: no new records on your lists`
+  (a quiet, backfill or unselectable plan, or deliver's `none-due`: new records, and no subscriber's lists or seats
+  select any of them), or `FAILED for <date> at <job> / <step>` (a `sent` with 0 emails is a FAILED line), plus `Also: the test suite failed (the note was not affected)` when only
   the tests failed. Fixed text: no record title, no subscriber data. `actions: read` and `issues: write` only; no
   checkout. **No receipt by 07:15 site time means something is broken** (a dead clock included).
   The issue is public, so the job locks it when it creates it (and again if it finds it unlocked): only people with

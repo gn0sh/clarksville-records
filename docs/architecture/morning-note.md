@@ -769,6 +769,9 @@ Notes for the security review (each is a judgment call unless marked):
   - *sender-silent-zero/reread-mismatch:* in `stamp` mode, when recipients were due and the one-subscriber re-read
     of every one of them disagreed with the listing (its tags missing, a 404), the run ends exit 2,
     `reread-mismatch`, not a green "sent" with no email.
+  - *receipt/sent-zero-false-failed:* confirmed recipients of whom no shape selects an edition (new records, none
+    on anyone's lists), with nothing of the plan created that day, end the run `none-due` (exit 0), which the
+    receipt reports as NOTHING NEW; `sent` with 0 emails stays FAILED on the receipt.
   - *plan-contract/send-true-no-edition:* a note with entries that no shape selects is a plan with `send: false`,
     reason `unselectable` (deliver: a no-send, exit 0), not `send: true` with no edition (which deliver refuses).
   - *Opus F9:* `wrong-date` (a plan for another day) exits 2, not 0.

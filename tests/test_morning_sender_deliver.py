@@ -485,7 +485,35 @@ def test_an_edition_with_no_recipient_creates_no_email(plan):
     assert (res.editions, res.recipients) == (1, 1) and len(fake.created) == 1
     fake = Fake([sub(5, ["budget"], type_="unactivated"), sub(7, []), sub(8, [], district=3)])   # a seat, no list
     res, _ = go(plan, fake)
-    assert (res.status, res.editions) == ("sent", 0) and fake.created == [] and "set_metadata" not in fake.calls
+    # receipt/sent-zero-false-failed: confirmed recipients, none of whom an edition selects: its own green status
+    assert (res.code, res.status, res.editions) == (0, "none-due", 0) and fake.created == []
+    assert "set_metadata" not in fake.calls
+
+
+@pytest.mark.parametrize("mode", ["stamp", "ids"])
+def test_recipients_no_edition_selects_end_none_due_not_sent_zero(plan, mode):
+    """receipt/sent-zero-false-failed (fresh review, should-fix 2): the plan has editions, the audience is not empty,
+    and no subscriber's lists and seats get an edition: deliver ends `none-due` (exit 0, the receipt's NOTHING NEW),
+    never `sent` with 0 emails (the receipt's FAILED). Nothing is created, stamped or sent."""
+    # the same editions, and no shape that picked budget alone maps to one (its records are not new today)
+    quiet = {**plan, "signatures": {g: k for g, k in plan["signatures"].items() if g.split("|")[0] != "budget"}}
+    assert quiet["editions"] and len(quiet["signatures"]) < len(plan["signatures"])
+    fake = Fake([sub(1, ["budget"]), sub(2, ["budget"], district=4), sub(3, [], ward=2)])
+    res, text = go(quiet, fake, s=settings(mode=mode))
+    assert (res.code, res.status, res.editions, res.recipients) == (0, "none-due", 0, 0), text
+    assert fake.created == [] and fake.sent_drafts == [] and "set_metadata" not in fake.calls
+    assert text == (f"morning note {DAY}: none-due (no recipient's lists and seats select an edition of today's "
+                    "plan); emails created 0; recipients in total 0")
+
+
+def test_a_rerun_after_every_edition_went_stays_sent_not_none_due(plan):
+    """receipt/sent-zero-false-failed, control: a second run of a plan whose editions were all created is `sent`
+    with 0 new emails (the editions were due and went), not `none-due`; no audience at all stays `sent` 0 too."""
+    fake = Fake(people(plan))
+    assert go(plan, fake)[0].editions == 3
+    assert go(plan, fake, now=AT_5 + timedelta(hours=1))[0].status == "sent"
+    res, _ = go(plan, Fake([]))
+    assert (res.code, res.status) == (0, "sent")
 
 
 # ------------------------------------------------------------------ who may be mailed
