@@ -55,7 +55,10 @@ Entry ids reuse the feed id scheme (`<body>/item/<item id>/<meeting id>`, etc.),
   4. No seat stored at all (neither district nor ward): `zoning` and `seats` take every entry on that list, placed
      or not, as the Alerts page shows every feed of a list when no seats are saved (`page.seats_hint`).
      audience-reach/default-signup-seatless (manager decision, 2026-11-29): the form's default picks (zoning,
-     seats) without saved seats otherwise selected nothing, ever. City Council zoning items carry no ward and are not linked to RPC cases today, so they match
+     seats) without saved seats otherwise selected nothing, ever. "No seat stored" means no seat tag at all: a
+     subscriber whose seat tags name no usable district and no usable ward (two districts, out of range) gets no
+     `zoning` or `seats` entry (sender/deliver.py recipient; audience-reach/ambiguous-seat-widens, PR #107 L1).
+     City Council zoning items carry no ward and are not linked to RPC cases today, so they match
      only via the all-zoning feed (a council<->RPC case link is a later task, not M3).
   So: by district for county and city cases, by ward for city cases; never by distance or address.
 
