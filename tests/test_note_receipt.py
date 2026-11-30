@@ -308,8 +308,9 @@ RECEIPT = JOBS["receipt"]["steps"][0]
 RECEIPT_ENV = RECEIPT["env"]
 T = RECEIPT_ENV["CUTOFF_FROM"]                    # the switch day (morning_note.cutoff_from, pinned to the arm env)
 BOT = {"login": "github-actions[bot]", "type": "Bot"}
-CLOSING = "at no armed run sent or reported the note for this day"
+CLOSING = ": no run sent or reported this day"           # the owner's request: the cause in plain words
 ALREADY = "already sent by an earlier run"
+CLAIMED = "by an earlier run; this run stopped (claimed)"  # receipt/claimed-reads-sent
 
 
 def _shift(day: str, n: int) -> str:
@@ -348,6 +349,8 @@ def test_the_receipt_is_least_privilege_and_runs_no_repository_code():
     assert "--app github-actions" in run and run.count('--body-file "$body"') == 3
     # one fixed-title lookup, and the lock and unlock-once guard once (receipt/spoofable-public-thread)
     assert run.count("gh issue list") == 1 and run.count("gh issue create") == 1 and run.count("gh issue comment") == 2
+    # receipt/closed-issue-rereads-empty: open or closed, and a closed one is reopened (never replaced)
+    assert run.count("--state all") == 1 and "--state open" not in run and run.count("gh issue reopen") == 1
 
 
 def test_the_receipt_reads_the_route_and_the_arm_as_the_note_job_does():
@@ -402,14 +405,38 @@ cfg, issue, comments = load("cfg.json", {{}}), load("issue.json", None), load("c
 bot = {{"login": "github-actions[bot]", "type": "Bot"}}
 now = datetime.fromtimestamp(int(os.environ["FAKE_EPOCH"]), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 if args[:2] == ["issue", "list"]:
+    n = cfg.get("list_failed", 0)
+    if n < cfg.get("list_fail", 0):                       # the lookup fails this many times, then answers
+        cfg["list_failed"] = n + 1
+        save("cfg.json", cfg)
+        print("HTTP 502", file=sys.stderr)
+        sys.exit(1)
     out = cfg.get("list")
-    print(out if out is not None else (issue["number"] if issue else ""))
+    if out is not None:                                   # what `gh issue list` prints, as it is
+        print(out)
+        sys.exit(0)
+    # --state is honored (open, closed or all), and the step's own --jq runs over the issues it selects
+    want = args[args.index("--state") + 1]
+    found = [{{"number": issue["number"], "title": issue.get("title", "Morning note receipt"),
+               "state": issue.get("state", "OPEN")}}] if issue else []
+    found = [i for i in found if want == "all" or i["state"] == want.upper()]
+    if "--jq" not in args:
+        bad()
+    jq(args[args.index("--jq") + 1], found)
+elif args[:2] == ["issue", "reopen"] and args[3:] == ["--repo", "o/r"]:
+    if cfg.get("reopen_rc", 0):
+        print("HTTP 403", file=sys.stderr)
+        sys.exit(cfg["reopen_rc"])
+    if issue and str(issue["number"]) == args[2]:
+        issue["state"] = "OPEN"
+        save("issue.json", issue)
 elif args[:2] == ["issue", "create"]:
     url = cfg.get("created", "https://github.com/o/r/issues/31")
     m = re.search(r"/([0-9]+)$", url)
     if m and issue is None:
         body = open(args[args.index("--body-file") + 1]).read()
-        save("issue.json", {{"number": int(m.group(1)), "user": bot, "body": body, "locked": False}})
+        save("issue.json", {{"number": int(m.group(1)), "user": bot, "body": body, "locked": False, "state": "OPEN",
+                             "title": args[args.index("--title") + 1]}})
     print(url)
 elif args[:2] == ["issue", "comment"]:
     n = cfg.get("refused", 0)
@@ -462,18 +489,20 @@ class Receipt:
     """A receipt issue kept in files across runs, and the receipt step run against it at a given site time."""
 
     def __init__(self, root: Path, open_issue="", locked="true", lock_rc=0, refuse_comments=0,
-                 created="https://github.com/o/r/issues/31", jobs=None, read_fail=None, comments=(), body=None):
+                 created="https://github.com/o/r/issues/31", jobs=None, read_fail=None, comments=(), body=None,
+                 state="OPEN", list_fail=0, reopen_rc=0):
         _need_jq()
         self.root = root
         self.state, self.bin = root / "state", root / "bin"
         self.state.mkdir(parents=True)
         self.bin.mkdir()
-        cfg = {"lock_rc": lock_rc, "refuse_comments": refuse_comments, "created": created, "read_fail": read_fail}
+        cfg = {"lock_rc": lock_rc, "refuse_comments": refuse_comments, "created": created, "read_fail": read_fail,
+               "list_fail": list_fail, "reopen_rc": reopen_rc}
         if open_issue and not open_issue.isdigit():
             cfg["list"] = open_issue                          # what `gh issue list` prints, as it is
         if open_issue.isdigit():
             cfg["locked"] = locked                            # what the lock read prints, as it is
-            issue = {"number": int(open_issue), "user": BOT, "locked": locked == "true",
+            issue = {"number": int(open_issue), "user": BOT, "locked": locked == "true", "state": state,
                      "body": body if body is not None else "SENT: 1 email(s) for 2026-11-20\n\nRun: x\n\n@gn0sh\n"}
             (self.state / "issue.json").write_text(json.dumps(issue))
         (self.state / "comments.json").write_text(json.dumps(
@@ -487,7 +516,9 @@ class Receipt:
                                        'if [ "$#" = 1 ] && [ "${1#+}" != "$1" ]; then '
                                        f'exec "{real}" -d "@$FAKE_EPOCH" "$1"; fi\n'
                                        f'exec "{real}" "$@"\n')
-        for f in ("gh", "date"):
+        # `sleep` (the lookup's one retry) returns at once
+        (self.bin / "sleep").write_text(f'#!/bin/bash\necho "sleep $*" >> "{self.state}/sleeps"\n')
+        for f in ("gh", "date", "sleep"):
             (self.bin / f).chmod(0o755)
         self.runs = 0
 
@@ -580,7 +611,7 @@ CASES = {
     # ADR 0015 R3: deliver's `claimed` (exit 3, so the note job failed) and `published` (exit 0) on a day with no line
     # yet: the day was sent by an earlier run whose own line was lost
     "claimed": (_route(NOTE_RESULT="failure", NOTE_STATUS="claimed", NOTE_EMAILS="0", NOTE_DATE=DAY, NOTE_REASON="ok",
-                       NOTE_DELIVERED="yes"), None, [f"SENT for {DAY}: {ALREADY}"]),
+                       NOTE_DELIVERED="yes"), None, [f"SENT for {DAY} {CLAIMED}"]),
     "published": (_route(NOTE_STATUS="published", NOTE_EMAILS="0", NOTE_DATE=DAY, NOTE_REASON="ok",
                          NOTE_DELIVERED="yes"), None, [f"SENT for {DAY}: {ALREADY}"]),
     "tests-only-failure": (_route(TESTS_RESULT="failure", NOTE_STATUS="sent", NOTE_EMAILS="1", NOTE_DATE=DAY,
@@ -597,17 +628,18 @@ CASES = {
                                [f"NOTHING NEW for {DAY}: no new records on your lists",
                                 "Also: the test suite failed (the note was not affected)"]),
     "sent-zero-emails": (_route(NOTE_STATUS="sent", NOTE_EMAILS="0", NOTE_DATE=DAY, NOTE_REASON="ok"), None,
-                         [f"FAILED for {DAY} at note / Deliver the morning note (status sent, 0 emails created)"]),
+                         [f"FAILED for {DAY}: deliver reported sent but created no email (deliver: sent, 0 emails "
+                          "created)"]),
     # the outcome counts only for the arm's day: another day's word never makes D read SENT
     "sent-for-another-day": (_route(NOTE_STATUS="sent", NOTE_EMAILS="3", NOTE_DATE="2026-11-28", NOTE_REASON="ok"),
-                             None, [f"FAILED for {DAY} at note / Deliver the morning note (status sent, 3 emails "
+                             None, [f"FAILED for {DAY}: the note ran for another day's plan (deliver: sent, 3 emails "
                                     "created)"]),
     "published-for-another-day": (_route(NOTE_STATUS="published", NOTE_EMAILS="0", NOTE_DATE="", NOTE_REASON="ok"),
-                                  None, [f"FAILED for {DAY} at note / Deliver the morning note (status published, "
+                                  None, [f"FAILED for {DAY}: the note ran for another day's plan (deliver: published, "
                                          "0 emails created)"]),
     "claimed-but-note-green": (_route(NOTE_STATUS="claimed", NOTE_EMAILS="0", NOTE_DATE=DAY, NOTE_REASON="ok"), None,
-                               [f"FAILED for {DAY} at note / Deliver the morning note (status claimed, 0 emails "
-                                "created)"]),
+                               [f"FAILED for {DAY}: the day was claimed by a plan that selects differently (deliver: "
+                                "claimed, 0 emails created)"]),
     # receipt/sent-zero-false-failed: records were new, and no recipient's lists or seats selected an edition
     "none-due": (_route(NOTE_STATUS="none-due", NOTE_EMAILS="0", NOTE_DATE=DAY, NOTE_REASON="ok"), None,
                  [f"NOTHING NEW for {DAY}: no new records on your lists"]),
@@ -620,18 +652,20 @@ CASES = {
                                  [f"FAILED for {DAY} at note / Deliver the morning note"]),
     # receipt/none-due-masks-tag-loss: seat tags only, no list tag; deliver exits 2, so the note job fails
     "no-list-tags": (_route(NOTE_RESULT="failure", NOTE_STATUS="no-list-tags", NOTE_EMAILS="0", NOTE_DATE=DAY,
-                            NOTE_REASON="ok"), NOTE_FAILS,
-                     [f"FAILED for {DAY} at note / Deliver the morning note"]),
+                            NOTE_REASON="ok"), None,
+                     [f"FAILED for {DAY}: subscribers have seat tags but no list tag (deliver: no-list-tags, 0 emails "
+                      "created)"]),
     "no-list-tags-even-with-a-green-note": (_route(NOTE_STATUS="no-list-tags", NOTE_EMAILS="0", NOTE_DATE=DAY,
                                                    NOTE_REASON="ok"), None,
-                                            [f"FAILED for {DAY} at note / Deliver the morning note "
-                                             "(status no-list-tags, 0 emails created)"]),
+                                            [f"FAILED for {DAY}: subscribers have seat tags but no list tag "
+                                             "(deliver: no-list-tags, 0 emails created)"]),
     "quiet-but-sender-disabled": (_route(NOTE_STATUS="disabled", NOTE_EMAILS="0", NOTE_DATE=DAY, NOTE_REASON="quiet"),
-                                  None, [f"FAILED for {DAY} at note / Deliver the morning note "
-                                         "(status disabled, 0 emails created)"]),
+                                  None, [f"FAILED for {DAY}: the sender is switched off in the site config, "
+                                         "morning_note.sender.enabled (deliver: disabled, 0 emails created)"]),
     "missed-note-failed": (_route(NOTE_RESULT="failure", NOTE_STATUS="missed", NOTE_EMAILS="0", NOTE_DATE=DAY,
-                                  NOTE_REASON="ok"), NOTE_FAILS,
-                           [f"FAILED for {DAY} at note / Deliver the morning note"]),
+                                  NOTE_REASON="ok"), None,
+                           [f"FAILED for {DAY}: it was past the latest send time, and a note is never sent late "
+                            "(deliver: missed, 0 emails created)"]),
     "gate-fails": (_route(GATE_RESULT="failure", UPDATE_RESULT="skipped", TESTS_RESULT="skipped",
                           PUSH_RESULT="skipped", DEPLOY_RESULT="skipped", NOTE_RESULT="skipped"),
                    [_job("gate", SETUP + [("Check main's history and the records-data head", "failure")])],
@@ -642,30 +676,37 @@ CASES = {
                        "Also: the test suite failed (the note was not affected)"]),
     # update held (I-pub tripwire): deploy and note are skipped with no issue of their own; the line names update
     "update-held": (_route(HELD="yes", DEPLOY_RESULT="skipped", NOTE_RESULT="skipped"), None,
-                    [f"FAILED for {DAY} at update / held: the published-facts check (I-pub tripwire) held the deploy, "
-                     "so no note"]),
+                    [f"FAILED for {DAY}: the published-facts check (I-pub tripwire) held the deploy, so no note"]),
     "update-held-output-missing": (_route(HELD="", DEPLOY_RESULT="skipped", NOTE_RESULT="skipped"), None,
-                                   [f"FAILED for {DAY} at update / held: the published-facts check (I-pub tripwire) "
-                                    "held the deploy, so no note"]),
+                                   [f"FAILED for {DAY}: the published-facts check (I-pub tripwire) held the deploy, "
+                                    "so no note"]),
     # a deploy lock that is not exactly 'true' passes deploy's case-insensitive `if` and fails its bash check
     "deploy-lock-wrong-case": (_route(DEPLOY_LOCK="True", DEPLOY_RESULT="failure", NOTE_RESULT="skipped"),
-                               [_job("deploy", [("Set up job", "success"),
-                                                ("Check the deploy lock is exactly 'true'", "failure"),
-                                                ("Deploy to GitHub Pages", "skipped")])],
-                               [f"FAILED for {DAY} at deploy / Check the deploy lock is exactly 'true'"]),
+                               None, [f"FAILED for {DAY}: the deploy switch is not exactly 'true'"]),
     "deploy-skipped-otherwise": (_route(DEPLOY_RESULT="skipped", NOTE_RESULT="skipped"), None,
                                  [f"FAILED for {DAY} at deploy / not run"]),
     # note-switch/case-insensitive: MORNING_NOTE_SEND 'True' runs the note job, which now fails at its first check
     "send-switch-wrong-case": (_route(SEND="True", NOTE_RESULT="failure", NOTE_STATUS="none", NOTE_EMAILS="0",
                                       NOTE_DELIVERED="no"),
-                               [_job("note", [("Set up job", "success"), ("Mask the canary ids", "success"),
-                                              ("Check the send switch is exactly 'true'", "failure"),
-                                              ("Deliver the morning note", "skipped"), (OUTCOME_STEP, "success")])],
-                               [f"FAILED for {DAY} at note / Check the send switch is exactly 'true'"]),
+                               None, [f"FAILED for {DAY}: the send switch is not exactly 'true' (MORNING_NOTE_SEND)"]),
     "deploy-locked": (_route(DEPLOY_LOCK="", DEPLOY_RESULT="skipped", NOTE_RESULT="skipped"), None,
-                      [f"FAILED for {DAY} at deploy / not run: the deploy switch is off"]),
+                      [f"FAILED for {DAY}: deploy is locked"]),
+    "deploy-locked-false": (_route(DEPLOY_LOCK="false", DEPLOY_RESULT="skipped", NOTE_RESULT="skipped"), None,
+                            [f"FAILED for {DAY}: deploy is locked"]),
     "send-switch-off": (_route(SEND="false", NOTE_RESULT="skipped"), None,
-                        [f"FAILED for {DAY} at note / not run: the send switch is off"]),
+                        [f"FAILED for {DAY}: sending is switched off (MORNING_NOTE_SEND)"]),
+    "send-switch-unset": (_route(SEND="", NOTE_RESULT="skipped"), None,
+                          [f"FAILED for {DAY}: sending is switched off (MORNING_NOTE_SEND)"]),
+    # a note skipped while the switch is on: no known cause, so the job (receipt-cause falls back)
+    "note-skipped-switch-on": (_route(NOTE_RESULT="skipped"), None, [f"FAILED for {DAY} at note / not run"]),
+    "no-tags": (_route(NOTE_RESULT="failure", NOTE_STATUS="no-tags", NOTE_EMAILS="0", NOTE_DATE=DAY, NOTE_REASON="ok",
+                       NOTE_DELIVERED="yes"), None,
+                [f"FAILED for {DAY}: no confirmed subscriber carries a note- tag; the sign-up form's tags did not "
+                 "arrive (deliver: no-tags, 0 emails created)"]),
+    "partial-provider-failure": (_route(NOTE_RESULT="failure", NOTE_STATUS="failed", NOTE_EMAILS="2", NOTE_DATE=DAY,
+                                        NOTE_REASON="ok", NOTE_DELIVERED="yes"), None,
+                                 [f"FAILED for {DAY}: deliver stopped on an error in a mail provider call or the clock "
+                                  "(deliver: failed, 2 emails created)"]),
     "jobs-list-unreadable": (_route(PUSH_RESULT="failure", DEPLOY_RESULT="skipped", NOTE_RESULT="skipped"), "FAIL",
                              [f"FAILED for {DAY} at push / a step the run's jobs list did not name"]),
     # a value that is not a plain word or number is never trusted (and never printed)
@@ -710,10 +751,115 @@ def test_the_receipt_goes_to_one_fixed_title_issue(tmp_path, open_issue, want):
     env_over, jobs, _ = CASES["nov-29-quiet"]
     r, calls, body, _ = _receipt(tmp_path, env_over, jobs, open_issue=open_issue)
     assert r.returncode == 0, r.stderr
-    assert calls[0].startswith("issue list --repo o/r --state open --app github-actions --search ")
+    assert calls[0].startswith("issue list --repo o/r --state all --app github-actions --search ")
     assert _writes(calls)[1:] == [w.format(body=body) for w in want]
     assert body.read_text().rstrip().endswith("@gn0sh")
     assert "::warning::" not in r.stdout
+
+
+# ------------------------------------------- receipt/closed-issue-rereads-empty (code review at 7cb423c, should-fix 1)
+def test_a_closed_receipt_issue_is_found_reopened_and_its_lines_still_count(tmp_path):
+    """Someone closed the issue: the lookup still finds it (--state all), reopens it and reads its lines, so a day it
+    already holds gets no second line and no second issue is ever created."""
+    d = T
+    rec = Receipt(tmp_path, open_issue="12", state="CLOSED",
+                  comments=[(BOT, f"SENT: 3 email(s) for {d}\n\nRun: x\n\n@gn0sh\n", f"{d}T07:00:00Z")])
+    over = _route(ARM_DAY=d, NOTE_STATUS="published", NOTE_EMAILS="0", NOTE_DATE=d, NOTE_REASON="ok",
+                  NOTE_DELIVERED="yes")
+    r, calls = rec.run(over, f"{d} 09:00")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "issue reopen 12 --repo o/r" in calls
+    assert not [c for c in calls if c.startswith(("issue create", "issue comment"))]
+    assert f"receipt for {d} already posted" in r.stdout
+    assert json.loads((rec.state / "issue.json").read_text())["state"] == "OPEN"
+    # the next day's closing check reads the same issue: T has its line, so no FAILED for it
+    r, calls = rec.run(_route(ARM="false", ARM_DAY=_shift(d, 1)), f"{_shift(d, 1)} 01:00")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert f"Site day {d} has its receipt." in r.stdout and rec.lines()[1:] == [f"SENT: 3 email(s) for {d}"]
+
+
+def test_a_closed_receipt_issue_gets_the_new_line_as_a_comment_through_the_lock_guard(tmp_path):
+    rec = Receipt(tmp_path, open_issue="12", state="CLOSED", locked="false")
+    env_over, _, want = CASES["sent-day"]
+    r, calls = rec.run(env_over, AT)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _writes(calls)[1:] == ["issue reopen 12 --repo o/r", "api repos/o/r/issues/12 --jq .locked",
+                                  "api -X PUT repos/o/r/issues/12/lock --silent",
+                                  f"issue comment 12 --repo o/r --body-file {rec.body}"]
+    assert rec.lines()[-1] == want[0]
+
+
+def test_a_receipt_issue_that_cannot_be_reopened_still_gets_its_line(tmp_path):
+    rec = Receipt(tmp_path, open_issue="12", state="CLOSED", reopen_rc=1)
+    env_over, _, want = CASES["sent-day"]
+    r, calls = rec.run(env_over, AT)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "::warning::The receipt issue #12 could not be reopened" in r.stdout
+    assert not [c for c in calls if c.startswith("issue create")] and rec.lines()[-1] == want[0]
+
+
+def test_an_open_receipt_issue_is_not_reopened(tmp_path):
+    env_over, jobs, _ = CASES["nov-29-quiet"]
+    _, calls, _, _ = _receipt(tmp_path, env_over, jobs, open_issue="12")
+    assert not [c for c in calls if c.startswith("issue reopen")]
+
+
+def test_the_lookup_prefers_the_open_issue_when_a_closed_one_has_the_same_title():
+    """The step's own --jq over issues of the title (newest first, as gh lists them): an open one wins."""
+    _need_jq()
+    flt = re.search(r"--jq '([^']+)'", RECEIPT["run"].split("find_issue() {", 1)[1]).group(1)
+    for issues, want in (([{"number": 40, "title": "Morning note receipt", "state": "CLOSED"},
+                           {"number": 12, "title": "Morning note receipt", "state": "OPEN"}], "12 OPEN"),
+                         ([{"number": 40, "title": "Morning note receipt", "state": "CLOSED"},
+                           {"number": 12, "title": "Morning note receipt", "state": "CLOSED"}], "40 CLOSED"),
+                         ([{"number": 41, "title": "Morning note receipt (old)", "state": "OPEN"}], ""),
+                         ([], "")):
+        out = subprocess.run(["jq", "-r", flt], input=json.dumps(issues), capture_output=True, text=True,
+                             env={"PATH": "/usr/bin:/bin", "RECEIPT_TITLE": "Morning note receipt"})
+        assert out.returncode == 0 and out.stdout.strip() == want, (issues, out.stdout, out.stderr)
+
+
+# ------------------------------------- receipt/lookup-failure-loses-own-line (code review at 7cb423c, should-fix 2)
+def test_a_lookup_that_fails_once_is_retried_and_the_line_posts(tmp_path):
+    rec = Receipt(tmp_path, open_issue="12", list_fail=1)
+    env_over, _, want = CASES["sent-day"]
+    r, calls = rec.run(env_over, AT)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert [c.split(" ")[:2] for c in calls].count(["issue", "list"]) == 2
+    assert "::warning::The receipt issue could not be looked up; trying once more." in r.stdout
+    assert rec.lines()[-1] == want[0] and not [c for c in calls if c.startswith("issue create")]
+
+
+@pytest.mark.parametrize("open_issue", ["", "12"])
+def test_a_lookup_that_fails_twice_writes_the_line_to_the_summary_and_fails_loudly(tmp_path, open_issue):
+    """Never a new issue on a failed lookup (there may be one), and the own line is not lost: it is in the step
+    summary, and the step fails (::error::)."""
+    rec = Receipt(tmp_path, open_issue=open_issue, list_fail=2)
+    env_over, _, want = CASES["tests-only-failure"]
+    r, calls = rec.run(env_over, AT)
+    assert r.returncode == 1
+    assert len(calls) == 2 and all(c.startswith("issue list ") for c in calls), calls
+    assert "::error::The receipt issue could not be looked up (twice)" in r.stdout
+    assert rec.summary.read_text() == \
+        "\n".join(want) + "\n\nNot posted: the receipt issue could not be looked up (twice).\n"
+    assert (rec.state / "sleeps").read_text() == "sleep 10\n"
+
+
+def test_a_lookup_that_fails_twice_for_the_closing_check_only_fails_loudly(tmp_path):
+    rec = Receipt(tmp_path, list_fail=2)
+    r, calls = rec.run(_route(ARM="false", ARM_DAY=_shift(T, 1)), f"{_shift(T, 1)} 01:00")
+    assert r.returncode == 1 and len(calls) == 2 and all(c.startswith("issue list ") for c in calls), calls
+    assert "::error::The receipt issue could not be looked up (twice)" in r.stdout
+    assert not (rec.state / "issue.json").exists()
+
+
+def test_a_deferred_failed_line_is_not_summarised_as_final_when_the_lookup_fails(tmp_path):
+    rec = Receipt(tmp_path, open_issue="12", list_fail=2, jobs="FAIL")
+    r, _ = rec.run(_on(UPDATE_FAILS, T), f"{T} 07:30")
+    assert r.returncode == 1
+    assert rec.summary.read_text() == (f"FAILED for {T} at update / a step the run's jobs list did not name: not posted "
+                                       f"yet; a later armed run may still send {T} before 08:00\n\n"
+                                       "Not posted: the receipt issue could not be looked up (twice).\n")
 
 
 def test_the_r2_read_is_the_issue_body_and_bot_comments_since_the_day_before_yesterday(tmp_path):
@@ -770,7 +916,7 @@ def test_every_post_goes_through_the_lock_guard(tmp_path):
     w = _writes(calls)[1:]
     assert [c.split(" ")[0:3] for c in w] == [["api", "repos/o/r/issues/12", "--jq"],
                                              ["api", "-X", "PUT"], ["issue", "comment", "12"]] * 2
-    assert rec.lines()[1:] == [f"SENT: 2 email(s) for {_shift(T, 1)}", f"FAILED for {T} {CLOSING}"]
+    assert rec.lines()[1:] == [f"SENT: 2 email(s) for {_shift(T, 1)}", f"FAILED for {T}{CLOSING}"]
 
 
 @pytest.mark.parametrize("open_issue,locked", [("", "true"), ("12", "false"), ("12", "")])
@@ -801,13 +947,17 @@ def test_a_new_issue_whose_number_is_unread_gets_no_second_issue_in_the_same_run
     assert r.returncode == 0, r.stdout + r.stderr
     assert [c.split(" ")[:2] for c in calls].count(["issue", "create"]) == 1
     assert not [c for c in calls if c.startswith(("issue comment", "api -X PUT"))]
-    assert f"::warning::Not posted: FAILED for {T} {CLOSING}" in r.stdout
+    assert f"::warning::Not posted: FAILED for {T}{CLOSING}" in r.stdout
 
 
-def test_an_open_issue_number_that_is_not_a_number_fails_before_any_call(tmp_path):
+@pytest.mark.parametrize("listed", ["12 --repo evil/x", "12 open", "12 OPEN --repo evil/x", "x OPEN", "12 MERGED",
+                                    "12 OPEN\n13 OPEN", "1234567890 OPEN"])
+def test_an_open_issue_number_that_is_not_a_number_fails_before_any_call(tmp_path, listed):
+    """The lookup's answer must be exactly "<number> OPEN|CLOSED" (receipt-find): nothing else reaches a gh call."""
     env_over, jobs, _ = CASES["sent-day"]
-    r, calls, _, _ = _receipt(tmp_path, env_over, jobs, open_issue="12 --repo evil/x")
+    r, calls, _, _ = _receipt(tmp_path, env_over, jobs, open_issue=listed)
     assert r.returncode != 0 and len(calls) == 1 and calls[0].startswith("issue list ")
+    assert "::error::The receipt issue's number is not a number." in r.stdout
 
 
 def test_the_runbook_says_only_bot_comments_count():
@@ -851,7 +1001,7 @@ def test_a_run_that_is_not_an_armed_send_run_still_runs_the_closing_check(tmp_pa
                   NOTE_REASON="ok", **NO_OWN[case])
     r, _ = rec.run(over, f"{_shift(T, 1)} 06:00")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert rec.lines()[1:] == [f"FAILED for {T} {CLOSING}"]
+    assert rec.lines()[1:] == [f"FAILED for {T}{CLOSING}"]
 
 
 @pytest.mark.parametrize("extra", [{"GITHUB_RUN_ATTEMPT": "2"}, {"GITHUB_RUN_ATTEMPT": ""},
@@ -866,8 +1016,11 @@ def test_a_rerun_or_a_branch_run_posts_nothing_at_all(tmp_path, extra):
 
 # ------------------------------------------------------------- R2: a day with a line gets no second one
 @pytest.mark.parametrize("posted", [f"SENT: 3 email(s) for {DAY}", f"SENT for {DAY}: {ALREADY}",
+                                    f"SENT for {DAY} {CLAIMED}",
                                     f"NOTHING NEW for {DAY}: no new records on your lists",
-                                    f"FAILED for {DAY} at update / Collect (polite fetch, parse, verify)"])
+                                    f"FAILED for {DAY} at update / Collect (polite fetch, parse, verify)",
+                                    f"FAILED for {DAY}: sending is switched off (MORNING_NOTE_SEND)",
+                                    f"FAILED for {DAY}{CLOSING}"])
 @pytest.mark.parametrize("own", ["sent-day", "claimed", "update-fails-in-collect", "sent-zero-emails"])
 def test_a_day_that_already_has_a_line_gets_no_second_one(tmp_path, posted, own):
     env_over, jobs, _ = CASES[own]
@@ -903,7 +1056,9 @@ UPDATE_FAILS = dict(UPDATE_RESULT="failure", PUSH_RESULT="skipped", DEPLOY_RESUL
 SWITCH_FAILS = dict(NOTE_RESULT="failure", NOTE_STATUS="none", NOTE_EMAILS="0")
 
 
-@pytest.mark.parametrize("over,at,posts", [
+W = T                                             # a day from T on: R5 covers it, so a FAILED may wait
+FAILED_LINE = re.compile(r"^FAILED for ([0-9-]{10})( at |: )")
+WAITS = [
     (UPDATE_FAILS, "07:30", False),                                        # the note skipped, before 08:00
     (UPDATE_FAILS, "07:59", False),
     (UPDATE_FAILS, "08:00", True),                                         # at ARM_UNTIL: no later run can arm
@@ -914,21 +1069,40 @@ SWITCH_FAILS = dict(NOTE_RESULT="failure", NOTE_STATUS="none", NOTE_EMAILS="0")
     ({**SWITCH_FAILS, "NOTE_DELIVERED": ""}, "07:30", True),               # the job died before its outcome step
     ({**SWITCH_FAILS, "NOTE_DELIVERED": "No"}, "07:30", True),             # anything but exactly "no"
     ({"NOTE_RESULT": "cancelled", "NOTE_DELIVERED": ""}, "07:30", True),
-    ({"NOTE_RESULT": "failure", "NOTE_STATUS": "failed", "NOTE_EMAILS": "2", "NOTE_DATE": DAY,
+    ({"NOTE_RESULT": "failure", "NOTE_STATUS": "failed", "NOTE_EMAILS": "2", "NOTE_DATE": "D",
       "NOTE_DELIVERED": "yes"}, "05:00", True),                            # a partial day reads FAILED at once
-    ({"NOTE_STATUS": "sent", "NOTE_EMAILS": "0", "NOTE_DATE": DAY, "NOTE_DELIVERED": "yes"}, "05:00", True),
-])
+    ({"NOTE_STATUS": "sent", "NOTE_EMAILS": "0", "NOTE_DATE": "D", "NOTE_DELIVERED": "yes"}, "05:00", True),
+]
+
+
+def _on(over: dict, d: str) -> dict:
+    return _route(ARM_DAY=d, **{k: (d if v == "D" else v) for k, v in over.items()})
+
+
+@pytest.mark.parametrize("over,at,posts", WAITS)
 def test_a_failed_line_waits_until_no_later_run_can_send_the_day(tmp_path, over, at, posts):
     rec = Receipt(tmp_path, open_issue="12", jobs="FAIL")
-    r, calls = rec.run(_route(**over), f"{DAY} {at}")
+    r, calls = rec.run(_on(over, W), f"{W} {at}")
     assert r.returncode == 0, r.stdout + r.stderr
     posted = [c for c in calls if c.startswith(("issue comment", "issue create"))]
     assert len(posted) == (1 if posts else 0), calls
     if posts:
-        assert rec.lines()[-1].startswith(f"FAILED for {DAY} at ")
+        assert FAILED_LINE.match(rec.lines()[-1]).group(1) == W
     else:
-        assert f"FAILED for {DAY} at " in r.stdout and \
-            f": not posted yet; a later armed run may still send {DAY} before 08:00" in r.stdout
+        assert f"FAILED for {W}" in r.stdout and \
+            f": not posted yet; a later armed run may still send {W} before 08:00" in r.stdout
+
+
+@pytest.mark.parametrize("over,at,posts", WAITS)
+def test_before_t_a_failed_line_never_waits(tmp_path, over, at, posts):
+    """receipt/deferred-lost-before-T (security L2): R5 never checks a day before T, so a FAILED deferred there would
+    be lost when no later armed run comes; before T every FAILED is posted at once."""
+    assert DAY < T
+    rec = Receipt(tmp_path, open_issue="12", jobs="FAIL")
+    r, calls = rec.run(_on(over, DAY), f"{DAY} {at}")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert len([c for c in calls if c.startswith(("issue comment", "issue create"))]) == 1, calls
+    assert FAILED_LINE.match(rec.lines()[-1]).group(1) == DAY and "not posted yet" not in r.stdout
 
 
 def test_a_failed_line_for_an_earlier_day_is_posted_at_once(tmp_path):
@@ -947,9 +1121,9 @@ def test_closing_check_yesterday_with_no_line_gets_one_failed(tmp_path):
     rec = Receipt(tmp_path, open_issue="12")
     r, _ = rec.run({**UNARMED, "ARM_DAY": _shift(T, 1)}, f"{_shift(T, 1)} 01:00")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert rec.lines()[1:] == [f"FAILED for {T} {CLOSING}"]
+    assert rec.lines()[1:] == [f"FAILED for {T}{CLOSING}"]
     body = json.loads((rec.state / "comments.json").read_text())[-1]["body"]
-    assert body == f"FAILED for {T} {CLOSING}\n\nRun: https://github.com/o/r/actions/runs/77\n\n@gn0sh\n"
+    assert body == f"FAILED for {T}{CLOSING}\n\nRun: https://github.com/o/r/actions/runs/77\n\n@gn0sh\n"
     # and only once: the next run finds it
     r, calls = rec.run({**UNARMED, "ARM_DAY": _shift(T, 1)}, f"{_shift(T, 1)} 04:00")
     assert r.returncode == 0 and not [c for c in calls if c.startswith("issue comment")]
@@ -961,7 +1135,7 @@ def test_closing_check_covers_today_only_from_arm_until(tmp_path, at, want):
     rec = Receipt(tmp_path, open_issue="12")
     r, calls = rec.run({**UNARMED, "ARM_DAY": T}, f"{T} {at}")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert rec.lines()[1:] == [f"FAILED for {d} {CLOSING}" for d in want]
+    assert rec.lines()[1:] == [f"FAILED for {d}{CLOSING}" for d in want]
     if not want:
         assert calls == []                      # yesterday is before T, today still open: nothing to check
 
@@ -971,7 +1145,7 @@ def test_closing_check_posts_yesterday_then_today_each_once(tmp_path):
     for at in ("09:00", "14:00"):
         r, _ = rec.run({**UNARMED, "ARM_DAY": _shift(T, 1)}, f"{_shift(T, 1)} {at}")
         assert r.returncode == 0, r.stdout + r.stderr
-    assert rec.lines()[1:] == [f"FAILED for {T} {CLOSING}", f"FAILED for {_shift(T, 1)} {CLOSING}"]
+    assert rec.lines()[1:] == [f"FAILED for {T}{CLOSING}", f"FAILED for {_shift(T, 1)}{CLOSING}"]
 
 
 @pytest.mark.parametrize("at", [f"{_shift(T, -1)} 09:00", f"{_shift(T, -1)} 23:59", f"{T} 00:00", f"{T} 07:00"])
@@ -990,7 +1164,7 @@ def test_closing_check_counts_no_comment_but_github_actions_own(tmp_path, user):
     rec = Receipt(tmp_path, open_issue="12", comments=[(user, f"SENT: 4 email(s) for {T}\n\n@gn0sh", f"{T}T12:00:00Z")])
     r, _ = rec.run({**UNARMED, "ARM_DAY": _shift(T, 1)}, f"{_shift(T, 1)} 01:00")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert rec.lines()[-1] == f"FAILED for {T} {CLOSING}"
+    assert rec.lines()[-1] == f"FAILED for {T}{CLOSING}"
 
 
 def test_an_issue_opened_by_someone_else_is_not_read_as_a_line(tmp_path):
@@ -999,7 +1173,7 @@ def test_an_issue_opened_by_someone_else_is_not_read_as_a_line(tmp_path):
     (rec.state / "issue.json").write_text(json.dumps({**issue, "user": {"login": "someone", "type": "User"}}))
     r, _ = rec.run({**UNARMED, "ARM_DAY": _shift(T, 1)}, f"{_shift(T, 1)} 01:00")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert json.loads((rec.state / "comments.json").read_text())[-1]["body"].startswith(f"FAILED for {T} {CLOSING}")
+    assert json.loads((rec.state / "comments.json").read_text())[-1]["body"].startswith(f"FAILED for {T}{CLOSING}")
 
 
 @pytest.mark.parametrize("fail", ["comments", "body"])
@@ -1129,14 +1303,17 @@ def test_day_3_after_t_a_0100_run_fails_in_update_and_a_0400_run_sends(tmp_path)
     assert sim.day(d) == [f"SENT: 2 email(s) for {d}"]
 
 
+PARTIAL = "deliver stopped on an error in a mail provider call or the clock (deliver: failed, 2 emails created)"
+
+
 def test_day_4_a_partial_0100_run_then_a_0710_run_ends_published(tmp_path):
     sim, d = Day(tmp_path), T
     sim.run(f"{d} 01:00", f"{d} 02:10", "partial 2")
-    assert len(sim.day(d)) == 1 and sim.day(d)[0].startswith(f"FAILED for {d} at note / ")
+    assert sim.day(d) == [f"FAILED for {d}: {PARTIAL}"]
     _, r, _ = sim.run(f"{d} 07:10", f"{d} 08:50", "published")
     assert f"receipt for {d} already posted" in r.stdout
     sim.run(f"{_shift(d, 1)} 09:00", f"{_shift(d, 1)} 10:00", "sent 1")
-    assert len(sim.day(d)) == 1 and sim.day(d)[0].startswith(f"FAILED for {d} at note / ")
+    assert sim.day(d) == [f"FAILED for {d}: {PARTIAL}"]
 
 
 def test_day_5_every_run_unarmed_or_failing_before_deliver(tmp_path):
@@ -1147,11 +1324,11 @@ def test_day_5_every_run_unarmed_or_failing_before_deliver(tmp_path):
     assert sim.day(d) == []                                                  # nothing before 08:00
     arm, _, _ = sim.run(f"{d} 09:10", f"{d} 10:50", "sent 2")                # unarmed: its note never runs
     assert arm["send"] == "false"
-    assert sim.day(d) == [f"FAILED for {d} {CLOSING}"]                        # one FAILED from the next run
+    assert sim.day(d) == [f"FAILED for {d}{CLOSING}"]                        # one FAILED from the next run
     _, _, calls = sim.run(f"{d} 15:00", f"{d} 16:30", "sent 2")
     assert not [c for c in calls if c.startswith(("issue comment", "issue create"))]   # none from the run after
     sim.run(f"{_shift(d, 1)} 01:00", f"{_shift(d, 1)} 02:30", "sent 1")
-    assert sim.day(d) == [f"FAILED for {d} {CLOSING}"]
+    assert sim.day(d) == [f"FAILED for {d}{CLOSING}"]
     assert sim.day(_shift(d, 1)) == [f"SENT: 1 email(s) for {_shift(d, 1)}"]
 
 
@@ -1159,7 +1336,8 @@ def test_day_6_a_0750_run_ends_missed_at_1005(tmp_path):
     sim, d = Day(tmp_path), T
     arm, _, _ = sim.run(f"{d} 07:50", f"{d} 10:05", "missed")
     assert arm == {"send": "true", "day": d}
-    assert len(sim.day(d)) == 1 and sim.day(d)[0].startswith(f"FAILED for {d} at note / ")
+    assert sim.day(d) == [f"FAILED for {d}: it was past the latest send time, and a note is never sent late (deliver: "
+                          "missed, 0 emails created)"]
     sim.run(f"{d} 13:07", f"{d} 14:30", "sent 1")
     sim.run(f"{_shift(d, 1)} 01:00", f"{_shift(d, 1)} 02:00", "sent 1")
     assert len(sim.day(d)) == 1
