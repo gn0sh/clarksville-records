@@ -11,12 +11,17 @@
 **Backlog (Nov 17):** confirm the CI Tests step time on the next daily run after PR #30; GitHub's scheduled trigger fires late or not at all (Nov 16 ran 19:29 UTC; Nov 17 none by 09:26): consider a backup check; low follow-up schema-memo/digest-alias (key the schema memo on parsed JSON only; unreachable today).
 
 ## Waiting on the CEO
-- None open (Nov 19 9:30 PM CT; cutover merged). Next ask: MORNING_NOTE_SEND (Brian sets it himself, hard stop), V1'' probe PASSED Nov 21 6:02 PM CT (main ee4af9f).
+- None open (Nov 30 1:40 PM CT). Next ask: the PR #98 merge line, after FX11 reviews pass, sent after 10:00 CT on Nov 30 or Dec 1 (before T = 2026-12-02).
 
-## Permanent morning clock (ADR 0015, PR #98), 2026-11-27
-- Stage: reviewed (code approve, security OK, QA pass with minor). Merge via merge-reviewed.ps1 on Sun Nov 29 after 10:00 CT, before cutoff_from 2026-11-30 (FX5), PC clock on. 14-day measurement counts from 2026-11-30.
-- clock/ family: 4 hits (cutoff-le-arm-from at 4th; architect re-plan e36e14c).
-- Follow-ups (not blocking): FX4 outside watcher (gnosh-uptime build-info age); FX9 partial-send visibility (runbook + clock-report flag; report skips unfinished today); V1 protect-main repo-level secrets check; full-repo ruff 131 errors pre-existing.
+## Permanent morning clock (ADR 0015, PR #98), updated 2026-11-30
+- PR #108 (morning-note reliability: receipt, by-id tags, tests off the note path) MERGED 2026-11-30 ~1:40 PM CT as 580cc987 (rule suite 5465569720 bypass) via merge-reviewed.ps1 on the big PC.
+- #98 was put on top of #108 by a merge (not a rebase), then main merged in with `-s ours` (main's tree equals the #108 head already merged here). Branch claude/permanent-clock-on-108, fast-forwarded into claude/permanent-clock.
+- Switch day T (`morning_note.cutoff_from`) moved to 2026-12-02 (FX5): merge on Nov 30 or Dec 1 after 10:00 CT. Before T the 03:07 PC run is unarmed; the day's note comes only from a run that starts 07:00 to 08:00.
+- Receipt clash found in the merge: #108's receipt assumed only the 03:07 dispatch sends. Fixed by ADR 0015 Amendment R / invariant I-receipt (0452dcf) and FX9/FX10 (9aa9fa0): one line per site day (SENT / NOTHING NEW / FAILED), armed scheduled runs post, a later run on a reported day posts nothing, already-sent reads SENT, FAILED waits until 08:00, closing check turns silence into FAILED, deadline 10:30 from T. No catch-up send (Brian). Assumption: with MORNING_NOTE_SEND off or deploy locked, every day from T reads FAILED (switched off is worth seeing).
+- Full suite at 9aa9fa0: 9570 passed, 604 skipped. 7-day replay: no FAIL. pwsh tests not run in cloud.
+- Next: FX11 fresh code + security reviews and QA at the new head, then FX12 (transition day) and Brian's merge line.
+- clock/ family: 4 hits. New key proposed: receipt/multi-run-one-day (design finding at merge, not a review hit).
+- Follow-ups (not blocking): FX4 outside watcher (gnosh-uptime build-info age); FX13 clock-report partial-day flag (was "FX9 partial-send"); V1 protect-main repo-level secrets check; full-repo ruff errors pre-existing.
 
 ## Problem keys (Nov 16-18)
 - Nov 21: v1pp-probe/job-log-unreadable CLOSED (root cause: gh 2.104 refuses job logs containing escape sequences; fix v1pp-probe/log-read-escape-flag, PR #82; try 4 PASS).
@@ -31,6 +36,12 @@
 ## Run ledger
 | Date | Role | Model/effort | Task | Outcome |
 |---|---|---|---|---|
+| 2026-11-30 | code-reviewer | opus/high | PR #108 at ce5ac8b (+ delta b0738f8f) | approve (4 should-fix, 3 nits; render/slug-echo-unverified fixed) |
+| 2026-11-30 | security-engineer | opus/high | PR #108 delta dc04ca9...ce5ac8b5 | OK with follow-ups (N1 low receipt/unlock-left-open) |
+| 2026-11-30 | manager | n/a | PR #108 merge (big PC, merge-reviewed.ps1) | merged 580cc987 (rule suite 5465569720 bypass) |
+| 2026-11-30 | backend-engineer | opus/high | merge #108 into #98, T to 2026-12-02 | done (cb4754c; 9481 passed) |
+| 2026-11-30 | software-architect | opus/high | receipt vs armed clock: Amendment R, I-receipt, FX9-FX13 | done (0452dcf) |
+| 2026-11-30 | backend-engineer | opus/high | FX9 receipt + FX10 docs | done (9aa9fa0; 9570 passed) |
 | 2026-11-27 | software-architect | opus/high | ADR 0015 permanent clock + tasks | done (d539474) |
 | 2026-11-27 | backend-engineer | opus/high | T1 midnight cutoff | done (005bf4e) |
 | 2026-11-27 | devops-engineer | opus/high | T2 workflow + T4 clock-report | done (8c921b2) |
