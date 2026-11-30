@@ -74,7 +74,7 @@ top=$(git rev-parse --show-toplevel 2>/dev/null) || refuse "run this inside the 
 cd "$top" || refuse "could not enter $top"
 # origin is this repository (national-setup/origin-not-pinned): git fetches main's pin and pushes the seed to origin,
 # while gh reads and writes $repo, so every fetch and push URL (insteadOf and pushInsteadOf expanded) must be it
-origin_re='^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)gn0sh/clarksville-records(\.git)?/?$'
+origin_re='^(git@github\.com:|https://github\.com/|ssh://git@github\.com/)gn0sh/clarksville-records(\.git)?/?$'
 for how in 'fetch URL' 'push URL'; do
   if [ "$how" = 'push URL' ]; then urls=$(git remote get-url --push --all origin 2>/dev/null); else urls=$(git remote get-url --all origin 2>/dev/null); fi \
     && [ -n "$urls" ] || refuse "this checkout has no remote origin: run this in a clone of github.com/$repo"

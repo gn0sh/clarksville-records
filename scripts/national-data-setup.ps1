@@ -104,7 +104,7 @@ $top = [string]$script:gitOut[0]
 try { Set-Location -LiteralPath $top -ErrorAction Stop } catch { Refuse "could not enter $top" }
 # origin is this repository (national-setup/origin-not-pinned): git fetches main's pin and pushes the seed to origin,
 # while gh reads and writes $repo, so every fetch and push URL (insteadOf and pushInsteadOf expanded) must be it
-$originRe = '^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)gn0sh/clarksville-records(\.git)?/?$'
+$originRe = '^(git@github\.com:|https://github\.com/|ssh://git@github\.com/)gn0sh/clarksville-records(\.git)?/?$'
 foreach ($how in @('fetch URL', 'push URL')) {
     if ($how -ceq 'fetch URL') { $ok = GitDo @('remote', 'get-url', '--all', 'origin') } else { $ok = GitDo @('remote', 'get-url', '--push', '--all', 'origin') }
     if (-not $ok -or $script:gitOut.Count -lt 1) { Refuse "this checkout has no remote origin: run this in a clone of github.com/$repo" }
