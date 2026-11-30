@@ -52,7 +52,7 @@ WORKFLOW = "daily-update.yml"
 # The arm window, the promise and the send bound. tests/test_clock_report.py keeps these equal to config/site.yml
 # (morning_note.cutoff, cutoff_from, sender.latest_send), sitegen.morning.LEGACY_CUTOFF and the arm job's ARM_UNTIL.
 CUTOFF = time(0, 0)
-CUTOFF_FROM = date(2026, 11, 30)    # T, the switch day
+CUTOFF_FROM = date(2026, 12, 2)     # T, the switch day
 LEGACY_CUTOFF = time(7, 0)
 ARM_UNTIL = time(8, 0)
 ON_TIME_BY = time(6, 55)        # emails are scheduled for max(send_at 07:00, now + 5 min)

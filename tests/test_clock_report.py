@@ -340,17 +340,18 @@ def test_a_sent_line_without_a_count_is_not_a_send():
 
 
 def test_before_the_switch_day_a_run_is_derived_armed_only_from_07_to_08():
-    """Nov 27 (before T = 2026-11-30): cut(D) is the legacy 07:00; from T on it is 00:00."""
-    assert cr.cut_for(datetime(2026, 11, 29, tzinfo=timezone.utc).date()).strftime("%H:%M") == "07:00"
+    """Nov 27 and Dec 1 (before T = 2026-12-02): cut(D) is the legacy 07:00; from T on it is 00:00."""
+    assert cr.cut_for(datetime(2026, 12, 1, tzinfo=timezone.utc).date()).strftime("%H:%M") == "07:00"
     fx = {"runs": [_run(40, "schedule", _line(37, 2), "2026-11-27T08:40:00Z"),     # 02:40 CST
                    _run(41, "schedule", _line(37, 6), "2026-11-27T12:59:00Z"),     # 06:59
                    _run(42, "schedule", _line(37, 6), "2026-11-27T13:00:00Z"),     # 07:00
                    _run(43, "schedule", _line(37, 6), "2026-11-27T13:59:00Z"),     # 07:59
                    _run(44, "schedule", _line(37, 6), "2026-11-27T14:00:00Z"),     # 08:00
-                   _run(45, "schedule", _line(37, 2), "2026-11-30T06:00:00Z")],    # T 00:00 CST
+                   _run(46, "schedule", _line(37, 2), "2026-12-01T06:00:00Z"),     # T-1 00:00 CST
+                   _run(45, "schedule", _line(37, 2), "2026-12-02T06:00:00Z")],    # T 00:00 CST
           "jobs": {}, "logs": {}}
-    runs = {r.id: r.armed for d in _days(fx, 4, "2026-11-30 12:00").values() for r in d.runs}
-    assert runs == {40: False, 41: False, 42: True, 43: True, 44: False, 45: True}
+    runs = {r.id: r.armed for d in _days(fx, 6, "2026-12-02 12:00").values() for r in d.runs}
+    assert runs == {40: False, 41: False, 42: True, 43: True, 44: False, 45: True, 46: False}
 
 
 def test_unreadable_run_data_exits_2_with_one_line(tmp_path, capsys):

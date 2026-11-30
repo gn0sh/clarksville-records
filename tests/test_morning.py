@@ -185,7 +185,7 @@ def test_window_across_a_dst_change(d, hours, start, end, inside):
 
 
 # ------------------------------------------------------------------ the midnight cutoff from a switch day (ADR 0015 decision 5)
-T = date(2026, 11, 30)                     # config/site.yml morning_note.cutoff_from as shipped by the switch PR
+T = date(2026, 12, 2)                      # config/site.yml morning_note.cutoff_from as shipped by the switch PR
 CHI = "America/Chicago"
 
 
@@ -222,9 +222,9 @@ def test_shipped_cutoff_is_midnight_from_the_switch_day():
 def test_window_before_on_and_after_the_switch_day():
     stamps = {d: tuple(morning._stamp(x) for x in morning.window(d, "00:00", CHI, T))
               for d in (T - timedelta(days=1), T, T + timedelta(days=1))}
-    assert stamps == {date(2026, 11, 29): ("2026-11-28T07:00-06:00", "2026-11-29T07:00-06:00"),
-                      date(2026, 11, 30): ("2026-11-29T07:00-06:00", "2026-11-30T00:00-06:00"),
-                      date(2026, 12, 1): ("2026-11-30T00:00-06:00", "2026-12-01T00:00-06:00")}
+    assert stamps == {date(2026, 12, 1): ("2026-11-30T07:00-06:00", "2026-12-01T07:00-06:00"),
+                      date(2026, 12, 2): ("2026-12-01T07:00-06:00", "2026-12-02T00:00-06:00"),
+                      date(2026, 12, 3): ("2026-12-02T00:00-06:00", "2026-12-03T00:00-06:00")}
     # a string switch day (as config/site.yml gives it) and a date are the same rule
     assert morning.window(T, "00:00", CHI, T.isoformat()) == morning.window(T, "00:00", CHI, T)
     # no switch day: the cutoff on every day (the rule before ADR 0015, with 07:00)
@@ -307,7 +307,8 @@ def test_digest_written_after_the_switch_keeps_the_days_before_it(tmp_path):
     out = {}
     for name, cfg in (("new", copy.deepcopy(config.SITE)), ("old", legacy_config())):
         docs, first = clock_records(cfg)
-        morning.write(tmp_path / name, T + timedelta(days=1), docs, first, cfg, data_as_of="2026-12-01")
+        morning.write(tmp_path / name, T + timedelta(days=1), docs, first, cfg,
+                      data_as_of=(T + timedelta(days=1)).isoformat())
         out[name] = tmp_path / name / morning.FOLDER
     for back in range(config.SITE["morning_note"]["keep_days"]):
         d = T + timedelta(days=1 - back)
@@ -325,7 +326,8 @@ def test_sender_rehearsal_lists_each_record_once_across_the_switch_day(tmp_path,
     monkeypatch.setattr(config, "SITE_CONFIG_PATH", off)
     docs, first = clock_records(config.SITE)
     site_dir = tmp_path / "site"
-    morning.write(site_dir, T + timedelta(days=1), docs, first, config.SITE, data_as_of="2026-12-01")
+    morning.write(site_dir, T + timedelta(days=1), docs, first, config.SITE,
+                  data_as_of=(T + timedelta(days=1)).isoformat())
     seen: dict[str, list[date]] = {}
     for d in (T - timedelta(days=1), T, T + timedelta(days=1)):
         assert main(["plan", "--date", d.isoformat(), "--site", str(site_dir), "--out", str(tmp_path / "o"),
