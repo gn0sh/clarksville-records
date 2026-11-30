@@ -732,9 +732,11 @@ Notes for the security review (each is a judgment call unless marked):
   job's 15-minute timeout and the 07:00 to 10:00 window. Tests: `test_a_190_edition_day_is_sent_whole_with_the_
   shipped_limits` (both modes, each edition once, a second run sends nothing) and `test_a_busy_day_cut_off_part_
   way_is_finished_by_a_rerun_without_sending_twice`. **Run-time budget (sender/run-time-budget):** 2 listings, 1
-  request per email and 2 per stamped recipient, so at both caps (2 + 400 + 2 x 1000) x 0.2 s = 8 minutes, inside
-  the job's 15; the test asserts it from the workflow file and the client's pace. `max_recipients` was 2000
-  (about 14 minutes); the free plan stops at 100 subscribers anyway.
+  request per email and 3 per recipient (read by id, re-read, stamp), each taking the longer of the client's 0.2 s
+  pace and its round trip. At the free plan's 100 subscribers that is about 400 requests, under 3 minutes even at
+  0.4 s each. At both caps (2 + 400 + 3 x 1000) it is about 11 minutes only at 0.2 s; at a 0.4 s round trip about
+  23, past the job's 15, so measure the round trip before a list of a few hundred (sender/buttondown.py
+  MAX_SUBSCRIBERS). The tests assert both from the workflow file and the client's pace. `max_recipients` was 2000.
 - **Review fixes (2026-11-17, review of a23427e; branch `r2-note-fix`):**
   - *audience/stamp-rerun-false-stray (L1):* the stray check (`_strays`) skips a holder whose held edition is
     already created (`done`: a re-run after a stamped subscriber changed lists) or has nobody to mail this run. A

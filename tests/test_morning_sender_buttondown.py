@@ -959,3 +959,23 @@ def test_settings_host_and_adapter_host_agree():
     assert bd.API_BASE == f"https://{settings_mod.PROVIDER_HOSTS['buttondown']}{settings_mod.API_PATH}"
     assert settings_mod.load(ROOT / "config" / "site.yml").api_base == bd.API_BASE
     assert dataclasses.is_dataclass(settings_mod.Settings)
+
+
+# ------------------------------------------------------------------ sender/run-time-budget (fresh review, nit 5)
+def test_the_run_time_budget_counts_the_round_trip():
+    """sender/run-time-budget: the budget comment said 11 minutes at every cap from the 0.2 s pace alone. With a
+    0.4 s round trip the free plan's 100 subscribers still fit the note job's timeout; the caps do not, and the
+    comments in sender/buttondown.py and config/site.yml say so instead of promising they do."""
+    import yaml
+    wf = yaml.safe_load((ROOT / ".github" / "workflows" / "daily-update.yml").read_text(encoding="utf-8"))
+    limit = wf["jobs"]["note"]["timeout-minutes"] * 60
+    requests = lambda subs, editions: 2 + editions + 3 * subs                  # noqa: E731
+    took = lambda n, rtt: n * max(bd.MIN_INTERVAL, rtt)                 # noqa: E731
+    assert took(requests(100, 100), 0.4) < limit / 4                            # the free plan: room to spare
+    assert took(requests(bd.MAX_SUBSCRIBERS, 400), 0.4) > limit        # the caps at 0.4 s: they do not fit
+    src = (ROOT / "sender" / "buttondown.py").read_text(encoding="utf-8")
+    site = (ROOT / "config" / "site.yml").read_text(encoding="utf-8")
+    for text in (src, site):
+        assert "round trip" in text and "about 23" in text
+    assert "x 0.2 s = about 11 minutes" not in src and "x 0.2 s = about 11 minutes, inside" not in site
+

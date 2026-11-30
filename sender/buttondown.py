@@ -61,9 +61,14 @@ MIN_INTERVAL = 0.2              # seconds between two requests: at most 5 a seco
 MAX_RESPONSE = 16_000_000       # bytes in one answer; more is not a page we asked for
 MAX_PAGES = 2_000               # pages in one listing; more fails the run (it would not be cut short silently)
 # sender/listing-tags-empty: subscribers() reads each listed subscriber by id, one request each. More listed rows than
-# this fails the run before any of those reads. It is config max_recipients (1000; the free plan stops at 100), and
-# keeps the run-time budget (sender/run-time-budget) inside the note job's 15 minutes: at every cap
-# (2 listings + 400 emails + 3 x 1000 subscriber requests: read by id, re-read, stamp) x 0.2 s = about 11 minutes.
+# this fails the run before any of those reads. It is config max_recipients (1000; the free plan stops at 100).
+# Run-time budget (sender/run-time-budget), against the note job's 15 minutes: a run makes about 2 listing pages,
+# one create per edition and 3 requests per subscriber (read by id, re-read, stamp), each taking the longer of
+# MIN_INTERVAL and its round trip. At the free plan's 100 subscribers (at most 100 editions): about 400 requests,
+# under 3 minutes even at 0.4 s each. At this cap (1000 subscribers, 400 editions): about 3,400 requests, which is
+# 11 minutes only if every answer comes within 0.2 s; at a 0.4 s round trip it is about 23 minutes and the job's
+# timeout stops the run part way. So the cap is a hard stop on the listing, not a promise that 1000 fit: before the
+# list nears a few hundred subscribers (a paid plan), measure the round trip and lower this or raise the timeout.
 MAX_SUBSCRIBERS = 1_000
 DEFAULT_RETRY = 5.0             # seconds, when a 429 carries no Retry-After we can read
 USER_AGENT = "daylight-morning-note"

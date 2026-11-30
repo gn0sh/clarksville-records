@@ -225,8 +225,11 @@ morning_note:
     # editions, so 80 would have sent nothing. 400 is about twice that. Basis (architecture "max_editions"):
     # Buttondown's documented 600 requests a minute (the client paces 5 a second), and no per-day email limit in
     # the docs read or the probe. Run time (sender/run-time-budget): 2 listings, an email per edition and 3
-    # requests (read by id, sender/listing-tags-empty; re-read; stamp) per recipient, so at both caps
-    # (2 + 400 + 3 x 1000) x 0.2 s = about 11 minutes, inside the note job's 15. max_recipients was 2000 (about 14 minutes); the free plan stops at 100 subscribers.
+    # requests (read by id, sender/listing-tags-empty; re-read; stamp) per recipient, each taking the longer of the
+    # client's 0.2 s pace and its round trip. At the free plan's 100 subscribers: about 400 requests, under 3 minutes
+    # even at 0.4 s each. At both caps, (2 + 400 + 3 x 1000) requests are about 11 minutes only at 0.2 s each; at a
+    # 0.4 s round trip about 23, past the note job's 15 (sender/buttondown.py MAX_SUBSCRIBERS: measure before a list
+    # of a few hundred). max_recipients was 2000.
     max_editions: 400
     max_recipients: 1000
     canary_only: false       # Brian, 2026-11-16: no canary week; every confirmed subscriber. true: only the ids in the note job's MORNING_NOTE_CANARY_IDS secret; none listed: nobody

@@ -194,12 +194,14 @@ def test_a_190_edition_day_is_sent_whole_with_the_shipped_limits(plan, mode):
         assert sorted(len(ids) for _, ids in fake.sent_drafts) == [1] * 190
     # sender/run-time-budget: the run fits the note job. Every request at the client's pace (buttondown.py
     # MIN_INTERVAL, read from the file: this suite never imports the client): the busy day in under half the
-    # timeout, and a run at both caps (2 listings, 1 request per email, 2 per stamped recipient) inside it
+    # timeout, and a run at both caps (2 listings, 1 request per email, 3 per recipient: read by id, re-read, stamp)
+    # inside it at that pace only (with a 0.4 s round trip the caps do not fit: test_morning_sender_buttondown.py
+    # test_the_run_time_budget_counts_the_round_trip)
     pace = float(re.search(r"(?m)^MIN_INTERVAL = ([0-9.]+)", (ROOT / "sender" / "buttondown.py").read_text()).group(1))
     job = yaml.safe_load((ROOT / ".github" / "workflows" / "daily-update.yml").read_text(encoding="utf-8"))
     budget = job["jobs"]["note"]["timeout-minutes"] * 60 / 2
     assert pace > 0 and len(fake.calls) * pace < budget
-    assert (2 + shipped.max_editions + 2 * shipped.max_recipients) * pace < budget * 2
+    assert (2 + shipped.max_editions + 3 * shipped.max_recipients) * pace < budget * 2
     again, _ = go(plan, fake, s=settings(mode=mode))
     assert (again.status, again.editions, len(fake.created)) == ("sent", 0, 190)      # never twice
 
