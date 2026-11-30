@@ -522,9 +522,14 @@ def test_a_refused_comment_on_the_locked_issue_unlocks_comments_once_and_relocks
 
 def test_a_comment_refused_twice_fails_the_step_loudly(tmp_path):
     env_over, jobs, _ = CASES["sent-day"]
-    r, calls, _, _ = _receipt(tmp_path, env_over, jobs, open_issue="12", refuse_comments=2)
+    r, calls, body, _ = _receipt(tmp_path, env_over, jobs, open_issue="12", refuse_comments=2)
     assert r.returncode != 0
     assert [c.split(" ")[0:2] for c in calls].count(["issue", "comment"]) == 2
+    # receipt/unlock-left-open (security delta N1): the issue unlocked for the retry is locked again before the exit
+    comment = f"issue comment 12 --repo o/r --body-file {body}"
+    assert calls[1:] == ["api repos/o/r/issues/12 --jq .locked", comment, "api -X DELETE repos/o/r/issues/12/lock --silent",
+                         comment, "api -X PUT repos/o/r/issues/12/lock --silent"]
+    assert "::error::The receipt comment on issue #12 was refused twice; it is locked again." in r.stdout
 
 
 @pytest.mark.parametrize("open_issue,locked", [("", "true"), ("12", "false"), ("12", "")])

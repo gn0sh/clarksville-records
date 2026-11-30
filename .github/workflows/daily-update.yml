@@ -2079,7 +2079,8 @@ jobs:
   # "SENT" line. It is locked when created (and locked again if found unlocked): on a locked issue only people with
   # write or triage access and this job's token (issues: write) can comment, and only github-actions[bot] comments
   # count (runbook docs/ops/morning-note.md). Should GitHub ever refuse the bot's comment on the locked issue, the step
-  # unlocks it for that one comment and locks it again, so the receipt is never lost to the lock.
+  # unlocks it for that one comment and locks it again, so the receipt is never lost to the lock; refused again, it
+  # locks it again and fails (receipt/unlock-left-open).
   receipt:
     needs: [gate, update, tests, push, deploy, note]
     if: >-
@@ -2197,7 +2198,9 @@ jobs:
             if ! gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file "$body"; then
               echo "::warning::The comment on the locked receipt issue #$open was refused; unlocking it for this one comment."
               gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$open/lock" --silent || true
-              gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file "$body"
+              # receipt/unlock-left-open (security delta N1): refused again, the issue is locked before the step fails
+              gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file "$body" \
+                || { echo "::error::The receipt comment on issue #$open was refused twice; it is locked again."; lock "$open"; exit 1; }
               lock "$open"
             fi
           fi
