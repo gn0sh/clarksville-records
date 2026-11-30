@@ -1,0 +1,22 @@
+# Code review: claude/project-thread-c8hg80 @ ce5ac8b vs main 772552d
+Reviewer: code-reviewer (opus/high, fresh, independent), 2026-11-30. Verdict: APPROVE (no must-fix; 4 should-fix, 3 nits).
+
+Checked: deliver.run claim/held/done/stamps and every exit code; Buttondown.subscribers() by-id reads (404, duplicates,
+cap, 429 inside a by-id read vs the listing); audience-check read-only guarantee; every job's needs/if in
+daily-update.yml (no path skips the note or the receipt wrongly; tests job off the note path and still opens its issue;
+exact MORNING_NOTE_SEND); privacy step (pytest pinned, 5 ids exist, reads build/site); plan "unselectable"; L1 rule.
+Tests: 9 note-path files, 1560 passed, 1 failed (finding 3; passes alone).
+
+1. should-fix render/slug-echo-unverified (most serious): sender/deliver.py _check_echo fails an edition when the create
+   answer's slug differs or is null; nothing shows Buttondown echoes the slug. Would take every edition back to a draft
+   and leave the day "held". Fix: drop slug from the echo check; note "Unverified: slug echo" in platform-facts.md.
+2. should-fix receipt/sent-zero-false-failed: deliver ends `sent` with 0 emails when no subscriber's shape gets an
+   edition; the receipt says FAILED. Fix: a distinct status (none-due) mapped to NOTHING NEW.
+3. should-fix tests/env-leak-note-replay: scripts/note-replay.py:395 os.environ.update(BUILD_ENV) in-process leaks into
+   later tests (test_launch_overrides_are_read_from_the_environment fails after test_note_replay). Fix: child env only.
+4. should-fix ci-test/no-step-timeout: full-suite step has no timeout-minutes; a hang hits the 180-min job timeout and the
+   failure issue may never open. Fix: timeout-minutes: 100.
+5. nit sender/run-time-budget: budget ignores network latency (1000 subs at ~0.4 s ≈ 23 min > 15). Fine at free-plan 100.
+6. nit receipt/lock-fallback-unlocked: same as security N1.
+7. nit privacy-gate/data-precondition: tests/test_site_raw_leaks.py preconditions (`assert raw`) now gate the note on a
+   day with no unmatched names. Same at base; consider skip + issue.
