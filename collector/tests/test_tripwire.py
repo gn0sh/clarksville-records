@@ -639,7 +639,8 @@ def test_the_tripwire_runs_after_the_build_and_holds_deploy():
     assert step["id"] == "tripwire" and step["if"] == "success()" and "continue-on-error" not in step
     assert step["env"] == {"SEED": "${{ needs.gate.outputs.seed }}"}
     names = UPDATE_NAMES
-    assert names.index("Tests (full suite, about 12 min, default settings)") < names.index(TRIPWIRE_STEP)
+    # the full suite moved to the tests job (PR #107); the real-data privacy tests still run before the tripwire (M1)
+    assert names.index("Site checks") < names.index("Privacy tests on this run's data") < names.index(TRIPWIRE_STEP)
     assert names.index(TRIPWIRE_STEP) < names.index(BUILD_INFO_STEP) < names.index("Upload Pages artifact")
     assert names.index(TRIPWIRE_STEP) < names.index("Upload refreshed data")   # the push still happens (data kept)
     assert WF["jobs"]["update"]["outputs"]["held"] == "${{ steps.tripwire.outputs.held }}"
