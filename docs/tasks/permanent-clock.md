@@ -138,7 +138,7 @@ the human per the loop limit if this re-plan's fix also fails twice.
 | FX6 Reviews and QA | code-reviewer and security-engineer (opus/high, **fresh** reviews: the fix touches CI and the send path), then qa-engineer | the fix commit SHA | FX1 to FX3 | after them |
 
 ### FX1 (devops-engineer)
-- `arm` env: `SITE_TZ`, `CUTOFF: "00:00"`, `CUTOFF_FROM: "2026-11-30"`, `LEGACY_CUTOFF: "07:00"`, `ARM_UNTIL: "08:00"`;
+- `arm` env: `SITE_TZ`, `CUTOFF: "00:00"`, `CUTOFF_FROM: "2026-12-02"`, `LEGACY_CUTOFF: "07:00"`, `ARM_UNTIL: "08:00"`;
   drop `ARM_FROM`. Bash: one `date` read gives `day` and `hm`; `cut = CUTOFF` if `day >= CUTOFF_FROM` (ISO dates,
   `LC_ALL=C` compare) else `LEGACY_CUTOFF`; `send=true` iff `cut <= hm < ARM_UNTIL`. Validate `CUTOFF_FROM` as
   `YYYY-MM-DD` and both cuts `< ARM_UNTIL`, else exit 1 as now. Keep the log format `arm window [<cut>, <until>):
@@ -183,7 +183,7 @@ the human per the loop limit if this re-plan's fix also fails twice.
   silent schedule only while dispatched runs still happen; a disabled workflow needs FX4.
 - `docs/ops/morning-note.md` l.404: 09:07 UTC becomes the current lines. The 13:07 line is a send line like the
   others (it arms when it starts before 08:00 site time), not "backstop only".
-- Write T in one place: docs say "the switch day (`morning_note.cutoff_from`, currently 2026-11-30)" instead of
+- Write T in one place: docs say "the switch day (`morning_note.cutoff_from`, currently 2026-12-02)" instead of
   fixed Nov 29/30 (`docs/architecture/morning-note.md` l.26, `docs/ops/morning-clock.md` l.63).
 - Runbook: before T, the note goes only from a run that starts 07:00 to 08:00 site time (the PC clock's 03:07 run
   skips it); the merge rule from FX5.
@@ -199,7 +199,8 @@ gnosh-uptime shows a stale build-info opens the usual outage issue and a fresh o
 ### FX5 (manager, at merge)
 Run `TZ=America/Chicago date '+%F %H:%M'` right before merging. Merge only when the date is before
 `morning_note.cutoff_from` and the time is after 10:00 (a schedule edit drops that day's pending runs). The plan:
-Sun 2026-11-29 after 10:00 CT, which keeps T = 2026-11-30 = merge day + 1. With FX1's guard, a merge on any earlier
+Mon 2026-11-30 or Tue 2026-12-01 after 10:00 CT, on top of PR #108, with T = 2026-12-02 (> the merge's site date,
+invariant part 4; moved from 2026-11-30 when the merge slipped). With FX1's guard, a merge on any earlier
 day is also safe (those days send only from a run starting 07:00 to 08:00, else the alarm). On or after T 00:00,
 move T to the merge day + 1 in `config/site.yml` and the `arm` env together (the pin test fails if only one moves),
 and re-run the suite, before merging.

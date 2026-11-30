@@ -145,7 +145,7 @@ Consumers (each relies on it; the fix tasks FX1 to FX5 change or test each):
 | `sender/deliver.py` wrong-date, `latest_send`, `_claim`, `plan_digest` | 1, 2 | holds; exit-0 outcomes (F3) are an accepted gap, see "Review of PR #98" | none |
 | `sender/plan.py` `today()`, `sender plan` (builds plan D from `window(D)` with the commit's config) | 3, 4 | holds | none; FX1's property test calls it |
 | `sitegen/morning.py` `window()`, `note_day()`, `_cut()`, `LEGACY_CUTOFF`, `problems()` | 3, 4 | holds (T1) | none; source of truth the arm env is pinned to |
-| `config/site.yml` `morning_note.cutoff`, `cutoff_from`, `site_timezone`, `sender.latest_send` | 3, 4 | `cutoff_from` 2026-11-30 | FX5: T > merge's site date, checked at merge |
+| `config/site.yml` `morning_note.cutoff`, `cutoff_from`, `site_timezone`, `sender.latest_send` | 3, 4 | `cutoff_from` 2026-12-02 | FX5: T > merge's site date, checked at merge |
 | PC clock (`scripts/register-morning-clock.ps1`, 03:07 dispatch) | 1, 3 | before T it would send at 03:07 with a 07:00 cut while the new lines collect overnight: same loss | none in the script; FX1 makes its run skip before T; FX3 docs |
 | `note-missed` job | 1 | 26 h claim overstated (decision 6) | FX3 docs; FX4 outside watcher |
 | `scripts/clock-report.py` (armed, S1, S3) | 1, 2 | counts a same-plan "sent; emails created 0" as a double; S1 counts non-sends; derives armed from a fixed 00:00; crashes on bad JSON | FX2 |
@@ -195,8 +195,10 @@ Other risks:
   collection (it touches the update, push and deploy conditions, so it is out of scope here).
 - **A schedule edit drops that day's pending runs** (Nov 26, inferred). So merge the T2 PR, and any later line
   change, after 10:00 site time, with the PC clock on.
-- **The switch day and the merge day** (invariant part 4). The planned merge, Sun Nov 29 after 10:00 CT, keeps
-  T = 2026-11-30 = merge day + 1, and no day before T can send after the merge. With the arm guard (decision 3), a
+- **The switch day and the merge day** (invariant part 4). The planned merge, Mon Nov 30 or Tue Dec 1 after 10:00 CT
+  (after PR #108), with T = 2026-12-02 > the merge's site date (moved from 2026-11-30 when the merge slipped past
+  Sun Nov 29). A day between the merge and T (Dec 1 after a Nov 30 merge) is a day before T: it gets its note only
+  from a run that starts 07:00 to 08:00, as below. With the arm guard (decision 3), a
   merge on any earlier day is also safe: each day before T gets its note only from a run that starts 07:00 to
   08:00 (the PC clock's 03:07 run skips), otherwise none and the alarm opens. A merge on or after T 00:00 needs T
   moved to the merge day + 1 first (config and the `arm` env together; the pin test fails if only one moves).

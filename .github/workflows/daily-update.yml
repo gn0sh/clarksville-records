@@ -1830,7 +1830,7 @@ jobs:
         env:
           SITE_TZ: America/Chicago
           CUTOFF: "00:00"
-          CUTOFF_FROM: "2026-11-30"
+          CUTOFF_FROM: "2026-12-02"
           LEGACY_CUTOFF: "07:00"
           ARM_UNTIL: "08:00"
           EVENT: ${{ github.event_name }}

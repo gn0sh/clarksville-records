@@ -25,7 +25,7 @@ and 5).
 - `note` job: runs only when **all** of these hold, otherwise it is skipped:
   1. the run is on one of two send routes (ADR 0015 decision 4), and **armed**: the `arm` job (first job, no
      checkout, `date` only) says `send=true` only when the run started inside the arm window: from the cut in force for the day (00:00 from the
-     switch day `morning_note.cutoff_from`, currently 2026-11-30; 07:00 before it) to 08:00 site time. The
+     switch day `morning_note.cutoff_from`, currently 2026-12-02; 07:00 before it) to 08:00 site time. The
      routes are (a) a first-attempt scheduled run (`schedule`, `run_attempt` 1; a dispatched run must be attempt 1 too; the five lines in "The clock"
      below), or (b) the optional PC clock or a recovery by hand: a "Run workflow" (`workflow_dispatch`) with
      `send_note` and `collect` both true, dispatched **and** triggered by `gn0sh` (named **"Daily update (morning

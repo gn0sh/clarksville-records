@@ -9,7 +9,7 @@ the optional PC clock and how to read the report that shows whether the schedule
   `7 13`. GitHub creates scheduled runs hours late (5.3 to 12.1 h measured, `docs/platform-facts.md`
   "GitHub Actions scheduler"), so four lines cover the night.
 - Each run starts with the `arm` job. It says `send=true` only when the run starts inside the arm window: from the cut in force for the day (00:00 from the
-  switch day `morning_note.cutoff_from`, currently 2026-11-30; 07:00 before it) to 08:00 site time.
+  switch day `morning_note.cutoff_from`, currently 2026-12-02; 07:00 before it) to 08:00 site time.
   A run that starts at another time only collects and deploys.
 - The first armed run sends today's note (emails scheduled for 07:00, never earlier). A later run on the same plan ends "sent; emails created 0"
   and sends nothing more. Before the switch day, only a run that starts 07:00 to 08:00 sends, so the PC clock's 03:07
