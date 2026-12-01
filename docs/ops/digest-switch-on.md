@@ -18,7 +18,7 @@ as gn0sh. The cloud session can't write rulesets (`docs/ops/u3-positive-control.
   build fails closed without it.
 - Brian's approval of the Digest copy is recorded (PR #89 "switch-on prerequisite"), and R1's gates Q1, Q2 and S1
   (`docs/tasks/daylight-national.md`) are done or waived in the thread.
-- Steps 4 and 5 run only between 14:00 and 05:30 UTC (8:00 AM to 11:30 PM CT), outside the morning note's arm
+- Steps 4 and 5 run only between 14:00 and 03:30 UTC (8:00 AM to 9:30 PM CT), outside the morning note's arm
   window (00:00 to 08:00 CT from Dec 2 2026, ADR 0015 decision 3; config/site.yml `morning_note`), so the first
   build with the switch on is never a send run's.
 - After the prep PR merges, `main` is merged into the switch-on branch (keep `main`'s copy of this runbook: both
@@ -118,7 +118,7 @@ No time window (changed Dec 1 2026 after ADR 0015, PR #98): `daily-update.yml` n
 created 5 to 12 h late, plus the morning clock, so a daily run can start at almost any hour and no wait buys a
 deploy-free gap. Instead the manager is on hand when Brian merges and re-cuts the rollback (step 4a, about 15
 minutes of mechanical checks) at once. Brian merges any time the manager has said in the thread that it is on
-hand, and only between 14:00 and 05:30 UTC (8:00 AM to 11:30 PM CT): the note's arm window is 00:00 to 08:00 CT,
+hand, and only between 14:00 and 03:30 UTC (8:00 AM to 9:30 PM CT): the note's arm window is 00:00 to 08:00 CT,
 and a send run builds the site before it sends (the `note` job needs `update`), so a switch-on build that failed on
 an armed run would cost that day's note. Step 5 follows at once, so the switch-on build is proven on real data by a
 rebuild-only run (no note) before the next armed run.
@@ -186,6 +186,9 @@ gh run watch <that run's id> --repo gn0sh/clarksville-records
   attested; the national pages are built from the directory alone. No "Daily update: national pages degraded" issue
   should open (no collected government yet, so the stale alarm can't fire); if one does, paste it in the thread.
 - Red deploy: the live site stays as it was. Paste the run link; if it is the national step, roll back (below).
+- Queued too long: runs in the `daily-update` group go one at a time and a newer queued run cancels a waiting one.
+  If the rebuild shows cancelled, or is not green by 00:00 CT, the manager dispatches it again or says so in the
+  thread (the merge window ends 03:30 UTC so a late scheduled run ahead of it can still finish first).
 
 ## 6. Check `/digest/` live
 Open https://daylight.gnoshcodes.com/digest/ on the PC and on the iPhone.
