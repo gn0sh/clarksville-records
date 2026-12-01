@@ -14,6 +14,7 @@ import yaml
 
 import collector.__main__ as M
 from collector import rpc
+from collector.tests import run_isolation
 from collector.tests.test_run import _shut_network
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -127,13 +128,14 @@ def county(tmp_path, monkeypatch):
                         ("FINANCE", tmp_path / "finance.json"), ("cmd_build", build), ("run_finance", finance),
                         ("run_agendas", lambda log, offline, fetcher=None: state["ran"].append("agendas")),
                         ("run_rpc", run_rpc), ("cmd_fetch", lambda store, log, fetcher=None: None),
+                        # these three fetch the county's, YouTube's and the city's pages and rewrite their committed
+                        # files under data/ (test-isolation/live-fetch-in-run-fixture; tested in their own files)
+                        ("run_county_committees", lambda log, offline, fetcher=None: state["ran"].append("committees")
+                         or 0),
+                        ("run_school_videos", lambda log, offline: state["ran"].append("videos") or 0),
+                        ("run_city_books", lambda log, offline, fetcher=None: state["ran"].append("books")),
                         ("finance_fetcher", lambda: None), ("name_candidates", lambda b, roster: {}),
-                        ("load_seat_rows", lambda: None),
-                        # the county committees, school videos and city books steps write the real data/ and fetch
-                        # their sites online (tests/writes-real-data): tested in their own files, fakes here
-                        ("run_county_committees", lambda log, offline, fetcher=None: 0),
-                        ("run_school_videos", lambda log, offline: 0),
-                        ("run_city_books", lambda log, offline, fetcher=None: None)):
+                        ("load_seat_rows", lambda: None)):
         monkeypatch.setattr(M, name, value)
     _shut_network(monkeypatch)                     # a step added to `run` later fails loudly instead of fetching
     monkeypatch.setattr(sitegen.build, "build", site)
@@ -142,6 +144,23 @@ def county(tmp_path, monkeypatch):
     state["path"] = facts_path
     state["log"] = lambda: json.loads((tmp_path / "build" / "run-log.json").read_text(encoding="utf-8"))
     return state
+
+
+@pytest.mark.parametrize("argv", [["run"], ["run", "--offline"], ["run", "--allow-shrink"]])
+def test_the_county_fixture_replaces_every_run_step(county, argv):
+    """test-isolation/live-fetch-in-run-fixture: a step this fixture leaves real fetches the county's pages and rewrites
+    the committed data/ (county committees did, under test_guard_correction_new_sha_wins). Every step cmd_run calls is
+    replaced, and the run makes no request, starts no process and writes nothing under the real data/ or build/."""
+    code = None
+    with run_isolation.sealed() as tried:
+        try:
+            code = M.main(argv)
+        except PermissionError:
+            if not tried:
+                raise                                        # not the seal's own refusal
+    assert (run_isolation.unreplaced_steps(), tried) == ([], [])
+    # the whole run path ran (no early refusal made the seal vacuous), to the site build after the last step
+    assert code == 0 and county["ran"][-2:] == ["books", "site"]
 
 
 def collect(tmp_path, city=0, county=0, run_log=None, event="schedule", allow="", actor="gn0sh", dispatcher=None):
@@ -258,7 +277,7 @@ def test_guard_other_sources_still_publish(county, tmp_path, capsys):
     county["new"] = new
     assert M.main(["run"]) == M.KEPT
     merged = json.loads(county["path"].read_text())
-    assert county["ran"] == ["finance", "agendas", ("rpc", False), "site"]
+    assert county["ran"] == ["finance", "agendas", ("rpc", False), "committees", "videos", "books", "site"]
     assert county["site_facts"] == merged and county["export_facts"] == merged and merged == committed()
     assert "--body" in capsys.readouterr().out                       # the issue it would open (D1)
     code, outputs, _ = collect(tmp_path, county=M.KEPT, run_log=json.dumps({"rpc": {"exit": 0}}))
