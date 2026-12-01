@@ -86,3 +86,27 @@ Verdicts: prep OK WITH LOWS; flip OK WITH LOWS; rollback BLOCKED (H1). Release: 
   #103 closed unmerged; 4a starts with fetch + cat-file -e of the three shas; pin in the consumer list. Nit: the morning
   clock is 03:07 CT (09:07 UTC in CST, 08:07 UTC from Mar 14 2027): runbook line added. Record wording fixed.
   Everything else held: flip/rollback switch-only, cherry-pick + checks a-c sound, date rule errs toward waiting.
+
+## Round 6: merge deltas to 3b186d4 (Nov 30 2026)
+- 231960db + origin/main c1f01c5 (#104) -> 1148ee9, + claude/tests-no-live-county-fetch 8f8cb2b (PR #109) -> 3b186d4.
+- Code review delta (code-reviewer, sonnet/medium): APPROVE. `git diff 8f8cb2b 3b186d4` is only config/site.yml and
+  tests/test_national_pages.py, byte-identical (apart from index lines) to the reviewed `git diff 772552d 231960db`;
+  `git diff c1f01c5 3b186d4` is the switch plus #109's reviewed files, no conflict resolution, no stray file; the
+  runbook is main's copy. Security: no new change to review (the switch is unchanged since the round 5 sign-off).
+- Full suite (manager), REQUIRE_BROWSER=1, no xdist: 1148ee9 gave 9121 passed, 604 skipped, 1 error (the session
+  guard catching a live county fetch by a test, test-isolation/live-fetch-in-run-fixture, fixed by #109); 3b186d4
+  gave 9131 passed, 604 skipped.
+- R1 gate Q2(a) (R-A, add-vs-replace): settled Nov 29 by Brian's live tag probe (PR #105 @153326b): ADDS, restored.
+
+## Round 7: main moved to d74cd33 (#98, ADR 0015) (Dec 1 2026)
+- origin/main d74cd331 and #109's 68122d0 merged in cleanly (5246d63). `git diff origin/main <head> --stat`: only
+  config/site.yml (the national line and its comment), tests/test_national_pages.py, #109's four test files, the
+  review docs and docs/ops/digest-switch-on.md.
+- Runbook: ADR 0015's five late schedule lines leave no deploy-free gap, so step 4's wait-for-the-daily-run window
+  is gone (d443296). Security delta (security-engineer, opus): REQUEST CHANGES, 2 medium + 1 low
+  (switch-on/exclusion-mislabelled: the 08:30-10:30 UTC exclusion was not the send window;
+  switch-on/first-build-on-send-run: a failed first build on an armed run would cost the note;
+  switch-on/escalation-clock). Fixed in 10c23e3 (merge only 14:00-03:30 UTC, outside the 00:00-08:00 CT arm
+  window; step 5's rebuild-only run at once). Re-review APPROVE with one low (switch-on/rebuild-queue), fixed in
+  1c173af (window ends 03:30 UTC; re-dispatch a cancelled rebuild). Final delta: APPROVE, nothing open.
+- Full suite at this commit: recorded in the thread ledger and the ask (a later commit would move the head).
