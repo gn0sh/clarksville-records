@@ -17,9 +17,10 @@ Order of work, each check stopping before the first write:
     plan's claim digest: what subscribers get, note-claim/recovery-green-no-send): a day claimed by a plan that
     selects differently sends nothing and fails the run ("claimed", exit 3, so a person sees the rest of the day
     was not sent); a plan with the same selection continues with the editions not yet created, even when the note
-    was rebuilt in between; an edition of ours whose email is not scheduled or sent (a draft: taken back) is not
-    created again and fails the run at the end ("held", exit 2); a listing that fails sends nothing and fails the
-    run (fail closed).
+    was rebuilt in between, but in `stamp` mode only before `send_at` (after it, "published": the day's emails have
+    gone out, and a stamp the form overwrote since can no longer show who got one); an edition of ours whose email
+    is not scheduled or sent (a draft: taken back) is not created again and fails the run at the end ("held", exit
+    2); a listing that fails sends nothing and fails the run (fail closed).
  5. recipients: confirmed (`type == "regular"`) subscribers only, each reduced at once to Recipient (id, and the
     lists and seats its "note-" tags name); the address, every other tag and the metadata stop there. Confirmed
     subscribers of whom none carries a "note-" tag end the run non-zero ("no-tags", sender/tags-silent-zero): the
@@ -178,8 +179,8 @@ class Recipient:
 @dataclass(frozen=True)
 class Outcome:
     code: int               # the process exit code
-    status: str             # dry-run | disabled | no-send | wrong-date | missed | claimed | held | no-tags |
-    #                         no-list-tags | none-due | reread-mismatch | sent | failed | ...
+    status: str             # dry-run | disabled | no-send | wrong-date | missed | claimed | published | held |
+    #                         no-tags | no-list-tags | none-due | reread-mismatch | sent | failed | ...
     editions: int = 0       # emails created by this run
     recipients: int = 0     # recipients of those emails, in total
 
@@ -721,6 +722,12 @@ def run(plan, settings: Settings, provider: Provider | None = None, live: bool =
         if state == "other":
             return end(CLAIMED_EXIT, "claimed", why="today's emails came from a plan that selects differently; "
                                                     "nothing more is sent today, so nobody gets two")
+        # security/stamp-cleared-after-publish: once send_at has passed, this plan's emails of the day have gone out
+        # and the provider's filter has been applied. A form post can overwrite a recipient's stamp after that, and
+        # then nothing shows they were mailed, so a new edition (a shape that had no email yet) could mail them a
+        # second time. With several armed runs a day, a run of the same plan after send_at creates nothing.
+        if state == "ours" and settings.mode == "stamp" and clock() >= at(settings.send_at):
+            return end(0, "published", why="the day's emails are already published")
         # an edition whose email is ours but not going (a draft taken back) is never created again: its readers hold
         # its stamp and get nothing; the run ends non-zero below (note-claim/draft-counts-done)
         created = done | held_back
