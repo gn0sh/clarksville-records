@@ -2,12 +2,17 @@
 subscriber's tags? (architecture daylight-national, risk R-A: if it replaces, the morning-note `note-` tags are wiped.)
 
 Run ONCE, on Brian's PC, against the LIVE `daylight` newsletter, with ONE team address that is already a confirmed
-subscriber and holds at least one `note-` tag. It needs his Buttondown key in the environment variable
-BUTTONDOWN_API_KEY. Steps in PowerShell, from the repository folder; the key and the address are typed hidden
-(the address twice) and never on a command line, so neither is in the shell history:
+subscriber and holds at least one `note-` tag. The simplest way: double-click scripts\\pc\\digest-tag-probe.cmd. It
+runs the real run with `--pick` once: it asks for the key typed hidden (getpass), picks the team inbox itself (below)
+and, before it posts, prints what a dry run prints (the masked table, the matched subscriber, its tags) and waits for
+a typed "yes", so nothing is typed but the key (once) and "yes". By hand: the key comes
+from the environment variable BUTTONDOWN_API_KEY, or, when that is not set, is asked for typed hidden. Steps in
+PowerShell, from the repository folder; the key and the address are typed hidden (the address once per run; press
+Enter on it to let the probe pick) and never on a command line, so neither is in the shell history:
     python -m pip install -r requirements.txt          (once; into the Python itself, not --user: -I skips the user folder)
     $env:BUTTONDOWN_API_KEY = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString "Buttondown key")).Password
-    python -I tools\\national\\tag_probe.py --dry-run      (finds the subscriber and reads its tags; changes nothing)
+    python -I tools\\national\\tag_probe.py --dry-run      (finds the subscriber and reads its tags; changes nothing;
+                                                      optional: the real run shows the same before its "yes")
     python -I tools\\national\\tag_probe.py
     Remove-Item Env:BUTTONDOWN_API_KEY
 
@@ -20,20 +25,73 @@ REPLACES, NO-CHANGE or UNCLEAR) and whether the metadata (the morning note's sta
 from before, PATCHes them back to exactly the original list. It reads the subscriber once more and prints RESTORED
 only when tags, metadata and type all equal the snapshot taken before the post; else RESTORE FAILED or RESTORE
 INCOMPLETE with the exact fix, and exits 3. `--restore-tags "a,b,c"` sets the tags to that list (the fix line prints it).
+After any post it ends with "run --dry-run again in about 10 minutes; if req-probe shows, run the fix line" and the
+fix line (a late change can land after the last read). Ctrl-C or an error during the restore check prints RESTORE FAILED
+with the fix and exits 3.
 
-It never prints, logs or writes the address or the key and writes no file. It prints the subscriber's tag names
-(a team address: note- and req- names) and metadata key counts, never metadata values. The API is reached through
-the sender's Buttondown adapter (sender/buttondown.py: https to api.buttondown.com only, no proxy, no redirect
-followed, paced, fixed error text); the form post uses the adapter's opener with the host and path pinned.
-Assumed, not yet seen: that GET /v1/subscribers/{id_or_email} finds a subscriber by address and returns its
-`email_address`, and that PATCH /v1/subscribers/{id} with {"tags": [...]} sets the tags to exactly that list and
-echoes the subscriber.
+Which addresses (national/tag-probe-hidden-typo): only the team's own inboxes. The typed address's bare form (below) is
+hashed with sha256 and must be in TEAM_INBOX_SHA256, else it refuses before any request; the addresses themselves are
+not in the repository. Bare form: lowercase, the "+part" of the local part dropped, and for gmail.com and
+googlemail.com (counted as gmail.com) the dots of the local part dropped too: one inbox, one bare form.
+
+Which subscriber (national/tag-probe-exact-match; Nov 29 a dry run with a team address typed showed the 3 req- tags
+Buttondown had reported for that inbox's "+digest1" variant): the address is looked up by listing GET /v1/subscribers
+?email_address=<address> and keeping only the rows whose `email_address` is exactly the typed address (the local part
+byte for byte, the domain without regard to case; a "+tag" variant never counts). The filter may be ignored or loose:
+only that exact comparison picks the row. Zero or more than one exact row: it refuses and changes nothing. Every later
+read and write goes by that row's id, and each answer must still carry exactly that address, else it stops. Before
+anything changes (and in the dry run) it prints the matched address masked (`gno***@gmail.com`, and whether it has a
+"+" part) with the tag names, so a wrong record shows before "yes".
+Variants (national/tag-probe/form-resolves-variant): the public form matches by address with a rule never seen, so it
+may land on another record of the same inbox ("+" part, capitals, Gmail dots) and replace that one's note- tags while
+the exact row reads NO-CHANGE. So before the confirmation (and in the dry run) it lists GET /v1/subscribers unfiltered
+and refuses, nothing posted, when any row other than the exact one has the same bare form, or when that listing does
+not show the exact row. The refusal names the reason and a count, never an address. `--restore-tags` posts nothing
+and writes only by the exact row's id, so it skips this check.
+
+Pick (national/tag-probe-pick; the first team inbox had a "+" variant and no note- tag, and Brian should not have to
+guess which inbox to type): with `--pick`, or when the address prompt is left empty, it lists GET /v1/subscribers once,
+unfiltered, keeps the rows whose bare form hashes into TEAM_INBOX_SHA256, reads each of them by id (GET
+/v1/subscribers/{id}: that id and exactly the listed address, else the row does not qualify; only GETs, through the
+read-only adapter) and prints one masked line per row: its exact row count, its variant count (same bare form, not
+exactly it), whether the read by id has a note- tag ("(tags read by id)"), and its type. The listing's tags are never
+used: on Nov 30 Brian's --inspect showed the listing answers `tags: []` for every row while the read by id holds the
+real tags. A row
+qualifies when it is the only exact row, has no variant, has a note- tag, is regular, and has no req-probe tag yet.
+Exactly one: it is used. Several: the first in a fixed order (sorted by the hash, then the id) is used, and it says
+so. None: it refuses with the table, nothing posted or changed. The chosen row's address then goes through the same
+exact-match path as a typed one (the same checks, the masked confirmation and the typed "yes" before the post).
+`--restore-tags` never picks (after a REPLACES the right row no longer qualifies): it needs the address typed.
+
+Inspect (national/tag-probe-inspect; Nov 30 a --pick run showed "note- tag no" for every team row, while a read
+of one team record by id earlier that day showed 7 tags with a note- tag): `--inspect` (scripts\\pc\\check-digest-
+tags.cmd) is strictly read-only. It asks only for the key, never an address or a "yes", lists GET /subscribers
+unfiltered and, for each row whose bare form hashes into TEAM_INBOX_SHA256 (masked, in the pick's fixed order),
+prints whether the list row has a `tags` key and its type, the tag count, the note- and req- counts and the tag names;
+then reads that row by id (GET /subscribers/{id}) and prints the same, with MATCH or DIFFERENT. It also prints the
+key names (never values) of the listing's first row. So it tells apart tags really gone from a listing that omits
+them (the morning sender reads tags from that same listing). Only GETs: the adapter refuses any other method and the
+opener refuses any request that is not a GET to the API host, before it is sent. It ends with "read-only: nothing
+was posted or changed". Both --inspect and --pick print a line when the read by id holds note- names a list row
+lacks (the morning sender would not see them), and when a list row's `tags` is null or not a list of names (the
+morning sender would fail on that listing). Ctrl-C during the reads by id stops the run.
+
+It never prints, logs or writes the full address or the key and writes no file. It prints the address masked as above,
+the subscriber's tag names (a team address: note- and req- names) and metadata key counts, never metadata values. The
+API is reached through the sender's Buttondown adapter (sender/buttondown.py: https to api.buttondown.com only, no
+proxy, no redirect followed, paced, fixed error text); the form post uses the adapter's opener with the host and path
+pinned.
+Assumed, not yet seen: that the listing rows and GET /v1/subscribers/{id} carry `email_address` (else it refuses), and
+that PATCH /v1/subscribers/{id} with {"tags": [...]} sets the tags to exactly that list and echoes the subscriber;
+also that GET /v1/subscribers filters by `email_address`, and that the list returns all subscriber types (not only
+regular ones). Both are unverified; the code fails closed (only the exact comparison picks a row). Not
+used any more: GET /v1/subscribers/{email}, whose match rule was never seen (it may normalize "+" parts).
 """
 from __future__ import annotations
 
 import argparse
-import functools
 import getpass
+import hashlib
 import http.client
 import os
 import re
@@ -48,7 +106,7 @@ from urllib.parse import quote, urlencode, urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from sender.buttondown import (  # noqa: E402
-    API_BASE, KEY_ENV, MAX_RESPONSE, TIMEOUT, Buttondown, _fail, _reduce_subscriber, make_opener,
+    _ID, HOST as API_HOST, KEY_ENV, MAX_RESPONSE, TIMEOUT, Buttondown, _fail, _reduce_subscriber, make_opener,
 )
 from sender.deliver import ProviderError, RateLimited  # noqa: E402
 
@@ -88,29 +146,125 @@ METADATA_FIX = ("metadata fix: nothing to type; the next morning-note run stamps
                 "morning note is scheduled: a note already scheduled reaches only subscribers that still hold its stamp")
 TYPE_FIX = ("type fix: in Buttondown > Subscribers, open this subscriber and change its type back to Regular (or "
             "confirm again from Buttondown's confirmation email); until then it gets no morning note")
+AFTER_POST = "run --dry-run again in about 10 minutes; if req-probe shows, run the fix line"
+LATER_FIX = " (only if a later --dry-run shows req-probe)"
+READ_ONLY_END = "read-only: nothing was posted or changed"
+BY_ID = " (tags read by id)"
+# national/tag-probe-hidden-typo: sha256 of the bare form (bare()) of each team inbox the probe may use; the
+# addresses are not written here. Three: the team's two Gmail inboxes and the team domain's inbox.
+TEAM_INBOX_SHA256 = frozenset({
+    "328bcb8a5652cd93190c3ca3d229dfccd470f3c54fa3e062c56d2601eb42753f",
+    "5bdf40af4776fcd9d4324f1e5d9d25219ce3a7b7009ba41786d9499af475c6ea",
+    "a3b9911afd71c9ab1a27ac408c5c995f4b523c5454bc085c1fae83a422a3dd96",
+})
+_GMAIL = frozenset({"gmail.com", "googlemail.com"})
+
+
+def bare(address: str) -> str:
+    """One inbox's one form: lowercase, the local part's "+part" dropped, and for gmail.com / googlemail.com (both
+    as gmail.com) its dots dropped. `a.b+x@GMail.com` and `ab@googlemail.com` are both `ab@gmail.com`. Lowercasing
+    may fold a non-ASCII character into ASCII: that can only make more rows look alike, so more refusals."""
+    local, _, domain = address.lower().rpartition("@")
+    local = local.split("+", 1)[0]
+    if domain in _GMAIL:
+        local, domain = local.replace(".", ""), "gmail.com"
+    return f"{local}@{domain}"
+
+
+def team_inbox(address: str) -> bool:
+    return hashlib.sha256(bare(address).encode("utf-8")).hexdigest() in TEAM_INBOX_SHA256
+
+
+def same_address(said, typed: str) -> bool:
+    """True only when `said` is exactly `typed`: the local part byte for byte (so "a+x@d" is never "a@d", and case
+    counts), the domain without regard to case. No trimming."""
+    if not (isinstance(said, str) and isinstance(typed, str)) or said.count("@") != 1 or typed.count("@") != 1:
+        return False
+    if not said.isascii():                         # e.g. the Kelvin sign U+212A lowercases to "k"
+        return False
+    s_local, s_domain = said.split("@")
+    t_local, t_domain = typed.split("@")
+    return bool(s_local) and s_local == t_local and s_domain.lower() == t_domain.lower()
+
+
+def mask(address: str) -> str:
+    """`gno***@gmail.com (no + part)`: at most the first 3 characters of the local part, never all of it, and the
+    domain; and whether the local part has a "+" part. Never the full address."""
+    local, _, domain = address.rpartition("@")
+    keep = local[:min(3, max(len(local) - 1, 0))]
+    plus = "has a + part" if "+" in local else "no + part"
+    return f"{keep}***@{domain.lower()} ({plus})"
 
 
 class ProbeButtondown(Buttondown):
-    """The adapter plus the two calls this probe needs. Both go through the adapter's own `_send` (pinned host, no
-    redirect, paced, fixed error text); `sender/` itself is not changed."""
+    """The adapter plus the calls this probe needs, all through the adapter's own `_send` (pinned host, no redirect,
+    paced, fixed error text); `sender/` itself is not changed. `address` is the typed address: every subscriber this
+    class returns must carry exactly it (same_address), else it raises."""
 
-    def find_by_email(self, address: str) -> dict | None:
-        """The subscriber with this address, reduced to {"id", "type", "tags", "metadata"}, or None (404).
-        Assumed: GET /v1/subscribers/{id_or_email} accepts an address. The answer must carry the same address
-        (`email_address`, or `email`), else it is refused: a lookup that ignored the path cannot pick another row."""
-        t = "/subscribers/{email}"           # what an error may say: never the address
+    def __init__(self, key: str, address: str, **kw):
+        super().__init__(key, **kw)
+        self.__address = address
+
+    def __repr__(self) -> str:      # never the key or the address
+        return "ProbeButtondown(...)"
+
+    def _checked(self, raw, method: str, t: str) -> dict:
+        """The reduced row, only when it carries exactly the typed address."""
+        if not isinstance(raw, dict):
+            raise _fail(method, t, "a subscriber that is not an object")
+        said = raw["email_address"] if "email_address" in raw else raw.get("email")
+        if not same_address(said, self.__address):
+            raise _fail(method, t, "another subscriber than the one asked for")
+        return _reduce_subscriber(raw, method, t)
+
+    def exact_matches(self) -> list[tuple[dict, str]]:
+        """Every subscriber whose address is exactly the typed one, as (reduced row, its address), from the listing
+        GET /subscribers?email_address=<address> (national/tag-probe-exact-match). The filter is only a narrowing
+        hint: if Buttondown ignores it or matches loosely (a "+" variant), the exact comparison here still decides. Only
+        the id is used from here: the tags come from the read by id (the listing answers `tags: []`)."""
+        t = "/subscribers"                  # what an error may say: never the address
+        address = self.__address
         if not (isinstance(address, str) and _EMAIL.fullmatch(address)) or ".." in address:
-            raise _fail("GET", t, "an address that cannot go in a path")
-        got = self._send("GET", f"{API_BASE}/subscribers/{quote(address, safe='')}", t, allow_404=True)
+            raise _fail("GET", t, "an address that cannot go in a query")
+        out = []
+        for raw in self._listing(f"/subscribers?email_address={quote(address, safe='')}", t):
+            if not isinstance(raw, dict):
+                raise _fail("GET", t, "a subscriber that is not an object")
+            said = raw["email_address"] if "email_address" in raw else raw.get("email")
+            if same_address(said, address):     # the list row's tags are not read (they are not trusted)
+                out.append((self._checked({k: v for k, v in raw.items() if k != "tags"}, "GET", t), said))
+        return out
+
+    def variants(self, exact_id: str) -> int:
+        """How many subscribers other than `exact_id` have the typed address's bare form, from the whole listing
+        GET /subscribers, unfiltered (national/tag-probe/form-resolves-variant). Raises when the listing does not
+        show `exact_id`, or holds a row without an address: either way it cannot vouch that no variant exists."""
+        t = "/subscribers"
+        want, seen, n = bare(self.__address), False, 0
+        for raw in self._listing("/subscribers", t):
+            if not isinstance(raw, dict):
+                raise _fail("GET", t, "a subscriber that is not an object")
+            said = raw["email_address"] if "email_address" in raw else raw.get("email")
+            if not isinstance(said, str) or said.count("@") != 1:
+                raise _fail("GET", t, "a subscriber without an address")
+            if raw.get("id") == exact_id:
+                seen = True
+            elif bare(said) == want:
+                n += 1
+        if not seen:
+            raise _fail("GET", t, "a full listing without the matched subscriber")
+        return n
+
+    def subscriber(self, subscriber_id: str) -> dict | None:
+        """GET /subscribers/{id}, reduced; raises unless it is that id and carries exactly the typed address."""
+        t = "/subscribers/{id}"
+        got = self._send("GET", self._path("GET", t, id=subscriber_id), t, allow_404=True)
         if got is None:
             return None
-        raw = got.data
-        if not isinstance(raw, dict):
-            raise _fail("GET", t, "a subscriber that is not an object")
-        said = raw.get("email_address", raw.get("email"))
-        if not (isinstance(said, str) and said.strip().lower() == address.lower()):
+        row = self._checked(got.data, "GET", t)
+        if row["id"] != subscriber_id:
             raise _fail("GET", t, "another subscriber than the one asked for")
-        return _reduce_subscriber(raw, "GET", t)
+        return row
 
     def set_tags(self, subscriber_id: str, tags: list[str], idempotency_key: str) -> dict:
         """PATCH exactly {"tags": [...]} (the PATCH replaces what it is sent, T4.0 probe: so nothing else is sent)
@@ -120,10 +274,126 @@ class ProbeButtondown(Buttondown):
             raise _fail("PATCH", t, "tags that are not a list of names")
         got = self._send("PATCH", self._path("PATCH", t, id=subscriber_id), t, body={"tags": list(tags)},
                          idempotency_key=idempotency_key)
-        row = _reduce_subscriber(got.data if got else None, "PATCH", t)
+        row = self._checked(got.data if got else None, "PATCH", t)
         if row["id"] != subscriber_id or set(row.get("tags") or []) != set(tags):
             raise _fail("PATCH", t, "the stored tags are not what was sent")
         return row
+
+
+def _said(raw: dict):
+    return raw["email_address"] if "email_address" in raw else raw.get("email")
+
+
+def _note_names(raw) -> set[str]:
+    """The note- names of one read's `tags` (none when the key is missing, null or not a list)."""
+    tags = raw.get("tags") if isinstance(raw, dict) else None
+    return {t for t in tags if isinstance(t, str) and t.startswith(NOTE_PREFIX)} if isinstance(tags, list) else set()
+
+
+def by_id(read, raw: dict) -> tuple[dict | None, str]:
+    """The read by id of one listed row, reduced, or (None, why not). `read(id)` answers the raw by-id row (None
+    for a 404). The same checks as the exact path: that id, exactly the listed address (same_address), a documented
+    shape. KeyboardInterrupt and ReadOnlyViolation are never swallowed (they stop the whole run)."""
+    sid, said = raw.get("id"), _said(raw)
+    if not (isinstance(sid, str) and _ID.fullmatch(sid)):
+        return None, "no usable id"
+    try:
+        got = read(sid)
+    except (KeyboardInterrupt, ReadOnlyViolation):
+        raise
+    except Exception:                                # noqa: BLE001  fixed text only
+        return None, "not read by id"
+    if got is None:
+        return None, "not found by id"
+    if not isinstance(got, dict) or got.get("id") != sid or not same_address(_said(got), said):
+        return None, "the read by id answered another subscriber"
+    try:
+        return _reduce_subscriber(got, "GET", "/subscribers/{id}"), ""
+    except (ProviderError, ValueError):
+        return None, "the read by id is not the documented shape"
+
+
+def pick_rows(rows: list, read) -> list[dict]:
+    """The team-inbox rows of one unfiltered listing, judged for the probe (national/tag-probe-pick), in a fixed order:
+    by the bare form's hash, then by id. Each: {"address", "hash", "exact", "variants", "unread", "note", "type",
+    "probe", "usable", "blind", "ok"}. The listing only finds the rows (address, id): its tags are never trusted,
+    because Buttondown's listing answers `tags: []` for every row (Brian's --inspect, 2026-11-30), so note-, req-probe
+    and type come from `read(id)`, the read by id (by_id); "unread" says why a row was not read ("" when it was; a
+    read without a `tags` key counts as unread). "type" is the read by id's, "unknown" when it has none.
+    "blind": the read by id holds note- names the list row lacks (the morning sender's blind spot). A row without an
+    address fails the whole listing: it could hide a variant."""
+    t = "/subscribers"
+    groups: dict[str, list[tuple[str, dict]]] = {}
+    for raw in rows:
+        if not isinstance(raw, dict):
+            raise _fail("GET", t, "a subscriber that is not an object")
+        said = _said(raw)
+        if not isinstance(said, str) or said.count("@") != 1:
+            raise _fail("GET", t, "a subscriber without an address")
+        h = hashlib.sha256(bare(said).encode("utf-8")).hexdigest()
+        if h in TEAM_INBOX_SHA256:
+            groups.setdefault(h, []).append((said, raw))
+    out = []
+    for h in sorted(groups):
+        members = groups[h]
+        for said, raw in sorted(members, key=lambda m: str(m[1].get("id"))):
+            exact = sum(1 for s, _r in members if same_address(s, said))
+            row, unread = by_id(read, raw)
+            if row is not None and "tags" not in row:
+                unread = "no tags in the read by id"          # unknown, never "no": an absent key says nothing
+            tags = (row or {}).get("tags") or []
+            type_ = (row or {}).get("type")
+            if not isinstance(type_, str):
+                type_ = "unknown"                             # never the list row's type: only the read by id counts
+            note = any(x.startswith(NOTE_PREFIX) for x in tags)
+            usable = bool(_EMAIL.fullmatch(said)) and ".." not in said
+            item = {"address": said, "hash": h, "exact": exact, "variants": len(members) - exact, "unread": unread,
+                    "note": note, "type": type_, "probe": PROBE_TAG in tags, "usable": usable,
+                    "blind": bool(_note_names(row) - _note_names(raw))}
+            item["ok"] = (exact == 1 and item["variants"] == 0 and not unread and note
+                          and item["type"] == "regular" and not item["probe"] and usable)
+            out.append(item)
+    return out
+
+
+def pick_line(i: int, item: dict) -> str:
+    """One masked table line: never the address, only mask() of it. Its tags are the read by id's."""
+    why = []
+    if item["exact"] != 1:
+        why.append(f"{item['exact']} exact rows")
+    if item["variants"]:
+        why.append(f"{item['variants']} variant{'s' if item['variants'] != 1 else ''}")
+    if item["unread"]:
+        why.append(item["unread"])
+    elif not item["note"]:
+        why.append("no note- tag")
+    if item["type"] != "regular":
+        why.append("type not regular")
+    if item["probe"]:
+        why.append(f"already has {PROBE_TAG}")
+    if not item["usable"]:
+        why.append("an address the probe cannot use")
+    verdict_ = "qualifies" if item["ok"] else f"does not qualify ({', '.join(why)})"
+    note = f"unknown ({item['unread']})" if item["unread"] else ("yes" if item["note"] else "no") + BY_ID
+    return (f"  {i}. {mask(item['address'])}: exact rows {item['exact']}, variants {item['variants']}, note- tag "
+            f"{note}, type {name(str(item['type']))} -> {verdict_}")
+
+
+def sender_lines(rows: list, blind: int) -> list[str]:
+    """What the morning sender would make of this same listing (sender/buttondown.py subscribers() reads the tags
+    from it): it fails on a row whose `tags` is there but not a list of names (null included), and it misses the
+    note- tags of `blind` team rows whose read by id holds note- names the list row lacks."""
+    out = []
+    bad = sum(1 for r in rows if isinstance(r, dict) and "tags" in r
+              and not (isinstance(r["tags"], list) and all(isinstance(x, str) for x in r["tags"])))
+    if bad:
+        out.append(f"the listing has {bad} row{'s' if bad != 1 else ''} whose tags are null or not a list of names: "
+                   "the morning sender (sender/buttondown.py subscribers()) would fail on this listing")
+    if blind:
+        out.append(f"the listing lacks note- tags on {blind} team row{'s' if blind != 1 else ''} whose read by id "
+                   "shows them: the morning sender reads tags from this same listing (sender/buttondown.py "
+                   "subscribers()), so it would not see them there")
+    return out
 
 
 def post_form(opener, address: str) -> tuple[int, str]:
@@ -213,11 +483,13 @@ def _same_meta(before, after) -> bool:
 
 
 def manual_fix(original: list[str], when: str = "") -> list[str]:
-    """The exact fix: one copy-paste command (key still set) and the same list for the dashboard."""
+    """The exact fix: one copy-paste command (it asks for the key unless it is set) and the same list for the
+    dashboard."""
     names = sorted(set(original))
     lines = []
     if all(_NAME.fullmatch(t) for t in names):
-        lines.append(f"manual fix{when} (PowerShell, key still set; type the address twice when asked): "
+        lines.append(f"manual fix{when} (PowerShell, from the repository folder; type the key if asked, and the "
+                     "address shown masked above, in full, when asked): "
                      f"{RUN_STEP} --restore-tags \"{','.join(names)}\"")
     lines.append(f"or in Buttondown, open this subscriber and set its tags to exactly these {len(names)}: "
                  f"{', '.join(name(t) for t in names)} (remove {PROBE_TAG} if it is there)")
@@ -264,10 +536,188 @@ def _tags(row: dict) -> list[str]:
 
 
 def _ask_address(ask) -> str | None:
-    """The address, typed twice (hidden); None when the two differ or nothing was typed."""
-    first = (ask("Team test address (typed hidden): ") or "").strip()
-    second = (ask("Same address again (typed hidden): ") or "").strip()
-    return first if first and first == second else None
+    """The address, typed once (hidden); None when nothing was typed. A typo cannot pick another record unnoticed:
+    only an exact match is used, and it is shown masked before anything changes."""
+    typed = (ask("Team test address (typed hidden, shown masked before anything changes; press Enter to let the "
+                 "probe pick the team inbox): ") or "").strip()
+    return typed or None
+
+
+def _pick(bd: "ReadOnlyButtondown", sleep) -> tuple[str | None, str | None]:
+    """(the chosen address, None) or (None, the refusal text). One unfiltered listing finds the team inbox rows, then
+    each is read by id (only GETs: `bd` is the read-only adapter); prints the masked table and the choice."""
+    try:
+        rows = _patient(lambda: bd._listing("/subscribers", "/subscribers"), sleep)
+        items = pick_rows(rows, lambda sid: _patient(lambda: bd.raw_subscriber(sid), sleep))
+    except ReadOnlyViolation:
+        raise
+    except (Exception, KeyboardInterrupt) as e:      # noqa: BLE001  fixed text only
+        return None, _api_error(e, "list the subscribers to pick a team inbox") + " (nothing was posted or changed)"
+    for line in sender_lines(rows, sum(1 for item in items if item["blind"])):
+        print(line)
+    if not items:
+        return None, ("the subscriber list shows no row at a team inbox; sign a team inbox up on the Alerts form "
+                      "first (nothing was posted or changed)")
+    print(f"team inbox rows in Buttondown ({len(items)}, in a fixed order):")
+    for i, item in enumerate(items, 1):
+        print(pick_line(i, item))
+    good = [(i, item) for i, item in enumerate(items, 1) if item["ok"]]
+    if not good:
+        return None, ("no team inbox row qualifies (it needs exactly one row, no variant, a note- tag in the read by "
+                      f"id, type regular and no {PROBE_TAG}); fix one in Buttondown or on the Alerts form, see the "
+                      "table above (nothing was posted or changed)")
+    (i, item) = good[0]
+    if len(good) == 1:
+        print(f"picked row {i}: the only one that qualifies")
+    else:
+        print(f"picked row {i}: {len(good)} rows qualify, so the first in the fixed order (sorted by hash) is used")
+    return item["address"], None
+
+
+class GetOnlyOpener:
+    """The opener for --inspect: it passes on only a GET, with no body, to the API host; anything else raises before
+    it is sent (national/tag-probe-inspect: read-only enforced at the transport, so the form post cannot go either)."""
+
+    def __init__(self, opener):
+        self._inner = opener
+
+    def __repr__(self) -> str:
+        return "GetOnlyOpener(...)"
+
+    def open(self, req, timeout=None):
+        if req.get_method() != "GET" or req.data is not None or urlsplit(req.full_url).netloc != API_HOST:
+            raise ReadOnlyViolation("read-only: only a GET to the API host may be sent")
+        return self._inner.open(req, timeout=timeout)
+
+
+class ReadOnlyViolation(AssertionError):
+    """A write was attempted in --inspect. Not a ProviderError, so no handler turns it into a soft line."""
+
+
+class ReadOnlyButtondown(Buttondown):
+    """The adapter for --inspect: `_send` refuses any method but GET (and any body) before it builds a request."""
+
+    def __repr__(self) -> str:      # never the key
+        return "ReadOnlyButtondown(...)"
+
+    def _send(self, method, url, template, body=None, idempotency_key=None, **kw):
+        if method != "GET" or body is not None or idempotency_key is not None:
+            raise ReadOnlyViolation(f"read-only: {method} {template} refused")
+        return super()._send(method, url, template, **kw)
+
+    def raw_subscriber(self, subscriber_id: str):
+        """GET /subscribers/{id} as Buttondown sent it (None for a 404); the caller prints counts and names only."""
+        t = "/subscribers/{id}"
+        got = self._send("GET", self._path("GET", t, id=subscriber_id), t, allow_404=True)
+        return None if got is None else got.data
+
+
+_KEY_NAME = re.compile(r"[A-Za-z0-9_]{1,64}")
+
+
+def _key_name(k) -> str:
+    return k if isinstance(k, str) and _KEY_NAME.fullmatch(k) else ascii(k)
+
+
+def _kind(v) -> str:
+    if v is None:
+        return "null"
+    return {list: "list", str: "text", dict: "object", bool: "true/false", int: "number",
+            float: "number"}.get(type(v), "other")
+
+
+def tag_summary(raw) -> tuple[str, tuple]:
+    """(the printed counts and names of one read, what MATCH compares). Names go through name(); a name holding an
+    "@" is not shown (it could be an address)."""
+    if not isinstance(raw, dict) or "tags" not in raw:
+        return "tags key no, 0 tags, note- 0, req- 0", ("missing",)
+    tags = raw["tags"]
+    if not isinstance(tags, list):
+        return f"tags key yes ({_kind(tags)}, not a list), 0 tags, note- 0, req- 0", ("not a list", _kind(tags))
+    text = [t for t in tags if isinstance(t, str)]
+    other = len(tags) - len(text)
+    note = sum(1 for t in text if t.startswith(NOTE_PREFIX))
+    req = sum(1 for t in text if t.startswith("req-"))
+    shown = [name(t) if "@" not in t else "(a name with an at sign, not shown)" for t in sorted(text)]
+    extra = f", {other} not text" if other else ""
+    line = (f"tags key yes (list), {len(tags)} tags{extra}, note- {note}, req- {req}: "
+            f"{', '.join(shown) or 'none'}")
+    return line, ("list", tuple(sorted(text)), other)
+
+
+def inspect(bd: ReadOnlyButtondown, sleep) -> int:
+    """--inspect: list the subscribers, then read each team inbox row by id, and print the masked comparison."""
+    print("inspect (read-only): GET /subscribers unfiltered, then each team inbox row by id")
+    try:
+        rows = _patient(lambda: bd._listing("/subscribers", "/subscribers"), sleep)
+    except ReadOnlyViolation:
+        raise
+    except (Exception, KeyboardInterrupt) as e:      # noqa: BLE001  fixed text only
+        print(f"error: {_api_error(e, 'list the subscribers')}", file=sys.stderr)
+        print(READ_ONLY_END)
+        return 1
+    dicts = [r for r in rows if isinstance(r, dict)]
+    with_tags = sum(1 for r in dicts if "tags" in r)
+    print(f"listing: {len(rows)} rows, {with_tags} with a tags key, {len(rows) - len(dicts)} not an object")
+    first = rows[0] if rows else None
+    if isinstance(first, dict):
+        print(f"list row keys (first row, names only): {', '.join(sorted(_key_name(k) for k in first)) or 'none'}")
+    else:
+        print("list row keys (first row, names only): " + ("no rows" if not rows else "the row is not an object"))
+    team = []
+    for raw in dicts:
+        said = raw["email_address"] if "email_address" in raw else raw.get("email")
+        if isinstance(said, str) and said.count("@") == 1:
+            h = hashlib.sha256(bare(said).encode("utf-8")).hexdigest()
+            if h in TEAM_INBOX_SHA256:
+                team.append((h, str(raw.get("id")), said, raw))
+    team.sort(key=lambda m: (m[0], m[1]))
+    if not team:
+        print("no team inbox row in the listing")
+        for line in sender_lines(rows, 0):
+            print(line)
+        print(READ_ONLY_END)
+        return 0
+    print(f"team inbox rows ({len(team)}, in a fixed order):")
+    tally = {"MATCH": 0, "DIFFERENT": 0, "NOT COMPARED": 0}
+    hidden = 0
+    for i, (_h, sid, said, raw) in enumerate(team, 1):
+        list_line, list_key = tag_summary(raw)
+        print(f"  {i}. {mask(said)}, type {name(str(raw.get('type')))}")
+        print(f"     list:  {list_line}")
+        if not (isinstance(raw.get("id"), str) and _ID.fullmatch(raw["id"])):
+            print("     by id: not read (the list row has no usable id)")
+            tally["NOT COMPARED"] += 1
+            continue
+        try:
+            got = _patient(lambda: bd.raw_subscriber(sid), sleep)
+        except (ReadOnlyViolation, KeyboardInterrupt):  # Ctrl-C stops the run: no summary of rows not read
+            raise
+        except Exception as e:                           # noqa: BLE001  fixed text only
+            print(f"     by id: not read ({_api_error(e, 'read it')})")
+            tally["NOT COMPARED"] += 1
+            continue
+        if got is None:
+            print("     by id: not found -> DIFFERENT")
+            tally["DIFFERENT"] += 1
+            continue
+        g_said = got.get("email_address", got.get("email")) if isinstance(got, dict) else None
+        if not isinstance(got, dict) or got.get("id") != sid or not same_address(g_said, said):
+            print("     by id: answered another subscriber (not compared)")
+            tally["NOT COMPARED"] += 1
+            continue
+        id_line, id_key = tag_summary(got)
+        result = "MATCH" if id_key == list_key else "DIFFERENT"
+        tally[result] += 1
+        if _note_names(got) - _note_names(raw):     # note- names the list row lacks, whatever its tags look like
+            hidden += 1
+        print(f"     by id: {id_line} -> {result}")
+    print(f"summary: {len(team)} team rows: {tally['MATCH']} MATCH, {tally['DIFFERENT']} DIFFERENT"
+          + (f", {tally['NOT COMPARED']} not compared" if tally["NOT COMPARED"] else ""))
+    for line in sender_lines(rows, hidden):
+        print(line)
+    print(READ_ONLY_END)
+    return 0
 
 
 def _confirm(confirm, text: str) -> bool:
@@ -283,6 +733,7 @@ def _restore_only(bd: ProbeButtondown, sub: dict, raw: str, confirm, sleep) -> i
     if not wanted or not all(_NAME.fullmatch(t) for t in wanted):
         return _err("--restore-tags takes tag names (a-z, 0-9, -) separated by commas (nothing was changed)", 2)
     wanted = sorted(set(wanted))
+    print(f"now: {describe(_tags(sub))}")
     if not _confirm(confirm, f"Found the subscriber ({len(set(_tags(sub)))} tags now). Set its tags to exactly the "
                              f"{len(wanted)} given? Type yes to go on: "):
         print("stopped: nothing was changed")
@@ -322,9 +773,9 @@ def _settle(bd, sub_id, original, reads, sleep, gap):
 
 
 def main(argv: list[str] | None = None, env=None, opener=None, ask=None, confirm=None, sleep=time_mod.sleep,
-         monotonic=time_mod.monotonic) -> int:
-    """`opener`, `ask(prompt)` (the hidden address prompt), `confirm(prompt)`, `sleep` and `monotonic` are for
-    tests."""
+         monotonic=time_mod.monotonic, ask_key=None) -> int:
+    """`opener`, `ask(prompt)` (the hidden address prompt), `confirm(prompt)`, `sleep`, `monotonic` and
+    `ask_key(prompt)` (the hidden key prompt, used only when the environment holds no key) are for tests."""
     ap = argparse.ArgumentParser(
         prog="tag_probe.py",
         description=("Q2 probe (risk R-A). Run ONCE on Brian's PC, against the LIVE daylight newsletter, with ONE team "
@@ -333,42 +784,101 @@ def main(argv: list[str] | None = None, env=None, opener=None, ask=None, confirm
                      f"with that address and tag={PROBE_TAG}, re-reads the subscriber, prints ADDS, REPLACES, NO-CHANGE "
                      "or UNCLEAR and whether the metadata changed, and restores the original tags if they changed "
                      "(prints RESTORED, or RESTORE FAILED with the exact fix). A NO-CHANGE is inconclusive until R-B's "
-                     "live-page post. The address is typed hidden, twice; it and the key are never printed or written "
-                     "to a file."),
+                     "live-page post. The address is typed hidden, once per run; only a subscriber with exactly that "
+                     "address is used, shown masked before anything changes; the address and the key are never "
+                     "printed in full or written to a file. With --pick, or an empty address, it picks the team "
+                     "inbox itself: it lists the team inbox rows masked, uses the one that qualifies (several: the "
+                     "first by hash) and refuses when none does. The key comes from the environment or is typed "
+                     "hidden when asked."),
         epilog=STEPS)
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true",
                       help="find the subscriber and read its tags only: no form post, no change")
     mode.add_argument("--restore-tags", metavar="TAGS",
                       help="set the subscriber's tags to exactly this comma-separated list (the manual fix); no post")
+    mode.add_argument("--inspect", action="store_true",
+                      help="read-only: list the subscribers, read each team inbox row by id and compare the tags of "
+                           "both reads (masked); no address asked, nothing posted or changed")
+    ap.add_argument("--pick", action="store_true",
+                    help="do not ask for an address: pick the one team inbox that qualifies (the default when the "
+                         "address prompt is left empty); not with --restore-tags")
     args = ap.parse_args(argv)
+    if args.pick and args.restore_tags is not None:
+        return _err("--restore-tags needs the address typed, it never picks (nothing was sent)", 2)
     env = os.environ if env is None else env
     key = env.get(KEY_ENV, "")
+    if not key:
+        try:
+            key = ((ask_key or getpass.getpass)("Buttondown API key (typed hidden, never shown or saved): ")
+                   or "").strip()
+        except (EOFError, KeyboardInterrupt):
+            key = ""
     if not _KEY.fullmatch(key):
-        return _err(f"set {KEY_ENV} to your Buttondown API key", 2)
+        return _err(f"set {KEY_ENV} to your Buttondown API key, or type it when asked (nothing was sent)", 2)
+    if args.inspect:                                 # only GETs, enforced twice: the opener and the adapter
+        ro = GetOnlyOpener(opener if opener is not None else make_opener())
+        try:
+            return inspect(ReadOnlyButtondown(key, opener=ro, sleep=sleep, monotonic=monotonic), sleep)
+        except KeyboardInterrupt:
+            return _err("interrupted (read-only: nothing was posted or changed)")
     ask = ask or getpass.getpass
     confirm = confirm or input
-    try:
-        address = _ask_address(ask)
-    except (EOFError, KeyboardInterrupt):
-        return _err("no address typed", 2)
+    address = None
+    if not args.pick:
+        try:
+            address = _ask_address(ask)
+        except (EOFError, KeyboardInterrupt):
+            return _err("no address typed", 2)
+    opener = opener if opener is not None else make_opener()
+    last = None
     if address is None:
-        return _err("the two addresses typed differ, or none was typed (nothing was sent)", 2)
+        if args.restore_tags is not None:
+            return _err("--restore-tags needs the address typed, it never picks (nothing was sent)", 2)
+        picker = ReadOnlyButtondown(key, opener=GetOnlyOpener(opener), sleep=sleep,
+                                    monotonic=monotonic)    # the pick only reads, at the transport too
+        address, why = _pick(picker, sleep)
+        if address is None:
+            return _err(why)
+        last = picker._last
     if not _EMAIL.fullmatch(address) or ".." in address:
         return _err("that is not a usable email address (nothing was sent)", 2)
-    opener = opener if opener is not None else make_opener()
-    bd = ProbeButtondown(key, opener=opener, sleep=sleep, monotonic=monotonic)
+    if not team_inbox(address):
+        return _err("that address is not one of the team inboxes this probe may use; check it for a typo "
+                    "(nothing was sent)", 2)
+    bd = ProbeButtondown(key, address, opener=opener, sleep=sleep, monotonic=monotonic)
+    bd._last = last                                  # the pick's request counts for the pacing
 
-    # 1. find it; refuse unless it is a confirmed subscriber with tags we can tell apart
+    # 1. find exactly that address; refuse unless one subscriber has it, then read that one by its id
     try:
-        sub = _patient(functools.partial(bd.find_by_email, address), sleep)
+        found = _patient(bd.exact_matches, sleep)
     except (Exception, KeyboardInterrupt) as e:      # noqa: BLE001  fixed text only
         return _err(_api_error(e, "look the address up in Buttondown"))
-    if sub is None:
-        return _err("Buttondown answered 404: no subscriber has that address on the daylight newsletter, or "
-                    "Buttondown does not look subscribers up by address (nothing was changed)")
+    if not found:
+        return _err("Buttondown's listing returned no subscriber with exactly that address (a +tag variant or "
+                    "another spelling does not count); check the spelling and capitals, or look in Buttondown > "
+                    "Subscribers (nothing was posted or changed)")
+    if len(found) > 1:
+        return _err(f"{len(found)} subscribers have exactly that address, so the probe cannot tell which to use "
+                    "(nothing was posted or changed)")
+    (row0, said), = found
+    try:
+        sub = _read(bd, row0["id"], sleep)          # by id from here on; the answer must carry the same address
+    except (Exception, KeyboardInterrupt) as e:      # noqa: BLE001  fixed text only
+        return _err(_api_error(e, "read the matched subscriber") + " (nothing was posted or changed)")
+    print(f"matched exactly one subscriber: {mask(said)}")
     if args.restore_tags is not None:
         return _restore_only(bd, sub, args.restore_tags, confirm, sleep)
+    # the form matches by its own rule: refuse while another record of the same inbox exists (it could land there)
+    try:
+        others = _patient(lambda: bd.variants(row0["id"]), sleep)
+    except (Exception, KeyboardInterrupt) as e:      # noqa: BLE001  fixed text only
+        return _err(_api_error(e, "list the subscribers to check for variants of that inbox")
+                    + " (nothing was posted or changed)")
+    if others:
+        return _err(f"{others} other subscriber{'s share' if others != 1 else ' shares'} that inbox (the same address apart "
+                    "from a + part, capitals or Gmail dots); the public form may land on one of them and replace its "
+                    "tags while this one reads NO-CHANGE, so the probe will not post; use a team inbox with no such "
+                    "variant (nothing was posted or changed)")
     if sub.get("type") != "regular":
         return _err("that subscriber is not confirmed (type is not regular); use a confirmed team address "
                     "(nothing was changed)")
@@ -390,6 +900,8 @@ def main(argv: list[str] | None = None, env=None, opener=None, ask=None, confirm
     if PROBE_TAG in original:
         return _err(f"that subscriber already has {PROBE_TAG} (an earlier run?); remove it in Buttondown first "
                     "(nothing was changed)")
+    print(f"subscriber found: confirmed, {describe(original)}")       # the dry run's preview, before the "yes"
+    print(f"metadata keys: {len(meta0) if isinstance(meta0, dict) else 0}")
     if not _confirm(confirm, f"Found a confirmed subscriber with {len(set(original))} tags. Post the live form once "
                              f"with tag={PROBE_TAG}, then restore its tags? Type yes to go on: "):
         print("stopped: nothing was posted or changed")
@@ -424,16 +936,30 @@ def main(argv: list[str] | None = None, env=None, opener=None, ask=None, confirm
         print(metadata_line(meta0, final.get("metadata")))
         if v == "NO-CHANGE" and not posted:
             print("the post was refused or failed, so this NO-CHANGE does not answer R-A at all")
-        if v == "NO-CHANGE":
-            for line in manual_fix(original, " (only if a later --dry-run shows req-probe)"):
-                print(line)
     except KeyboardInterrupt:
         print("interrupted: restoring the original tags")
     except Exception as e:      # noqa: BLE001  code 6: the restore below must run whatever went wrong
         print(f"could not read the subscriber after the post ({_api_error(e, 'read the subscriber')}): restoring")
 
-    # 4. restore when the tags differ (or are unknown), then read once more and compare with the snapshot; a change
-    # that lands only by that read (late) is restored too, once
+    # 4. restore and check; Ctrl-C or any error in there is a RESTORE FAILED with the fix (national/tag-probe/
+    # restore-ctrl-c-gap). Whatever the end, it says to dry-run again later: a change may land after the last read
+    try:
+        code, fix_shown = _restore_and_check(bd, sub_id, original, meta0, final, sleep)
+    except (Exception, KeyboardInterrupt) as e:      # noqa: BLE001  fixed text only
+        print(f"RESTORE FAILED ({_api_error(e, 'check the restore')})")
+        for line in manual_fix(original):
+            print(line)
+        code, fix_shown = 3, True
+    print(AFTER_POST)
+    if not fix_shown:
+        for line in manual_fix(original, LATER_FIX):
+            print(line)
+    return code
+
+
+def _restore_and_check(bd, sub_id, original, meta0, final, sleep) -> tuple[int, bool]:
+    """Restore when the tags differ (or are unknown), then read once more and compare with the snapshot; a change
+    that lands only by that read (late) is restored too, once. (exit code, whether the tags fix line was printed)"""
     failed, patched = None, False
     need = final is None or set(_tags(final)) != set(original)
     for _ in range(2):
@@ -446,14 +972,15 @@ def main(argv: list[str] | None = None, env=None, opener=None, ask=None, confirm
                     print(f"{metadata_line(meta0, echo.get('metadata'))} (in the restore's echo)")
             except (Exception, KeyboardInterrupt) as e:      # noqa: BLE001  fixed text only
                 failed = _api_error(e, "write the tags")
-            sleep(READ_GAP)          # let the write settle before the fresh read that judges it
         try:
+            if need:
+                sleep(READ_GAP)      # let the write settle before the fresh read that judges it
             check = _read(bd, sub_id, sleep)
         except (Exception, KeyboardInterrupt) as e:      # noqa: BLE001
             print(f"RESTORE FAILED ({failed or _api_error(e, 'read the subscriber after the restore')})")
             for line in manual_fix(original):
                 print(line)
-            return 3
+            return 3, True
         if patched or set(_tags(check)) == set(original):
             break
         print("a late change showed in the last read: restoring")
@@ -472,7 +999,7 @@ def main(argv: list[str] | None = None, env=None, opener=None, ask=None, confirm
             print(f"RESTORED (tags, metadata and type equal the snapshot; {len(set(original))} tags)")
         else:
             print("UNCHANGED (tags, metadata and type equal the snapshot; nothing to restore)")
-        return 0
+        return 0, False
     if tags_ok:
         print("RESTORE INCOMPLETE (the tags are the original ones; see below)")
     if not meta_ok:
@@ -481,7 +1008,7 @@ def main(argv: list[str] | None = None, env=None, opener=None, ask=None, confirm
     if not type_ok:
         print(f"type: CHANGED to {name(str(check.get('type')))}, not regular")
         print(TYPE_FIX)
-    return 3
+    return 3, not tags_ok
 
 
 if __name__ == "__main__":
