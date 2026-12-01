@@ -2753,7 +2753,7 @@
     "committee": "finance",
     "date": "2026-11-23",
     "event_id": 3064,
-    "has_media": false,
+    "has_media": true,
     "has_previous_versions": false,
     "id": "2026-11-23-finance",
     "kind": "finance",
