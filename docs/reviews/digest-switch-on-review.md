@@ -97,3 +97,16 @@ Verdicts: prep OK WITH LOWS; flip OK WITH LOWS; rollback BLOCKED (H1). Release: 
   guard catching a live county fetch by a test, test-isolation/live-fetch-in-run-fixture, fixed by #109); 3b186d4
   gave 9131 passed, 604 skipped.
 - R1 gate Q2(a) (R-A, add-vs-replace): settled Nov 29 by Brian's live tag probe (PR #105 @153326b): ADDS, restored.
+
+## Round 7: main moved to d74cd33 (#98, ADR 0015) (Dec 1 2026)
+- origin/main d74cd331 and #109's 68122d0 merged in cleanly (5246d63). `git diff origin/main <head> --stat`: only
+  config/site.yml (the national line and its comment), tests/test_national_pages.py, #109's four test files, the
+  review docs and docs/ops/digest-switch-on.md.
+- Runbook: ADR 0015's five late schedule lines leave no deploy-free gap, so step 4's wait-for-the-daily-run window
+  is gone (d443296). Security delta (security-engineer, opus): REQUEST CHANGES, 2 medium + 1 low
+  (switch-on/exclusion-mislabelled: the 08:30-10:30 UTC exclusion was not the send window;
+  switch-on/first-build-on-send-run: a failed first build on an armed run would cost the note;
+  switch-on/escalation-clock). Fixed in 10c23e3 (merge only 14:00-03:30 UTC, outside the 00:00-08:00 CT arm
+  window; step 5's rebuild-only run at once). Re-review APPROVE with one low (switch-on/rebuild-queue), fixed in
+  1c173af (window ends 03:30 UTC; re-dispatch a cancelled rebuild). Final delta: APPROVE, nothing open.
+- Full suite at this commit: recorded in the thread ledger and the ask (a later commit would move the head).
