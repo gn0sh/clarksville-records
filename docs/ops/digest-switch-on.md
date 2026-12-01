@@ -18,7 +18,9 @@ as gn0sh. The cloud session can't write rulesets (`docs/ops/u3-positive-control.
   build fails closed without it.
 - Brian's approval of the Digest copy is recorded (PR #89 "switch-on prerequisite"), and R1's gates Q1, Q2 and S1
   (`docs/tasks/daylight-national.md`) are done or waived in the thread.
-- No step is run between 08:30 and 10:30 UTC (2:30 to 4:30 AM CT), so nothing meets the 09:07 UTC daily run.
+- Steps 4 and 5 run only between 14:00 and 05:30 UTC (8:00 AM to 11:30 PM CT), outside the morning note's arm
+  window (00:00 to 08:00 CT from Dec 2 2026, ADR 0015 decision 3; config/site.yml `morning_note`), so the first
+  build with the switch on is never a send run's.
 - After the prep PR merges, `main` is merged into the switch-on branch (keep `main`'s copy of this runbook: both
   branches add it, so GitHub can't squash-merge the PR until then) and that new head gets a delta review. Step 4
   uses that head's sha.
@@ -41,7 +43,7 @@ Every place that must keep it true:
 - "Before you start": the switch-on head, the committed reviews of the rollback diff, why the re-cut waits.
 - Step 4: the manager on hand at the merge (no time window since ADR 0015) and what Brian agrees to.
 - Step 4a: the re-cut (`git cherry-pick`, never `git revert`), checks a to c, the posted record.
-- Step 5: starts only after the 4a post.
+- Step 5: right after step 4, outside the arm window, without waiting for the 4a post.
 - Rollback: the reports Brian passes, and a rebase when `main` moves.
 - `scripts/merge-reviewed.ps1`: squash-merges (no shared history afterwards), refuses unless the PR's head is the
   sha given, needs at least one report, and deletes the head branch.
@@ -116,7 +118,10 @@ No time window (changed Dec 1 2026 after ADR 0015, PR #98): `daily-update.yml` n
 created 5 to 12 h late, plus the morning clock, so a daily run can start at almost any hour and no wait buys a
 deploy-free gap. Instead the manager is on hand when Brian merges and re-cuts the rollback (step 4a, about 15
 minutes of mechanical checks) at once. Brian merges any time the manager has said in the thread that it is on
-hand, except 08:30 to 10:30 UTC (the morning send).
+hand, and only between 14:00 and 05:30 UTC (8:00 AM to 11:30 PM CT): the note's arm window is 00:00 to 08:00 CT,
+and a send run builds the site before it sends (the `note` job needs `update`), so a switch-on build that failed on
+an armed run would cost that day's note. Step 5 follows at once, so the switch-on build is proven on real data by a
+rebuild-only run (no note) before the next armed run.
 
 Know this before you give your OK: the Digest may go live before the rollback is posted. Any daily-update run after
 this merge deploys `main` with the switch on. Until the rollback is posted, the team does the step 4a re-cut and
@@ -129,7 +134,7 @@ powershell -NoProfile -File scripts\merge-reviewed.ps1 <PR> <reviewed head sha> 
 - Success: exit 0, and the last line is `Rule suite <id> for <merge sha>: bypass`.
 - Exit 1: refused, nothing was merged. Exit 2: merged, but the rule suite is not bypass: tell the team.
 
-## 4a. The team re-cuts the rollback (no step for Brian; before step 5)
+## 4a. The team re-cuts the rollback (no step for Brian; at once, alongside step 5)
 Right after the switch-on squash merge, the team re-cuts the rollback on a new branch `claude/digest-switch-off-recut`
 (never by moving `claude/digest-switch-off`: PR #103 is closed unmerged and its commits stay as the reference) as one
 commit on the new
@@ -157,14 +162,14 @@ links for the Rollback command: the code review and the security review of the r
 - Why: the rollback branch cut before step 4 sat on the unsquashed switch-on branch. After the squash merge it
   conflicts in `config/site.yml`, and `tests/test_national_pages.py` can merge without a conflict to the "on" test,
   so the rollback would pass its tests while leaving the switch on.
-- Brian starts step 5 only after that post. Any daily run after step 4 deploys whatever `main` holds, so the
-  Digest may go live before the post (accepted, see step 4). If the post is not in within an hour of the merge, the
-  manager says so in the thread, and a rollback then needs its review first.
+- Step 5 does not wait for that post (step 4 says why): the Digest may go live before it (accepted). If the post
+  is not in within an hour of the merge, and in any case before the next arm window opens (00:00 CT), the manager
+  says so in the thread, and a rollback then needs its review first.
 - Clock times: the morning clock runs at 03:07 Central, which is 09:07 UTC only while Central is on standard time
   (to Mar 13 2027). From Mar 14 2027 it is 08:07 UTC: move every UTC time in this runbook one hour earlier.
 
 ## 5. Daily deploy
-Wait for the next daily run (scheduled or the morning clock's), or start a rebuild-only run at once (no fetching, no note):
+Right after step 4 (same sitting, outside the arm window), start a rebuild-only run (no fetching, no note):
 ```
 (Get-Date).ToUniversalTime().ToString('u')
 gh workflow run daily-update.yml --repo gn0sh/clarksville-records --ref main -f collect=false
