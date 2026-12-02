@@ -269,6 +269,9 @@ jobs:
           git -C "$root" fetch -q --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$N"
           git -C "$root" checkout -q --detach FETCH_HEAD
           if [ "$(git -C "$root" rev-parse HEAD)" != "$N" ]; then echo "::error::the national checkout is not the gate's N. Nothing is collected."; exit 1; fi
+          # us13-counts/push-stray-file: requests.json is the counts job's file, never the collector's, so it never
+          # rides in the collect artifact (push takes it from the counts job or from N's git objects).
+          rm -f -- "$root/data/national/requests.json"
           echo "national/ is national-data $N."
 
       # The CLI's stdout and stderr go straight to the log (never into a file, a summary or an artifact), with
@@ -413,8 +416,9 @@ jobs:
           if [ -e "$OUT" ] || [ -L "$OUT" ]; then fail "the counts folder already exists."; fi
           mkdir "$OUT" || fail "could not make the counts folder."
           case "$PREV" in
-            "" | "$RUNNER_TEMP"/counts-previous.*/requests.json) ;;
-            *) fail "the previous counts file is not where the previous step puts it." ;;
+            "") ;;
+            *) [[ "$PREV" =~ ^"$RUNNER_TEMP"/counts-previous\.[A-Za-z0-9]{10}/requests\.json$ ]] \
+                 || fail "the previous counts file is not where the previous step puts it." ;;
           esac
           pc=$(mktemp -d) || fail "could not make the pycache folder."
           token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
@@ -496,8 +500,9 @@ jobs:
 
       # The artifact came from the job that reads outside answers: treat it as input. Only regular files at the
       # collector's paths, none over 20 MB, health.json and proposals.json present. Committed only, never run or parsed.
-      # us13-counts/push-stray-file: first, whatever the collect artifact holds at requests.json (a file, a folder or a
-      # link) is deleted: requests.json comes only from the counts job or from N, in the next steps.
+      # us13-counts/push-stray-file: collect deletes N's requests.json after its checkout, so the artifact never holds
+      # one. As a backstop, whatever it holds there anyway (a file, a folder or a link) is deleted with an error line:
+      # requests.json comes only from the counts job or from N, in the next steps.
       - name: Validate the national data
         timeout-minutes: 1
         run: |
@@ -505,7 +510,7 @@ jobs:
           dir="$RUNNER_TEMP/national-data"
           if [ -e "$dir/requests.json" ] || [ -L "$dir/requests.json" ]; then
             rm -rf -- "$dir/requests.json"
-            echo "::warning::the collect artifact held a requests.json; it was deleted (only the counts job writes it)."
+            echo "::error::unexpected: the collect artifact held a requests.json (collect deletes N's copy); it was deleted (only the counts job writes it)."
           fi
           id='(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})'
           ok="^(health\\.json|proposals\\.json|bodies/$id\\.json|cache/$id/[0-9]{1,12}\\.json)\$"
@@ -708,7 +713,7 @@ jobs:
               # architecture 13.7, 13.8: fixed text per outcome word (checked); the last counts always stay
               case "${OUTCOME:-}" in held|key|buttondown|error) ;; *) OUTCOME=unknown ;; esac
               echo ""
-              echo "counts: $(word "$COUNTS"); request counts: $OUTCOME. Push carried the last request counts forward: the"
+              echo "counts: $(word "$COUNTS"); request counts: $OUTCOME. national-data keeps the last request counts: the"
               echo "What we cover page keeps them and their date (counts are never zeroed)."
               echo ""
               case "$OUTCOME" in

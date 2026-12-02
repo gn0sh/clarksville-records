@@ -443,7 +443,7 @@ $oldStep = 'Open and merge the data pull request'
 # lists are job names joined by commas. Comment lines and trailing comments are dropped.
 function WfShape($lines, [string]$gs) {   # $gs: the workflow's gate step name
     $r = [ordered]@{ top = ''; gate = @(); attw = @(); contw = @(); prw = @(); inl = @(); oldpr = @(); pn = ''
-        idw = @(); wr = @(); envs = @(); juses = @(); sec = @(); cn = ''; cperm = @(); cuses = @(); ccache = @() }
+        idw = @(); wr = @(); envs = @(); juses = @(); sec = @(); cn = ''; cperm = @(); cuses = @(); ccache = @(); rc = @() }
     $inJobs = $false
     $job = ''
     $pblk = ''
@@ -458,6 +458,7 @@ function WfShape($lines, [string]$gs) {   # $gs: the workflow's gate step name
             $what = $(if ($ln -ceq '          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}') { 'BUTTONDOWN_COUNTS_KEY' } else { 'other' })
             $r.sec += ($who + ':' + $what)
         }
+        if ($ln -cmatch 'request-counts|BUTTONDOWN_COUNTS_KEY') { $r.rc += $(if ($inJobs -and $job) { $job } else { 'top' }) }
         if (-not $inJobs) { continue }
         if ($ln -cmatch '^  ([A-Za-z0-9_-]+):$') { $job = $Matches[1]; $pblk = ''; continue }
         if ($ln -cmatch '^    [A-Za-z0-9_-]+:') { $pblk = $(if ($ln -cmatch '^    permissions:$') { $job } else { '' }) }
@@ -480,7 +481,7 @@ function WfShape($lines, [string]$gs) {   # $gs: the workflow's gate step name
         }
         if ($job -ceq 'push' -and $ln -cmatch '^    needs:[ \t]*(.*)$') { $r.pn = $Matches[1] }
     }
-    foreach ($k in @('gate', 'attw', 'contw', 'prw', 'inl', 'oldpr', 'idw', 'wr', 'envs', 'juses', 'sec', 'cperm', 'cuses', 'ccache')) { $r[$k] = ($r[$k] -join ',') }
+    foreach ($k in @('gate', 'attw', 'contw', 'prw', 'inl', 'oldpr', 'idw', 'wr', 'envs', 'juses', 'sec', 'cperm', 'cuses', 'ccache', 'rc')) { $r[$k] = ($r[$k] -join ',') }
     return $r
 }
 $wfOk = $false
@@ -494,6 +495,10 @@ if (-not $wfOk -or $wf.Count -eq 0) { Unread "main's .github/workflows/daily-upd
     $w = WfShape $wf $gateStep
     $top = $w.top; $g = $w.gate; $aw = $w.attw; $cw = $w.contw; $pw = $w.prw; $ip = $w.inl; $op = $w.oldpr; $pn = $w.pn
     Write-Host "Main's daily-update.yml: workflow '$top'; gate step in '$g'; attestations: write in '$aw'; contents: write in '$cw'; pull-requests: write in '$pw'; inline job permissions in '$ip'; data pull request step in '$op'; push needs '$pn'"
+    # us13-counts/secret-reach (ADR 0016), in both modes: only national-update.yml's counts job may name the
+    # request-counts environment or its key; daily-update.yml naming either (outside a comment) could reach the key.
+    $drc = $w.rc
+    if ($drc) { Problem "main's daily-update.yml may not name the request-counts environment or BUTTONDOWN_COUNTS_KEY (found in '$drc'): only national-update.yml's counts job may (ADR 0016)" }
     if ($PreCutover) {
         Write-Host "-PreCutover: main's daily-update.yml is checked as before the cutover (it still opens data pull requests); after the cutover merge, run this again without -PreCutover"
         if (-not $op) { Problem "-PreCutover, but main's daily-update.yml no longer has the data pull request step (the cutover is merged): run this again without -PreCutover" }
@@ -554,7 +559,7 @@ if (-not $wfnOk -or $wfn.Count -eq 0) { Unread "main's .github/workflows/nationa
 }
 # main-protect/nat-shape-heuristic-bypass: the regexes above can be fooled by YAML they do not model (other indents,
 # quoted keys, flow style), so the file itself is pinned: its blob sha on main must be the reviewed one.
-$natBlob = '7e3e9ffeb27f3b9c5e5f4f9e01f797fc2ecdfb4f'   # git hash-object .github/workflows/national-update.yml (a test keeps them equal)
+$natBlob = '725619af6d740267341a50c4be152fd5235808ea'   # git hash-object .github/workflows/national-update.yml (a test keeps them equal)
 $nsha = $null
 for ($i = 1; $i -le $tries; $i++) {
     $nsha = Lines "repos/$repo/contents/.github/workflows/national-update.yml?ref=$wref" '.sha'

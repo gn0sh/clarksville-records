@@ -1271,6 +1271,54 @@ def test_protect_main_ps1_reads_the_workflow_the_same_way():
     assert ".TrimEnd(\"`r\")" in ps1 and 'sub(/\\r$/, "")' in sh
 
 
+# us13-counts/secret-reach (ADR 0016): daily-update.yml names neither the request-counts environment nor its key, in
+# both modes, outside comments (only national-update.yml's counts job may; the CI lock test checks this branch's file)
+_RC_SAYS = ("main's daily-update.yml may not name the request-counts environment or BUTTONDOWN_COUNTS_KEY (found in "
+            "'{}'): only national-update.yml's counts job may (ADR 0016)")
+_RC_BAD = [
+    ("environment-in-push", lambda w: w.replace("  push:\n", "  push:\n    environment: request-counts\n"), "push"),
+    ("environment-mapping-in-deploy", lambda w: w.replace("  deploy:\n", "  deploy:\n    environment:\n"
+                                                          "      name: request-counts\n"), "deploy"),
+    ("key-in-a-step", lambda w: w.replace("      - name: Commit refreshed data on records-data\n",
+                                          "      - name: Commit refreshed data on records-data\n        env:\n"
+                                          "          K: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}\n"), "push"),
+    ("key-at-top", lambda w: w.replace("permissions: {}\n", "permissions: {}\nenv:\n"
+                                       "  K: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}\n"), "top"),
+]
+
+
+@pytest.mark.parametrize("pre", [False, True], ids=["post-cutover", "pre-cutover"])
+@pytest.mark.parametrize("change,where", [(c, w_) for _, c, w_ in _RC_BAD], ids=[i for i, _, _ in _RC_BAD])
+def test_protect_main_not_ok_when_daily_update_names_request_counts(tmp_path, change, where, pre):
+    base = PRE_WF if pre else POST_WF
+    bad = change(base)
+    assert bad != base
+    args = ("--pre-cutover", "--apps", "claude") if pre else ("--apps", "claude")
+    r, _ = _pm(tmp_path, _pm_state(wf=bad), args=args)
+    _not_ok(r, _RC_SAYS.format(where))
+
+
+def test_protect_main_request_counts_in_a_daily_update_comment_counts_for_nothing(tmp_path):
+    wf = POST_WF.replace("  push:\n", "  # environment: request-counts ${{ secrets.BUTTONDOWN_COUNTS_KEY }}\n  push:\n")
+    r, _ = _pm(tmp_path, _pm_state(wf=wf.replace("\n", "\r\n")))
+    _ok(r)
+
+
+def test_protect_main_ps1_checks_daily_update_for_request_counts_the_same_way():
+    sh, ps1 = PM_SH.read_text(encoding="utf-8"), PM_PS1.read_text(encoding="utf-8")
+    assert '/request-counts|BUTTONDOWN_COUNTS_KEY/ { rc = rc "," ((injobs && job != "") ? job : "top") }' in sh
+    assert 'drc=$(wfget rc)' in sh and '[ -z "$drc" ] || problem "' in sh
+    assert ("if ($ln -cmatch 'request-counts|BUTTONDOWN_COUNTS_KEY') { $r.rc += $(if ($inJobs -and $job) { $job } "
+            "else { 'top' }) }") in ps1
+    assert "'cuses', 'ccache', 'rc')) { $r[$k] = ($r[$k] -join ',') }" in ps1
+    assert "$drc = $w.rc" in ps1 and 'if ($drc) { Problem "' in ps1
+    say = _RC_SAYS.format("$drc")
+    assert say in sh and say in ps1
+    # both modes: the check sits before the --pre-cutover branch in each twin
+    assert sh.index("drc=$(wfget rc)") < sh.index('if [ "$pre" = 1 ]; then')
+    assert ps1.index("$drc = $w.rc") < ps1.index("if ($PreCutover) {")
+
+
 # ---------------------------------------------------------------------------------------------- S1 security review
 def test_s1_1_r1pp_asks_for_the_ruleset_api_maximum_of_approvals(tmp_path):
     """main-protect/approval-margin: R1'' needs 10 approvals (the API maximum), so gn0sh plus one App can't merge

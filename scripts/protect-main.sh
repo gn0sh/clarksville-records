@@ -361,6 +361,7 @@ wf_awk='{ sub(/\r$/, "") }
 /^permissions:/ { top = $0 }
 /(^|[^A-Za-z0-9_])secrets([^A-Za-z0-9_]|$)/ { sec = sec "," ((injobs && job != "") ? job : "top") ":" \
   (($0 == "          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}") ? "BUTTONDOWN_COUNTS_KEY" : "other") }
+/request-counts|BUTTONDOWN_COUNTS_KEY/ { rc = rc "," ((injobs && job != "") ? job : "top") }
 !injobs { next }
 /^  [A-Za-z0-9_-]+:$/ { job = $0; sub(/^  /, "", job); sub(/:$/, "", job); pblk = ""; next }
 /^    [A-Za-z0-9_-]+:/ { pblk = ($0 ~ /^    permissions:$/) ? job : "" }
@@ -383,13 +384,18 @@ END { printf "top=%s\ngate=%s\nattw=%s\ncontw=%s\nprw=%s\ninl=%s\noldpr=%s\npn=%
   substr(attw, 2), substr(contw, 2), substr(prw, 2), substr(inl, 2), substr(oldpr, 2), pn
   printf "idw=%s\nwr=%s\nenvs=%s\njuses=%s\nsec=%s\n", substr(idw, 2), substr(wr, 2), substr(envs, 2),
   substr(juses, 2), substr(sec, 2)
-  printf "cn=%s\ncperm=%s\ncuses=%s\nccache=%s\n", cn, substr(cperm, 2), substr(cuses, 2), substr(ccache, 2) }'
+  printf "cn=%s\ncperm=%s\ncuses=%s\nccache=%s\nrc=%s\n", cn, substr(cperm, 2), substr(cuses, 2), substr(ccache, 2),
+  substr(rc, 2) }'
 if wf=$(read_at gh api "repos/$repo/contents/.github/workflows/daily-update.yml?ref=$wref" -H 'Accept: application/vnd.github.raw') \
    && [ -n "$wf" ] && shape=$(awk -v gs="$gate_step" -v os="$old_step" "$wf_awk" <<< "$wf"); then
   wfget() { sed -n "s/^$1=//p" <<< "$shape"; }
   top=$(wfget top); g=$(wfget gate); aw=$(wfget attw); cw=$(wfget contw); pw=$(wfget prw); ip=$(wfget inl)
   op=$(wfget oldpr); pn=$(wfget pn)
   echo "Main's daily-update.yml: workflow '$top'; gate step in '$g'; attestations: write in '$aw'; contents: write in '$cw'; pull-requests: write in '$pw'; inline job permissions in '$ip'; data pull request step in '$op'; push needs '$pn'"
+  # us13-counts/secret-reach (ADR 0016), in both modes: only national-update.yml's counts job may name the
+  # request-counts environment or its key; daily-update.yml naming either (outside a comment) could reach the key.
+  drc=$(wfget rc)
+  [ -z "$drc" ] || problem "main's daily-update.yml may not name the request-counts environment or BUTTONDOWN_COUNTS_KEY (found in '$drc'): only national-update.yml's counts job may (ADR 0016)"
   if [ "$pre" = 1 ]; then
     echo "--pre-cutover: main's daily-update.yml is checked as before the cutover (it still opens data pull requests); after the cutover merge, run this again without --pre-cutover"
     [ -n "$op" ] || problem "--pre-cutover, but main's daily-update.yml no longer has the data pull request step (the cutover is merged): run this again without --pre-cutover"
@@ -444,7 +450,7 @@ if wfn=$(read_at gh api "repos/$repo/contents/.github/workflows/national-update.
 else unread "main's .github/workflows/national-update.yml"; fi
 # main-protect/nat-shape-heuristic-bypass: the regexes above can be fooled by YAML they do not model (other indents,
 # quoted keys, flow style), so the file itself is pinned: its blob sha on main must be the reviewed one.
-nat_blob=7e3e9ffeb27f3b9c5e5f4f9e01f797fc2ecdfb4f   # git hash-object .github/workflows/national-update.yml (a test keeps them equal)
+nat_blob=725619af6d740267341a50c4be152fd5235808ea   # git hash-object .github/workflows/national-update.yml (a test keeps them equal)
 if nsha=$(read_at gh api "repos/$repo/contents/.github/workflows/national-update.yml?ref=$wref" --jq .sha); then
   echo "Main's national-update.yml blob: ${nsha:-none} (reviewed: $nat_blob)"
   [ "$nsha" = "$nat_blob" ] || problem "main's national-update.yml is not the reviewed one (blob ${nsha:-none}, reviewed $nat_blob): a changed national-update.yml needs a reviewed protect-main update (main-protect-invariant.md, I-wf)"

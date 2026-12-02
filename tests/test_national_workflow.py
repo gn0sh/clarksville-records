@@ -1666,7 +1666,12 @@ def test_exit_0_without_exactly_requests_json_is_an_error(tmp_path):
 
 
 @pytest.mark.parametrize("prev", ["/etc/passwd", "{ws}/code/requests.json", "{runner}/other/requests.json",
-                                  "{runner}/counts-previous.x/requests.json.py"])
+                                  "{runner}/counts-previous.x/requests.json.py",
+                                  "{runner}/counts-previous.abcdefghi/requests.json",
+                                  "{runner}/counts-previous.abcdefghij/x/requests.json",
+                                  "{runner}/counts-previous.abcdefghij/../requests.json",
+                                  "{runner}/counts-previous.abcde-ghij/requests.json",
+                                  "x{runner}/counts-previous.abcdefghij/requests.json"])
 def test_the_count_step_refuses_a_previous_file_anywhere_else(tmp_path, prev):
     ws, runner, cwd, _p = _counts_world(tmp_path)
     _stub_python(tmp_path / "bin", 0)
@@ -1801,6 +1806,51 @@ def test_push_carries_n_s_requests_json_forward_and_drops_a_forged_one(tmp_path,
     sha = outputs["sha"]
     assert _git(work, "show", f"{sha}:data/national/requests.json") + "\n" == REQUESTS
     assert "requests.json" not in _git(work, "diff-tree", "-r", "--no-commit-id", "--name-only", n, sha)
+
+
+def _run_collect_checkout(tmp_path, origin, n):
+    """The collect job's N-checkout step against a file:// origin (pip stubbed): returns the run and national/."""
+    ws = tmp_path / "ws"
+    (ws / "code").mkdir(parents=True)
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    (bindir / "python").write_text("#!/bin/sh\nexit 0\n")
+    (bindir / "python").chmod(0o755)
+    env = {**os.environ, "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "GITHUB_WORKSPACE": str(ws),
+           "GITHUB_SERVER_URL": f"file://{origin.parent}", "GITHUB_REPOSITORY": origin.name, "N": n}
+    r = subprocess.run(["bash", "-c", _steps(NAT, "collect")[FETCH_STEP]["run"]], cwd=ws / "code", env=env,
+                       capture_output=True, text=True)
+    return r, ws / "national"
+
+
+def test_collect_drops_n_s_requests_json_so_push_sees_no_stray_file(tmp_path):
+    """us13-counts/push-stray-file: once N holds requests.json, collect's checkout of N deletes it after the N check,
+    so the collect artifact (national/data/national) never carries it and push's backstop stays silent: no error or
+    warning on a routine run, and N's file is carried forward."""
+    seed = {**SEED_FILES, "data/national/requests.json": REQUESTS}
+    work, origin, runner, n = _push_counts_world(tmp_path, {}, seed)
+    _git(origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+    r, national = _run_collect_checkout(tmp_path, origin, n)
+    assert r.returncode == 0 and f"national/ is national-data {n}." in r.stdout, (r.stdout, r.stderr)
+    data = national / "data" / "national"
+    assert _git(national, "rev-parse", "HEAD") == n
+    assert not os.path.lexists(data / "requests.json") and (data / "health.json").is_file()
+    shutil.rmtree(runner / "national-data")
+    shutil.copytree(data, runner / "national-data", symlinks=True)            # what the upload step sends
+    (runner / "national-data" / "health.json").write_text(GOOD_ARTIFACT["health.json"])   # the collector's write
+    r, _o = _push_run(tmp_path, work, runner, VALIDATE_STEP, {})
+    assert r.returncode == 0 and "::warning::" not in r.stdout and "::error::" not in r.stdout, r.stdout
+    assert "requests.json" not in r.stdout
+    r, outputs = _push_through(tmp_path, work, runner, n, "skipped", "")
+    assert "carried forward" in r.stdout and "::warning::" not in r.stdout, (r.stdout, r.stderr)
+    assert _git(work, "show", f"{outputs['sha']}:data/national/requests.json") + "\n" == REQUESTS
+
+
+def test_the_push_backstop_calls_a_stray_requests_json_unexpected(tmp_path):
+    work, _o, runner, n = _push_counts_world(tmp_path, {**GOOD_ARTIFACT, "requests.json": FORGED}, SEED_FILES)
+    r, _x = _push_run(tmp_path, work, runner, VALIDATE_STEP, {})
+    assert r.returncode == 0 and "::error::unexpected: the collect artifact held a requests.json" in r.stdout
+    assert not os.path.lexists(runner / "national-data" / "requests.json")
 
 
 def test_push_writes_this_run_s_counts_and_never_the_forged_file(tmp_path):
