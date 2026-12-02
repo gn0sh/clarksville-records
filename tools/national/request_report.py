@@ -11,7 +11,7 @@ so it is not in the shell history:
 Counts the `req-<gov id>` tags of confirmed (type "regular") subscribers only, one per subscriber per government; an
 `also` id in config/national/directory.yml counts for its entry's id. A valid id with no directory entry (a Not
 covered yet government) is counted in a second section, "not in the directory" (architecture 13.11); a tag that is
-not a valid id, or one of more than 20 ids on one subscriber (us13-counts/tag-stuffing), is ignored and only the
+not a valid id, or an id of a subscriber naming more than 20 governments (us13-counts/tag-stuffing), is ignored and only the
 number ignored is printed (security finding 11, national/form-abuse). The counting is tools/national/counting.py,
 shared with the weekly counts job. The counts are advisory: anyone can tag a known
 email (finding 2). It never prints or writes an email address or the key, reads no GoatCounter, and writes no file.
@@ -36,7 +36,7 @@ from tools.national import counting  # noqa: E402
 
 PREFIX = counting.PREFIX
 HEADER = "advisory: anyone can tag a known email"
-IGNORED_LABEL = "ignored req- tags (not a valid id, or more than 20 on one subscriber)"
+IGNORED_LABEL = "ignored req- tags (not a valid id, or more than 20 governments on one subscriber)"
 OTHERS_HEADING = "not in the directory (valid ids with no entry yet):"
 _KEY = re.compile(r"[!-~]{16,256}")
 # works in Windows PowerShell 5.1 and in PowerShell 7, and the typed key is not recorded by a transcript
@@ -48,9 +48,9 @@ STEPS = (f"Steps (PowerShell): python -m pip install -r requirements.txt (once);
 
 def count_requests(rows, known: dict[str, str]) -> counting.Tally:
     """The tally (`tools/national/counting.py`, shared with the weekly counts job): `counts` per directory entry,
-    `others` per valid id with no directory entry (13.11), `ignored` (not a valid id, or one of more than 20 ids on
-    one subscriber), `subscribers` (confirmed, type "regular", read). `rows` are the adapter's reduced subscribers
-    ({"id", "type", "tags", "metadata"}); `known` maps every directory id and `also` id to its entry's id. A
+    `others` per valid id with no directory entry (13.11), `ignored` (not a valid id, or an id of a subscriber naming
+    more than 20 governments), `subscribers` (confirmed, type "regular", read). `rows` are the adapter's reduced
+    subscribers ({"id", "type", "tags", "metadata"}); `known` maps every directory id and `also` id to its entry's id. A
     subscriber counts once per government, whichever of its ids it tagged."""
     return counting.tally(rows, known)
 

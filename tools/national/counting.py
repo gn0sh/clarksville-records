@@ -11,8 +11,9 @@ Counting rules (AC5.5; 13.10):
 - only subscribers whose `type` is "regular" count, each once per id, whatever else it tagged;
 - a `req-` tag counts only when the rest is a well-formed id (the layer's exact GEOID length); any other `req-` tag
   is only a number ("ignored"), never kept, printed or stored;
-- a subscriber with more than MAX_IDS_PER_SUBSCRIBER valid ids counts for none of them (us13-counts/tag-stuffing):
-  they are added to "ignored";
+- a subscriber with valid ids for more than MAX_IDS_PER_SUBSCRIBER distinct governments counts for none of them
+  (us13-counts/tag-stuffing): its valid ids are added to "ignored". Governments, not tags: in the report an entry's
+  `also` ids are one government, so aliases never push a real subscriber over the cap;
 - with `known` (the report: every directory id and `also` id mapped to its entry's id) a known id counts under its
   entry; a valid id not in the directory goes to `others` (13.11), and the cap applies to both together.
 """
@@ -80,7 +81,7 @@ def tally(rows, known: dict[str, str] | None = None) -> Tally:
             else:
                 (others if known is not None else govs).add(gid)
                 valid += 1
-        if valid > MAX_IDS_PER_SUBSCRIBER:
+        if len(govs | others) > MAX_IDS_PER_SUBSCRIBER:      # distinct governments, not tags
             t.capped += 1
             t.ignored += valid
             continue

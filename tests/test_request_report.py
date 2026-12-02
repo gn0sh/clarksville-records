@@ -76,6 +76,15 @@ def test_the_report_applies_the_tag_cap_too():
     assert dict(t.counts) == {"place-4748000": 1} and not t.others and t.ignored == 22 and t.capped == 1
 
 
+def test_the_report_caps_distinct_governments_not_tags():
+    """us13-counts/tag-stuffing: an entry's `also` id is the same government, so 21 tags naming 20 governments count."""
+    others = [f"req-place-{4100000 + i:07d}" for i in range(19)]
+    t = rr.count_requests([row(1, others + ["req-place-1", "req-place-1old"])], KNOWN)
+    assert dict(t.counts) == {"place-1": 1} and len(t.others) == 19 and t.capped == 0 and t.ignored == 0
+    t = rr.count_requests([row(1, others + ["req-place-1", "req-place-1old", "req-place-4748000"])], KNOWN)
+    assert not t.counts and not t.others and t.capped == 1 and t.ignored == 22
+
+
 def test_render_header_and_order():
     t = counting.Tally(counts=Counter({"b": 1, "a": 3}), ignored=2, subscribers=5)
     out = rr.render(t, {"a": "A town"})
