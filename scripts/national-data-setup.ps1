@@ -326,7 +326,7 @@ function BaseOf([string]$h) {
 # and its listing is attested by national-update.yml on main from a commit on main's first-parent line. The listing's
 # bytes are rebuilt from ls-tree's lines (each a plain path, then a NUL), as the seed's are. Sets $script:gateDigest;
 # $script:gateWhy when it returns $false.
-$NPATHS = '^100644 blob [0-9a-f]{40}\tdata/national/(health\.json|proposals\.json|bodies/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})\.json|cache/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})/[0-9]{1,12}\.json)$'
+$NPATHS = '^100644 blob [0-9a-f]{40}\tdata/national/(health\.json|proposals\.json|requests\.json|bodies/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})\.json|cache/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})/[0-9]{1,12}\.json)$'
 $env:ND_SIGNER = 'https://github.com/gn0sh/clarksville-records/.github/workflows/national-update.yml@refs/heads/main'
 $env:ND_SOURCE_REF = 'refs/heads/main'
 function GateOk([string]$h) {

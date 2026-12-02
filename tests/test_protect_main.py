@@ -135,8 +135,30 @@ jobs:
     steps:
       - name: Collect
         run: true
+  counts:
+    needs: gate
+    if: needs.gate.outputs.ready == 'yes'
+    environment: request-counts
+    outputs:
+      outcome: ${{ steps.count.outputs.outcome }}
+    permissions:
+      contents: read         # check out the code (not contents: write)
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Check out this run's commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Count the requests (read-only key)
+        id: count
+        env:
+          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}   # the one secret
+        run: true
+      - name: Upload the request counts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
   push:
-    needs: [gate, collect]
+    needs: [gate, collect, counts]
     permissions:
       contents: write        # push national-data: the only job in this workflow that can write to the repository
       id-token: write        # sign the listing's attestation
@@ -147,7 +169,7 @@ jobs:
       - name: Push the data commit to national-data
         run: git push origin "HEAD:refs/heads/national-data"
   report:
-    needs: [gate, collect, push]
+    needs: [gate, collect, counts, push]
     permissions:
       issues: write          # open or comment on one issue
     steps:
@@ -346,8 +368,14 @@ def handle():
     if path.startswith(R + "/contents/.github/workflows?ref="):  # S1-7
         out([{"name": n, "path": ".github/workflows/" + n, "type": k}
              for n, k in st.get("workflows", [["daily-update.yml", "file"], ["national-update.yml", "file"]])])
+    if path == R + "/actions/secrets?per_page=100":            # ADR 0016: names only, never values
+        names = st.get("repo_secrets", [])
+        out({"total_count": len(names), "secrets": [{"name": n, "created_at": "x", "updated_at": "x"} for n in names]})
     if path.startswith(R + "/environments/"):
         rest = path[len(R + "/environments/"):]
+        if rest.endswith("/secrets?per_page=100"):
+            names = st["env_secrets"][rest.split("/")[0]]
+            out({"total_count": len(names), "secrets": [{"name": n, "created_at": "x", "updated_at": "x"} for n in names]})
         if rest.endswith("/deployment-branch-policies?per_page=100"):
             env = rest.split("/")[0]
             pols = st["env_policies"][env]
@@ -392,8 +420,10 @@ def _pm_state(**over):
           "collabs": [{"login": "gn0sh", "permissions": _perm("admin"), "role_name": "admin"}],
           "invites": [], "keys": [],
           "envs": {e: {"protected_branches": False, "custom_branch_policies": True}
-                   for e in ("github-pages", "morning-note")},
-          "env_policies": {e: [{"id": 1, "name": "main", "type": "branch"}] for e in ("github-pages", "morning-note")}}
+                   for e in ("github-pages", "morning-note", "request-counts")},
+          "env_policies": {e: [{"id": 1, "name": "main", "type": "branch"}]
+                           for e in ("github-pages", "morning-note", "request-counts")},
+          "env_secrets": {"request-counts": ["BUTTONDOWN_COUNTS_KEY"]}, "repo_secrets": []}
     st.update(over)
     return st
 
@@ -565,6 +595,8 @@ _READS = [
     f"GET {R}/keys?per_page=100", f"GET {R}/environments/github-pages", f"GET {R}/environments/morning-note",
     f"GET {R}/environments/github-pages/deployment-branch-policies?per_page=100",
     f"GET {R}/environments/morning-note/deployment-branch-policies?per_page=100",
+    f"GET {R}/environments/request-counts", f"GET {R}/environments/request-counts/deployment-branch-policies?per_page=100",
+    f"GET {R}/environments/request-counts/secrets?per_page=100", f"GET {R}/actions/secrets?per_page=100",
     f"GET {WF_PATH}", f"GET {NAT_PATH}",
 ]
 
@@ -853,7 +885,7 @@ def test_protect_main_ps1_has_the_same_filters_writes_and_lines():
              "must use custom deployment policies only (not protected branches, not all)",
              "must allow exactly main, of type branch", "expected exactly 1", "does not match scripts",
              "OK: main is protected (R1'', R-D, R-T as written, R2 off, auto-merge off, $owner the only writer, "
-             "both environments main only).",
+             "all three environments main only, one environment secret for the counts).",
              "problem(s) above. Run this from Brian's PC, signed in as $owner. Send this output to the team."]
     for ln in lines:
         assert ln in sh, ln
@@ -1336,7 +1368,9 @@ def _nat_line(r):
 _NAT_OK_LINE = ("Main's national-update.yml: workflow 'permissions: {}'; gate step in 'gate'; attestations: write in "
                 "'push'; contents: write in 'push'; id-token: write in 'push'; pull-requests: write in ''; inline job "
                 "permissions in ''; writes 'push:contents,push:id-token,push:attestations,report:issues'; environments "
-                "in ''; reusable workflows in ''; secrets in ''; push needs '[gate, collect]'")
+                "in 'counts:request-counts'; reusable workflows in ''; secrets in 'counts:BUTTONDOWN_COUNTS_KEY'; push "
+                "needs '[gate, collect, counts]'; counts needs 'gate'; counts permissions 'contents:read'; counts "
+                "actions 'actions/setup-python,actions/checkout,actions/upload-artifact'; counts cache ''")
 
 
 def test_protect_main_reads_mains_national_workflow(tmp_path):
@@ -1353,6 +1387,8 @@ def test_protect_main_reads_mains_national_workflow(tmp_path):
     assert _nat_line(r) == _NAT_OK_LINE
 
 
+_ENV_SAYS = "in main's national-update.yml only job counts may name an environment, and only request-counts, once"
+_SEC_SAYS = "main's national-update.yml may read exactly one secret, once: BUTTONDOWN_COUNTS_KEY"
 _NAT_BAD = [
     ("no-gate-step", lambda w: w.replace(NAT_STEP, "Check national-data"),
      f"main's national-update.yml must run the step '{NAT_STEP}' in job gate, and only there"),
@@ -1390,23 +1426,79 @@ _NAT_BAD = [
     ("inline-write-all", lambda w: w.replace("    permissions:\n      issues: write          # open or comment on one issue\n",
                                              "    permissions: write-all\n"),
      "no job in main's national-update.yml may set its permissions inline"),
-    ("environment", lambda w: w.replace("  push:\n    needs: [gate, collect]\n",
-                                        "  push:\n    needs: [gate, collect]\n    environment: github-pages\n"),
-     "no job in main's national-update.yml may name an environment"),
+    ("environment", lambda w: w.replace("  push:\n    needs: [gate, collect, counts]\n",
+                                        "  push:\n    needs: [gate, collect, counts]\n    environment: github-pages\n"),
+     _ENV_SAYS),
+    # ADR 0016 (architecture 13.7; security review us13 Q3, D-US13): the counts job's shape
+    ("second-environment-request-counts", lambda w: w.replace("  push:\n    needs: [gate, collect, counts]\n",
+                                                              "  push:\n    needs: [gate, collect, counts]\n"
+                                                              "    environment: request-counts\n"), _ENV_SAYS),
+    ("counts-other-environment", lambda w: w.replace("    environment: request-counts\n",
+                                                     "    environment: morning-note\n"), _ENV_SAYS),
+    ("counts-environment-mapping", lambda w: w.replace("    environment: request-counts\n",
+                                                       "    environment:\n      name: request-counts\n"), _ENV_SAYS),
+    ("counts-no-environment", lambda w: w.replace("    environment: request-counts\n", ""), _ENV_SAYS),
+    ("second-secret", lambda w: w.replace("          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}",
+                                          "          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}\n"
+                                          "          CANARY: ${{ secrets.MORNING_NOTE_CANARY_IDS }}"), _SEC_SAYS),
+    ("the-secret-twice", lambda w: w.replace("          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}",
+                                             "          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}\n"
+                                             "          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}"),
+     _SEC_SAYS),
+    ("send-key-instead", lambda w: w.replace("secrets.BUTTONDOWN_COUNTS_KEY", "secrets.BUTTONDOWN_API_KEY"), _SEC_SAYS),
+    ("secret-at-job-level", lambda w: w.replace("    environment: request-counts\n",
+                                                "    environment: request-counts\n    env:\n"
+                                                "      BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}\n")
+     .replace("          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}   # the one secret\n", ""), _SEC_SAYS),
+    ("secret-in-push", lambda w: w.replace("        run: git push origin",
+                                           "        env:\n          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}"
+                                           "\n        run: git push origin"), _SEC_SAYS),
+    ("counts-not-after-gate", lambda w: w.replace("  counts:\n    needs: gate\n", "  counts:\n    needs: collect\n"),
+     "job counts in main's national-update.yml must need gate, and only gate"),
+    ("counts-needs-collect-too", lambda w: w.replace("  counts:\n    needs: gate\n",
+                                                     "  counts:\n    needs: [gate, collect]\n"),
+     "job counts in main's national-update.yml must need gate, and only gate"),
+    ("counts-contents-write", lambda w: w.replace("      contents: read         # check out the code (not contents: write)",
+                                                  "      contents: write"),
+     "job counts in main's national-update.yml must hold contents: read and no other permission"),
+    ("counts-extra-read", lambda w: w.replace("      contents: read         # check out the code (not contents: write)",
+                                              "      contents: read\n      actions: read"),
+     "job counts in main's national-update.yml must hold contents: read and no other permission"),
+    ("counts-no-permissions",
+     lambda w: w.replace("      contents: read         # check out the code (not contents: write)\n", "")
+     .replace("    permissions:\n    steps:", "    steps:"),
+     "job counts in main's national-update.yml must hold contents: read and no other permission"),
+    ("counts-download-artifact", lambda w: w.replace(
+        "      - name: Upload the request counts\n",
+        "      - name: Download\n        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093\n"
+        "      - name: Upload the request counts\n"),
+     "may use only actions/checkout, actions/setup-python and actions/upload-artifact (no download-artifact, no "
+     "cache), not 'actions/download-artifact'"),
+    ("counts-actions-cache", lambda w: w.replace(
+        "      - name: Upload the request counts\n",
+        "      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809\n"
+        "      - name: Upload the request counts\n"),
+     "not 'actions/cache'"),
+    ("counts-setup-python-cache", lambda w: w.replace('          python-version: "3.12"\n',
+                                                      '          python-version: "3.12"\n          cache: pip\n'),
+     "job counts in main's national-update.yml may use no cache"),
     ("reusable-workflow", lambda w: w.replace("  collect:\n    needs: gate\n",
                                               "  collect:\n    needs: gate\n    uses: someone/x/.github/workflows/y.yml@v1\n"),
      "no job in main's national-update.yml may call a reusable workflow"),
     ("secret-in-step", lambda w: w.replace("          GH_TOKEN: ${{ github.token }}",
                                            "          GH_TOKEN: ${{ secrets.BUTTONDOWN_API_KEY }}"),
-     "main's national-update.yml may read no secret"),
+     _SEC_SAYS),
     ("secret-tojson", lambda w: w.replace("          GH_TOKEN: ${{ github.token }}",
                                           "          ALL: ${{ toJSON(secrets) }}"),
-     "main's national-update.yml may read no secret"),
-    ("secret-bare", lambda w: w.replace("        run: true\n  push:", "        run: echo ${{ secrets }}\n  push:"),
-     "main's national-update.yml may read no secret"),
+     _SEC_SAYS),
+    ("secret-bare", lambda w: w.replace("        run: true\n  counts:", "        run: echo ${{ secrets }}\n  counts:"),
+     _SEC_SAYS),
     ("secret-at-top", lambda w: w.replace("permissions: {}\n", "permissions: {}\nenv:\n  K: ${{ secrets['K'] }}\n"),
-     "main's national-update.yml may read no secret"),
-    ("push-not-after-gate", lambda w: w.replace("    needs: [gate, collect]\n", "    needs: [collect]\n"),
+     _SEC_SAYS),
+    ("the-secret-at-top", lambda w: w.replace("permissions: {}\n", "permissions: {}\nenv:\n"
+                                              "          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}\n"),
+     _SEC_SAYS),
+    ("push-not-after-gate", lambda w: w.replace("    needs: [gate, collect, counts]\n", "    needs: [collect, counts]\n"),
      "job push in main's national-update.yml must need gate"),
     ("empty", lambda w: "", "could not read main's .github/workflows/national-update.yml"),
 ]
@@ -1466,7 +1558,8 @@ def test_protect_main_ps1_reads_the_national_workflow_the_same_way():
     for ln in ["Main's national-update.yml: workflow '$ntop'; gate step in '$ng'; attestations: write in '$naw'; "
                "contents: write in '$ncw'; id-token: write in '$nidw'; pull-requests: write in '$npw'; inline job "
                "permissions in '$nip'; writes '$nwr'; environments in '$nenv'; reusable workflows in '$nju'; secrets "
-               "in '$nsec'; push needs '$npn'",
+               "in '$nsec'; push needs '$npn'; counts needs '$ncn'; counts permissions '$ncp'; counts actions '$ncu'; "
+               "counts cache '$ncc'",
                "main's national-update.yml must set permissions: {} at the top (each job then names its own)",
                "main's national-update.yml must run the step '$nat", "' in job gate, and only there (ADR 0013 decision 6)",
                "in main's national-update.yml only job push may hold attestations: write (its attestations name "
@@ -1477,10 +1570,21 @@ def test_protect_main_ps1_reads_the_national_workflow_the_same_way():
                "no job in main's national-update.yml may set its permissions inline (write-all, read-all or a { } map)",
                "in main's national-update.yml the only writes may be contents, id-token and attestations in job push "
                "and issues in job report, not '",
-               "no job in main's national-update.yml may name an environment (only daily-update's gated jobs deploy "
-               "or send)",
+               "in main's national-update.yml only job counts may name an environment, and only request-counts, once "
+               "(ADR 0016; only daily-update's gated jobs deploy or send)",
                "no job in main's national-update.yml may call a reusable workflow (a job-level uses:)",
-               "main's national-update.yml may read no secret",
+               "main's national-update.yml may read exactly one secret, once: BUTTONDOWN_COUNTS_KEY, as the count "
+               "step's BUTTONDOWN_API_KEY in job counts (ADR 0016)",
+               "job counts in main's national-update.yml must need gate, and only gate",
+               "job counts in main's national-update.yml must hold contents: read and no other permission",
+               "job counts in main's national-update.yml may use only actions/checkout, actions/setup-python and "
+               "actions/upload-artifact (no download-artifact, no cache), not '",
+               "job counts in main's national-update.yml may use no cache",
+               "environment request-counts must hold exactly one secret, BUTTONDOWN_COUNTS_KEY",
+               "the repository must hold no repository-level Actions secret (each key lives in its environment): ",
+               "nread \"environment request-counts's secret names\"",
+               "nread \"the repository-level Actions secret names\"",
+               "Environment request-counts secrets: ", "Repository-level Actions secrets: ",
                "job push in main's national-update.yml must need gate",
                "nread \"main's .github/workflows/national-update.yml\""]:
         assert ln in sh, ln
@@ -1521,12 +1625,13 @@ def test_protect_main_ok_with_the_pinned_national_workflow(tmp_path):
 _PIN_SAYS = "main's national-update.yml is not the reviewed one (blob "
 # Each passes the shape regexes (the security review's bypasses); only the pin catches it.
 _NAT_BYPASS = [
-    ("job-props-6-spaces", lambda w: w.replace("  push:\n    needs: [gate, collect]\n",
-                                               "  push:\n      environment: morning-note\n      needs: [gate, collect]\n")),
+    ("job-props-6-spaces", lambda w: w.replace("  push:\n    needs: [gate, collect, counts]\n",
+                                               "  push:\n      environment: morning-note\n"
+                                               "      needs: [gate, collect, counts]\n")),
     ("flow-style-job", lambda w: w.replace("\njobs:\n", "\njobs:\n  x: {runs-on: ubuntu-24.04, environment: "
                                            "github-pages, steps: [{run: echo}]}\n")),
-    ("quoted-key", lambda w: w.replace("  push:\n    needs: [gate, collect]\n",
-                                       "  push:\n    needs: [gate, collect]\n    \"environment\": github-pages\n")),
+    ("quoted-key", lambda w: w.replace("  push:\n    needs: [gate, collect, counts]\n",
+                                       "  push:\n    needs: [gate, collect, counts]\n    \"environment\": github-pages\n")),
     ("spaced-colon", lambda w: w.replace("      contents: read         # check out the code",
                                          "      contents : write")),
     ("one-byte", lambda w: w + "\n"),
@@ -1553,3 +1658,103 @@ def test_secrets_word_rule_spares_other_words(tmp_path):
                         "          GH_TOKEN: ${{ github.token }}\n          my_secrets_dir: x\n          a: secretsx")
     r, _ = _pm(tmp_path, _pm_state(wfn=wf, wfn_sha=NAT_BLOB))
     _ok(r)
+
+
+# ---------------------------------------------------------------------------------------------- ADR 0016: request counts
+# D-US13 (security review us13 Q3, architecture 13.7): request-counts is checked like the other two environments,
+# holds exactly one secret, BUTTONDOWN_COUNTS_KEY, and the repository holds no repository-level Actions secret.
+_THREE_ENVS = ("github-pages", "morning-note", "request-counts")
+
+
+def _policies(**over):
+    pol = {e: [{"id": i, "name": "main", "type": "branch"}] for i, e in enumerate(_THREE_ENVS)}
+    pol.update(over)
+    return pol
+
+
+@pytest.mark.parametrize("st_over,says", [
+    ({"env_secrets": {"request-counts": ["BUTTONDOWN_COUNTS_KEY", "BUTTONDOWN_API_KEY"]}},
+     "environment request-counts must hold exactly one secret, BUTTONDOWN_COUNTS_KEY"),
+    ({"env_secrets": {"request-counts": ["BUTTONDOWN_API_KEY"]}},
+     "environment request-counts must hold exactly one secret, BUTTONDOWN_COUNTS_KEY"),
+    ({"env_secrets": {"request-counts": []}},
+     "environment request-counts must hold exactly one secret, BUTTONDOWN_COUNTS_KEY"),
+    ({"repo_secrets": ["BUTTONDOWN_COUNTS_KEY"]},
+     "the repository must hold no repository-level Actions secret (each key lives in its environment): "
+     "BUTTONDOWN_COUNTS_KEY"),
+    ({"repo_secrets": ["B", "A"]},
+     "the repository must hold no repository-level Actions secret (each key lives in its environment): A,B"),
+    ({"env_policies": _policies(**{"request-counts": [{"id": 3, "name": "main", "type": "branch"},
+                                                      {"id": 4, "name": "*", "type": "branch"}]})},
+     "environment request-counts must allow exactly main, of type branch"),
+    ({"env_policies": _policies(**{"request-counts": [{"id": 3, "name": "main", "type": "tag"}]})},
+     "environment request-counts must allow exactly main, of type branch"),
+    ({"envs": {e: ({"protected_branches": False, "custom_branch_policies": True} if e != "request-counts" else None)
+               for e in _THREE_ENVS}},
+     "environment request-counts must use custom deployment policies only"),
+    ({"fail": {f"GET {R}/environments/request-counts": "all"}}, "could not read environment request-counts"),
+    ({"fail": {f"GET {R}/environments/request-counts/secrets?per_page=100": "all"}},
+     "could not read environment request-counts's secret names"),
+    ({"fail": {f"GET {R}/actions/secrets?per_page=100": "all"}},
+     "could not read the repository-level Actions secret names"),
+], ids=["second-env-secret", "other-env-secret", "no-env-secret", "repo-level-copy", "repo-level-others",
+        "counts-env-extra-policy", "counts-env-tag-policy", "counts-env-all-branches", "counts-env-unread",
+        "counts-env-secrets-unread", "repo-secrets-unread"])
+def test_protect_main_request_counts_environment_and_secrets(tmp_path, st_over, says):
+    r, _ = _pm(tmp_path, _pm_state(**st_over))
+    _not_ok(r, says)
+    assert "1 problem(s) above" in r.stdout, r.stdout
+
+
+def test_protect_main_request_counts_ok_lines(tmp_path):
+    r, made = _pm(tmp_path)
+    _ok(r)
+    for want in ("Environment request-counts (protected branches, custom policies): false true",
+                 "Environment request-counts policies: main:branch",
+                 "Environment request-counts secrets: BUTTONDOWN_COUNTS_KEY", "Repository-level Actions secrets: none"):
+        assert want in r.stdout, r.stdout
+    reads = {c["path"] for c in made if c.get("method") == "GET"}
+    assert {f"{R}/environments/request-counts/secrets?per_page=100", f"{R}/actions/secrets?per_page=100"} <= reads
+    assert not [c for c in _writes(made) if "secrets" in c["path"] or "environments" in c["path"]]   # read only
+
+
+def test_protect_main_check_against_this_branch_s_workflow_is_ok(tmp_path):
+    """D-US13 done-when: `protect-main.sh --check` against this checkout's national-update.yml (served as main's) reads
+    the new shape OK, with the pin moved to this file; nothing is written."""
+    live = [_live(k, i) for i, k in ((101, "R1''"), (102, "R-D"), (103, "R-T"))]
+    r, made = _pm(tmp_path, _pm_state(wfn=REAL_NAT, r2=False, rulesets=live), args=("--check", "--apps", "claude"))
+    _ok(r)
+    assert not _writes(made)
+    line = _nat_line(r)
+    for want in ("environments in 'counts:request-counts'", "secrets in 'counts:BUTTONDOWN_COUNTS_KEY'",
+                 "push needs '[gate, collect, counts]'", "counts needs 'gate'", "counts permissions 'contents:read'",
+                 "counts actions 'actions/setup-python,actions/checkout,actions/upload-artifact'", "counts cache ''",
+                 "writes 'push:contents,push:id-token,push:attestations,report:issues'"):
+        assert want in line, line
+    assert f"Main's national-update.yml blob: {NAT_BLOB} (reviewed: {NAT_BLOB})" in r.stdout
+
+
+@pytest.mark.parametrize("change,says", [
+    (lambda w: w.replace("  push:\n    needs: [gate, collect, counts]\n",
+                         "  push:\n    needs: [gate, collect, counts]\n    environment: request-counts\n"), _ENV_SAYS),
+    (lambda w: w.replace("  report:\n    needs: [gate, collect, counts, push]\n",
+                         "  report:\n    needs: [gate, collect, counts, push]\n    environment: morning-note\n"),
+     _ENV_SAYS),
+    (lambda w: w.replace("          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}\n",
+                         "          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}\n"
+                         "          SECOND: ${{ secrets.MORNING_NOTE_CANARY_IDS }}\n"), _SEC_SAYS),
+    (lambda w: w.replace("          GH_TOKEN: ${{ github.token }}\n          SHA: ${{ github.sha }}\n",
+                         "          GH_TOKEN: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}\n          SHA: ${{ github.sha }}\n",
+                         1), _SEC_SAYS),
+], ids=["second-environment-in-push", "second-environment-in-report", "second-secret-in-counts", "secret-in-gate"])
+def test_protect_main_check_this_branch_s_workflow_with_a_second_environment_or_secret_is_not_ok(tmp_path, change,
+                                                                                                 says):
+    """D-US13 done-when: the branch file with a second environment or a second secret is NOT OK by the shape check
+    itself (served with the reviewed pin, so the pin is not what catches it)."""
+    bad = change(REAL_NAT)
+    assert bad != REAL_NAT
+    live = [_live(k, i) for i, k in ((101, "R1''"), (102, "R-D"), (103, "R-T"))]
+    r, _ = _pm(tmp_path, _pm_state(wfn=bad, wfn_sha=NAT_BLOB, r2=False, rulesets=live),
+               args=("--check", "--apps", "claude"))
+    _not_ok(r, says)
+    assert "1 problem(s) above" in r.stdout, r.stdout

@@ -335,12 +335,13 @@ jobs:
           # ---- national-data tree helper: the same text in national-update.yml (gate, push) and daily-update.yml (a test keeps the copies equal) ----
           # I-ndata (ADR 0013 decision 6, architecture 3.7): the tree is data/ only, and data/ holds only the national
           # collector's files, each a regular file (mode 100644) at one of its paths: data/national/health.json,
-          # data/national/proposals.json, data/national/bodies/<body id>.json, data/national/cache/<body id>/<event
-          # id>.json; at least one. Passes only by counting entries that fit (matched == total >= 1), compared as bytes
-          # (LC_ALL=C, grep -a) over NUL-separated records, so a name holding a newline stays one record and fails.
+          # data/national/proposals.json, data/national/requests.json (the counts job's, ADR 0016),
+          # data/national/bodies/<body id>.json, data/national/cache/<body id>/<event id>.json; at least one. Passes
+          # only by counting entries that fit (matched == total >= 1), compared as bytes (LC_ALL=C, grep -a) over
+          # NUL-separated records, so a name holding a newline stays one record and fails.
           # Tree objects only: works on a blob:none partial clone. national_listing writes the bytes the push job
           # attests and the daily deploy verifies. national_check sets $why when it returns 1.
-          NPATHS=$'^100644 blob [0-9a-f]{40}\tdata/national/(health\\.json|proposals\\.json|bodies/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})\\.json|cache/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})/[0-9]{1,12}\\.json)$'
+          NPATHS=$'^100644 blob [0-9a-f]{40}\tdata/national/(health\\.json|proposals\\.json|requests\\.json|bodies/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})\\.json|cache/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})/[0-9]{1,12}\\.json)$'
           NTOP=$'^040000 tree [0-9a-f]{40}\tdata$'
           national_listing() { git ls-tree -r -z "$1" -- data; }
           national_check() {
@@ -356,7 +357,7 @@ jobs:
             total=$(LC_ALL=C tr -cd '\000' < "$2" | wc -c) || return 1
             why="could not check data/'s names."
             matched=$(LC_ALL=C grep -zacE -- "$NPATHS" "$2") || [ $? = 1 ] || return 1
-            why="data/ must hold only the national collector's regular files (data/national/health.json, proposals.json, bodies/<id>.json, cache/<id>/<event id>.json): $matched of $total entries fit."
+            why="data/ must hold only the national collector's regular files (data/national/health.json, proposals.json, requests.json, bodies/<id>.json, cache/<id>/<event id>.json): $matched of $total entries fit."
             [[ "$total" =~ ^[0-9]+$ && "$matched" =~ ^[0-9]+$ ]] && [ "$total" -ge 1 ] && [ "$matched" = "$total" ]; }
           # ---- end of the national-data tree helper ----
           rc=0
