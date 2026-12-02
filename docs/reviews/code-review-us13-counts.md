@@ -13,3 +13,5 @@ Reviewer: code-reviewer (opus/high), 2026-12-02. Verdict: APPROVE WITH CHANGES (
 | us13-counts/membership-oracle | nit (accepted risk) | 13.4 log line | "ignored req- tags: n" is exact, unfloored, public | backend-engineer: drop from public log or note in 13.13 |
 
 Checked and holds: GET-only adapter; /newsletters 403 check first, body unread; regular subscribers only, once per subscriber per id; caps 20/5,000; floor in at_floor and dump_requests, no sub-floor id in file, log or exception; drop guard and COUNTS_ACCEPT_DROP parsing; note window pinned to latest_send; fixed one-line errors, hostile tags never printed, no "@"; --previous strictness; --out never overwritten; min_interval only slows (0.2-60), note unchanged; request_report writes no file; requested.yml checks; bad share_url raises. Reviewer ran 943 targeted tests passed and note-replay 7 days with no FAIL.
+
+Delta re-review 2026-12-02 at 75accd1: APPROVE, all keys closed (protect-main pin 7e3e9ffe verified by hash-object). 516 targeted tests passed.
