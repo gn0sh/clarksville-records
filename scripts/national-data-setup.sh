@@ -220,7 +220,7 @@ base_of() {   # $1 head
 # ok-on-unattested-head). Its tree holds only data/, data/ only the national collector's files (the gate's NPATHS,
 # the same line), and its listing is attested by national-update.yml on main from a commit on main's first-parent
 # line. Sets gate_digest; gate_why when it returns 1.
-NPATHS=$'^100644 blob [0-9a-f]{40}\tdata/national/(health\\.json|proposals\\.json|bodies/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})\\.json|cache/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})/[0-9]{1,12}\\.json)$'
+NPATHS=$'^100644 blob [0-9a-f]{40}\tdata/national/(health\\.json|proposals\\.json|requests\\.json|bodies/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})\\.json|cache/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})/[0-9]{1,12}\\.json)$'
 ND_SIGNER=https://github.com/gn0sh/clarksville-records/.github/workflows/national-update.yml@refs/heads/main
 ND_SOURCE_REF=refs/heads/main
 export ND_SIGNER ND_SOURCE_REF
