@@ -10,7 +10,8 @@ nothing and launches it the note job's way, with the repository root as the only
 
 `--requested FILE` (required; I-counts, architecture 13.14): the run's own checkout of config/national/requested.yml.
 Read with `counting.reviewed_ids` before any request; missing, a link, not a regular file or not in canonical form is
-exit 1 with nothing read. Only ids with a row there ever reach the file or the log (us13-counts/membership-oracle).
+exit 1 with nothing read, and so is more than 5,000 rows (`counting.MAX_IDS`). Only ids with a row there are ever
+counted, written or printed (us13-counts/membership-oracle).
 `--out DIR`: an existing folder; `DIR/requests.json` is created there on exit 0 only (never overwritten), through a
 temporary file in the same folder linked into place, so a failure never leaves it behind.
 Exactly one of (us13-counts/zero-out-guard: neither is exit 1, so the drop guard can never be left off by mistake):
@@ -20,20 +21,23 @@ COUNTS_ACCEPT_DROP (environment, the dispatch input `counts_accept_drop`): exact
 "false" or empty does not; anything else is exit 1.
 
 In order: (1) the note window, site time [00:00, 10:00) America/Chicago: exit 4, nothing read (checked again before
-each read by id, us13-counts/note-window: exit 4, nothing written); the key; (0b) the reviewed ids of --requested;
-the previous file, validated with the builder's rules (`counting.parse_requests`): invalid exits 3; (0) GET
+each read by id, us13-counts/note-window: exit 4, nothing written); the key; (0b) the reviewed ids of --requested,
+more than 5,000 rows exits 1; the previous file, validated with the builder's rules (`counting.parse_requests`):
+invalid exits 3; (0) GET
 /v1/newsletters and then GET /v1/emails must each answer 403 (a key scoped to Subscribers: Read is refused there;
 us13-counts/key-scope-unenforced, security L1): 401 exits 2 "refused", a 5xx exits 5, any other answer exits 2 "key
 too broad", and in every case no subscriber is read; (2) every regular subscriber read by id through the read-only
-adapter at 2 requests a second; (3) the tally (`counting.tally`: one count per subscriber per id, valid ids only,
-more than 20 governments on one subscriber counts for none; more than 5,000 distinct ids exits 3), in memory only;
-(4) the new counts and the previous file both kept to the reviewed ids, then the floor (5); (5) the zero-out guard:
-an emptied set or a sum under half the previous exits 3 unless COUNTS_ACCEPT_DROP is "true"; (6) the file, then the
-summary, `new` and `jump` lines, all about reviewed ids only.
+adapter at 2 requests a second; (3) the count (`counting.count_reviewed`: one count per regular subscriber per
+reviewed id, no cap; any other tag is skipped first, so nothing about unreviewed or invalid tags, however many, can
+change an output: I-counts B1 and B2, architecture 13.14), in memory only; (4) the previous file kept to the reviewed
+ids, then the floor (5) on both; (5) the zero-out guard: an emptied set or a sum under half the previous exits 3
+unless COUNTS_ACCEPT_DROP is "true"; (6) the file, then the summary, `new` and `jump` lines, all about reviewed ids
+only. The 20-government cap and the "ignored" number belong to Brian's report (`counting.tally`), never to this job.
 
-Exit codes: 0 written; 1 anything else (bad arguments, --help, the output already there, an unexpected failure); 2 key
-missing, refused or too broad; 3 held (drop, an invalid previous file, too many ids); 4 note window; 5 Buttondown
-error, rate limited beyond the adapter's three waits, or more subscribers than the adapter's cap.
+Exit codes: 0 written; 1 anything else (bad arguments, --help, --requested refused or over 5,000 rows, the output
+already there, an unexpected failure); 2 key missing, refused or too broad; 3 held (drop, or an invalid previous
+file; only these); 4 note window; 5 Buttondown error, rate limited beyond the adapter's three waits, or the adapter's
+volume limits (more subscribers than its cap, an answer over its size limit, too many pages: architecture 13.13 P7).
 
 Output (us13-counts/log-injection, I-counts): only reviewed ids that passed the id rule, with counts at or above the
 floor, are ever printed or written (the job's log is public, so no unreviewed id, no count under the floor and no
@@ -204,9 +208,12 @@ def _run(argv, env, opener, clock, sleep) -> int:
         raise _Exit(2, f"error: {KEY_ENV} is missing or not a usable key")
 
     try:
-        reviewed = frozenset(counting.reviewed_ids(args.requested))
+        rows_reviewed = counting.reviewed_ids(args.requested)
     except counting.RequestedFormError:
         raise _Exit(1, "error: --requested is not a regular requested.yml in canonical form") from None
+    if len(rows_reviewed) > counting.MAX_IDS:       # a property of the reviewed file only (I-counts B2)
+        raise _Exit(1, f"error: --requested has more than {counting.MAX_IDS} rows")
+    reviewed = frozenset(rows_reviewed)
     previous = {} if args.no_previous else _read_previous(args.previous, today)
     target = _check_out(args.out)
 
@@ -219,10 +226,8 @@ def _run(argv, env, opener, clock, sleep) -> int:
         code, text = _provider_text(e)
         raise _Exit(code, text) from None
 
-    t = counting.tally(rows)            # every id, in memory only: nothing below reads an unreviewed one
-    if len(t.counts) > counting.MAX_IDS:
-        raise _Exit(3, f"held: more than {counting.MAX_IDS} distinct request ids")
-    new = counting.at_floor({gid: n for gid, n in t.counts.items() if gid in reviewed})
+    # reviewed ids only, no cap (I-counts B1, B2): never counting.tally, whose cap is Brian's report's
+    new = counting.at_floor(counting.count_reviewed(rows, reviewed))
     previous = {gid: n for gid, n in previous.items() if gid in reviewed}   # a removed row neither holds nor prints
     dropped = counting.held_by_drop(previous, new)
     if dropped and not accept:

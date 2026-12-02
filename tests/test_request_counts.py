@@ -1,7 +1,7 @@
-"""tools/national/request_counts.py and tools/national/counting.py (tasks B-US13-1 and B-US13-5; architecture
-daylight-national 13.4, 13.5 and 13.14 (I-counts), ADR 0016; security reviews
-docs/reviews/security-us13-request-counts-design.md #2, #3, #6, Q4 and docs/reviews/security-us13-implementation.md
-M1 fix a, L1).
+"""tools/national/request_counts.py and tools/national/counting.py (tasks B-US13-1, B-US13-5 and B-US13-6;
+architecture daylight-national 13.4, 13.5, 13.13 and 13.14 (I-counts, part B), ADR 0016; security reviews
+docs/reviews/security-us13-request-counts-design.md #2, #3, #6, Q4, docs/reviews/security-us13-implementation.md
+M1 fix a, L1, and docs/reviews/security-us13-b5-delta.md cap-decrement and 5000-hold).
 
 No network: the Buttondown adapter gets the FakeHTTP opener of the adapter's own tests, and any socket use fails.
 The key is a made-up string; no test reaches Buttondown."""
@@ -261,22 +261,6 @@ def test_tag_stuffing_more_than_20_valid_ids_counts_for_none(n, counted):
         assert t.counts == Counter({P1: 1}) and t.ignored == 1 + n and t.capped == 1
 
 
-def ids_spread(total):
-    """Rows naming `total` distinct ids, 20 to a subscriber."""
-    ids = [f"place-{1000000 + i:07d}" for i in range(total)]
-    return [row(k, [f"req-{i}" for i in ids[k * 20:(k + 1) * 20]]) for k in range((total + 19) // 20)]
-
-
-@pytest.mark.parametrize("total, code", [(5000, 0), (5001, 3)])
-def test_more_than_5000_distinct_ids_is_held_and_nothing_written(capsys, tmp_path, total, code):
-    assert len(counting.tally(ids_spread(total)).counts) == total
-    c, out, err, doc = run(fake(ids_spread(total), page_size=100), capsys, tmp_path)
-    assert c == code
-    if code == 0:
-        assert doc["counts"] == {} and out.startswith("request counts: 0 governments at 5 or more")
-    else:
-        assert doc is None and out == "" and err == "held: more than 5000 distinct request ids\n"
-
 
 # ------------------------------------------------------------------------------------------------ floor
 def test_an_id_under_5_never_appears_in_the_file_or_the_log(capsys, tmp_path):
@@ -501,7 +485,7 @@ def test_more_than_max_subscribers_exits_5(capsys, tmp_path, monkeypatch):
 def test_an_unexpected_failure_is_one_fixed_line_with_no_traceback(capsys, tmp_path, monkeypatch):
     def boom(*a, **k):
         raise RuntimeError(f"boom person1@example.com {KEY}\n::error::x")
-    monkeypatch.setattr(counting, "tally", boom)
+    monkeypatch.setattr(counting, "count_reviewed", boom)
     c, out, err, doc = run(fake(people([(5, [f"req-{P1}"])])), capsys, tmp_path)
     assert (c, out, doc) == (1, "", None) and err == "error: request counts failed\n"
 

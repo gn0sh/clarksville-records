@@ -12,8 +12,10 @@ Counts the `req-<gov id>` tags of confirmed (type "regular") subscribers only, o
 `also` id in config/national/directory.yml counts for its entry's id. A valid id with no directory entry (a Not
 covered yet government) is counted in a second section, "not in the directory" (architecture 13.11); a tag that is
 not a valid id, or an id of a subscriber naming more than 20 governments (us13-counts/tag-stuffing), is ignored and only the
-number ignored is printed (security finding 11, national/form-abuse). The counting is tools/national/counting.py,
-shared with the weekly counts job. The counts are advisory: anyone can tag a known
+number ignored is printed (security finding 11, national/form-abuse). The counting is tools/national/counting.py
+(`tally`). The 20-government cap and the ignored number are this report's only (I-counts B3, architecture 13.14):
+the weekly counts job counts reviewed ids with no cap (`count_reviewed`), so the published count of a reviewed id
+can exceed this report's count of it. The counts are advisory: anyone can tag a known
 email (finding 2). An id at 5 or more with no row in config/national/requested.yml is marked "waiting for review"
 (I-counts, architecture 13.14): this report is the only place such ids appear, so Brian passes only those ids, never
 a count, to the team for a requested.yml row PR. Nothing in the counts job or the build reads this list. It never
@@ -51,7 +53,8 @@ STEPS = (f"Steps (PowerShell): python -m pip install -r requirements.txt (once);
 
 
 def count_requests(rows, known: dict[str, str]) -> counting.Tally:
-    """The tally (`tools/national/counting.py`, shared with the weekly counts job): `counts` per directory entry,
+    """The tally (`tools/national/counting.py`, this report's only; the counts job has no cap, so its published count
+    of a reviewed id can exceed this one): `counts` per directory entry,
     `others` per valid id with no directory entry (13.11), `ignored` (not a valid id, or an id of a subscriber naming
     more than 20 governments), `subscribers` (confirmed, type "regular", read). `rows` are the adapter's reduced
     subscribers ({"id", "type", "tags", "metadata"}); `known` maps every directory id and `also` id to its entry's id. A
