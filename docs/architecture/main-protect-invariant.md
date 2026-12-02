@@ -149,6 +149,17 @@ Consumers of the old "only `daily-update.yml`" rule: `scripts/protect-main.sh` a
 list the folder), `u3-toggle` (reads `daily-update.yml` runs only). A third workflow on `main` changes I-wf, both
 twins and their tests in one PR, with this note.
 
+**Amendment 2026-12-02 (ADR 0016, architecture 13.7, task D-US13; devops-engineer).** I-wf property (4) becomes:
+exactly one job, `counts`, names an environment, `request-counts` (a plain `environment: request-counts` line), and
+exactly one line reads `secrets`, the count step's `BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}` in job
+`counts`; no reusable workflow. New (us13 Q3): `counts` needs `gate` only, holds `contents: read` and no other
+permission, and uses only `actions/checkout`, `actions/setup-python` and `actions/upload-artifact` (no
+`download-artifact`, no cache). Live reads, both twins: `request-counts` allows exactly `main`, of type branch, like
+the other two environments; it holds exactly one secret, `BUTTONDOWN_COUNTS_KEY`; and the repository holds no
+repository-level Actions secret (one there would reach any job of any workflow on any branch). The pin moved with the
+file. Until Brian creates `request-counts` and its key (tasks, asks 4), `protect-main` reads that environment as NOT
+OK; that is expected and clears with his step c.
+
 ## Every consumer, and how it upholds the invariant
 | # | Consumer | How it upholds it |
 |---|---|---|

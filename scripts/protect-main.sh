@@ -13,8 +13,11 @@
 # non_fast_forward and one pull_request rule with 10 approvals and no code-owner review, R2 is off, auto-merge is off,
 # gn0sh is the only writer (no other collaborator or pending invitation with write or more, no App installed on
 # gn0sh's account with contents or administration write that reaches this repository, no deploy key with write:
-# finding F1), and both environments (github-pages, morning-note) allow exactly one custom policy, main, of type
-# branch (F2). Any refused or failed read is NOT OK, never skipped (the review's "settings drift").
+# finding F1), and all three environments (github-pages, morning-note, request-counts) allow exactly one custom
+# policy, main, of type branch (F2). request-counts holds exactly one secret, BUTTONDOWN_COUNTS_KEY, and the repository
+# holds no repository-level Actions secret (ADR 0016; security review us13 Q3: a repository-level copy would reach any
+# job on any branch, past the environment's main-only policy). Any refused or failed read is NOT OK, never skipped
+# (the review's "settings drift").
 # Run it after any settings change and right before MAIN_PR_BASELINE is set; it must print OK.
 # Prints "Main before the rulesets: <sha>" first (main read before any write). Exit 0 OK, 1 refused or NOT OK.
 # --check: no writes, only the checks (for a settings-drift re-check, or a dry look before the cutover).
@@ -27,8 +30,12 @@
 # Main's .github/workflows/national-update.yml is read too (ADR 0013 decision 6; main-protect-invariant.md note
 #   2026-11-20), in both modes: the gate step ("Check the national-data head") in job gate and only there, push must
 #   need gate, push must be the only job with attestations: write, contents: write and id-token: write, the only other
-#   write is issues: write in job report, no job may hold pull-requests: write, set its permissions inline, name an
-#   environment or call a reusable workflow, no line may read a secret, and the workflow's own permissions are {}.
+#   write is issues: write in job report, no job may hold pull-requests: write, set its permissions inline or call a
+#   reusable workflow, and the workflow's own permissions are {}. ADR 0016 (architecture 13.7; us13 Q3): exactly one
+#   job, counts, names an environment, request-counts, and exactly one line reads a secret, the count step's
+#   BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }} in job counts; counts needs gate only, holds contents:
+#   read and nothing else, and uses only actions/checkout, actions/setup-python and actions/upload-artifact (no
+#   download-artifact, no cache).
 #   Those shape checks are a heuristic (main-protect/nat-shape-heuristic-bypass): what holds is the pin, its blob sha
 #   must equal the reviewed one (a test keeps the pin equal to git hash-object of this checkout's file), so any change
 #   to national-update.yml is NOT OK here until a reviewed PR updates this script.
@@ -277,8 +284,9 @@ if keys=$(gh api --paginate "repos/$repo/keys?per_page=100" --jq '.[] | select(.
   [ -z "$keys" ] || problem "a deploy key with write: $keys"
 else unread "the deploy keys"; fi
 
-# finding F2: each environment deploys from main only, by a branch-type policy (a tag named main is not main)
-for env in github-pages morning-note; do
+# finding F2: each environment deploys from main only, by a branch-type policy (a tag named main is not main);
+# request-counts (ADR 0016) like the other two
+for env in github-pages morning-note request-counts; do
   if pol=$(gh api "repos/$repo/environments/$env" \
            --jq '.deployment_branch_policy | [(.protected_branches|tostring), (.custom_branch_policies|tostring)] | @tsv'); then
     echo "Environment $env (protected branches, custom policies): $(tr '\t' ' ' <<< "$pol")"
@@ -291,6 +299,20 @@ for env in github-pages morning-note; do
     [ "$bp" = $'main\tbranch' ] || problem "environment $env must allow exactly main, of type branch"
   else unread "environment $env's deployment policies"; fi
 done
+# ADR 0016 (us13 Q3): request-counts holds exactly one secret, BUTTONDOWN_COUNTS_KEY (a Buttondown key with Subscribers:
+# Read only), and the repository holds no repository-level Actions secret: one there would reach any job of any
+# workflow on any branch, past every environment's main-only policy (secrets.X reads an environment's X first, then
+# the repository's). Names only: no value can be read.
+if es=$(gh api --paginate "repos/$repo/environments/request-counts/secrets?per_page=100" --jq '.secrets[].name'); then
+  es=$(printf '%s\n' "$es" | grep . | sort | paste -sd, -)
+  echo "Environment request-counts secrets: ${es:-none}"
+  [ "$es" = BUTTONDOWN_COUNTS_KEY ] || problem "environment request-counts must hold exactly one secret, BUTTONDOWN_COUNTS_KEY"
+else unread "environment request-counts's secret names"; fi
+if rs=$(gh api --paginate "repos/$repo/actions/secrets?per_page=100" --jq '.secrets[].name'); then
+  rs=$(printf '%s\n' "$rs" | grep . | sort | paste -sd, -)
+  echo "Repository-level Actions secrets: ${rs:-none}"
+  [ -z "$rs" ] || problem "the repository must hold no repository-level Actions secret (each key lives in its environment): $rs"
+else unread "the repository-level Actions secret names"; fi
 
 # S1-6 main-protect/pages-source-unchecked: Pages builds only from a workflow (a branch source would publish outside
 # every gate); a refused read, or Pages off, is NOT OK
@@ -318,9 +340,10 @@ read_at() {   # <cmd...>: one read, or with --main up to 10, 3 s apart, until on
 }
 # S1-7 main-protect/wf-shape-heuristic: daily-update.yml and national-update.yml are the only workflows on main (any
 # other file there could run with the environments and never meets daily-update's gate). national-update.yml is
-# allowed since 2026-11-20 (main-protect-invariant.md note): it names no environment and reads no secret, and its
-# push job writes national-data only, attested as national-update.yml, which daily-update's gate never accepts for
-# records-data (checked below). The contents API lists a folder in name order; any other order is NOT OK.
+# allowed since 2026-11-20 (main-protect-invariant.md note): it names only the request-counts environment and reads
+# only BUTTONDOWN_COUNTS_KEY, both in job counts (ADR 0016), and its push job writes national-data only, attested as
+# national-update.yml, which daily-update's gate never accepts for records-data (checked below). The contents API
+# lists a folder in name order; any other order is NOT OK.
 if wfs=$(read_at gh api "repos/$repo/contents/.github/workflows?ref=$wref" --jq '.[] | [.name, .type] | @tsv'); then
   echo "Main's .github/workflows/: $(printf '%s\n' "$wfs" | grep . | tr '\t' ':' | paste -sd, -)"
   [ "$wfs" = $'daily-update.yml\tfile\nnational-update.yml\tfile' ] \
@@ -336,15 +359,21 @@ wf_awk='{ sub(/\r$/, "") }
 { sub(/[ \t]+#.*$/, ""); sub(/[ \t]+$/, "") }
 /^[^ \t]/ { injobs = ($0 ~ /^jobs:$/) }
 /^permissions:/ { top = $0 }
-/(^|[^A-Za-z0-9_])secrets([^A-Za-z0-9_]|$)/ { sec = sec "," ((injobs && job != "") ? job : "top") }
+/(^|[^A-Za-z0-9_])secrets([^A-Za-z0-9_]|$)/ { sec = sec "," ((injobs && job != "") ? job : "top") ":" \
+  (($0 == "          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}") ? "BUTTONDOWN_COUNTS_KEY" : "other") }
 !injobs { next }
-/^  [A-Za-z0-9_-]+:$/ { job = $0; sub(/^  /, "", job); sub(/:$/, "", job); next }
+/^  [A-Za-z0-9_-]+:$/ { job = $0; sub(/^  /, "", job); sub(/:$/, "", job); pblk = ""; next }
+/^    [A-Za-z0-9_-]+:/ { pblk = ($0 ~ /^    permissions:$/) ? job : "" }
+job == "counts" && pblk == "counts" && /^      [A-Za-z0-9_-]+:/ { k = $0; gsub(/[ \t]/, "", k); cperm = cperm "," k }
+job == "counts" && /^[ \t]+(- )?uses:/ { u = $0; sub(/^[ \t]+(- )?uses:[ \t]*/, "", u); sub(/@.*$/, "", u); cuses = cuses "," u }
+job == "counts" && /^[ \t]+(- )?cache[A-Za-z0-9_-]*:/ { ccache = ccache ",cache" }
+job == "counts" && /^    needs:/ { cn = $0; sub(/^    needs:[ \t]*/, "", cn) }
 /^[ \t]+attestations:[ \t]*write$/ { attw = attw "," job }
 /^[ \t]+contents:[ \t]*write$/ { contw = contw "," job }
 /^[ \t]+pull-requests:[ \t]*write$/ { prw = prw "," job }
 /^[ \t]+id-token:[ \t]*write$/ { idw = idw "," job }
 /^[ \t]+[A-Za-z0-9_-]+:[ \t]*.?write.?$/ { k = $0; sub(/^[ \t]+/, "", k); sub(/:.*$/, "", k); wr = wr "," job ":" k }
-/^    environment:/ { envs = envs "," job }
+/^    environment:/ { v = $0; sub(/^    environment:[ \t]*/, "", v); envs = envs "," job ":" v }
 /^    uses:/ { juses = juses "," job }
 /^    permissions:[ \t]*[^ \t]/ && !/^    permissions:[ \t]*[{][}]$/ { inl = inl "," job }
 /^[ \t]+(- )?name:/ { n = $0; sub(/^[ \t]+(- )?name:[ \t]*/, "", n)
@@ -353,7 +382,8 @@ job == "push" && /^    needs:/ { pn = $0; sub(/^    needs:[ \t]*/, "", pn) }
 END { printf "top=%s\ngate=%s\nattw=%s\ncontw=%s\nprw=%s\ninl=%s\noldpr=%s\npn=%s\n", top, substr(gate, 2),
   substr(attw, 2), substr(contw, 2), substr(prw, 2), substr(inl, 2), substr(oldpr, 2), pn
   printf "idw=%s\nwr=%s\nenvs=%s\njuses=%s\nsec=%s\n", substr(idw, 2), substr(wr, 2), substr(envs, 2),
-  substr(juses, 2), substr(sec, 2) }'
+  substr(juses, 2), substr(sec, 2)
+  printf "cn=%s\ncperm=%s\ncuses=%s\nccache=%s\n", cn, substr(cperm, 2), substr(cuses, 2), substr(ccache, 2) }'
 if wf=$(read_at gh api "repos/$repo/contents/.github/workflows/daily-update.yml?ref=$wref" -H 'Accept: application/vnd.github.raw') \
    && [ -n "$wf" ] && shape=$(awk -v gs="$gate_step" -v os="$old_step" "$wf_awk" <<< "$wf"); then
   wfget() { sed -n "s/^$1=//p" <<< "$shape"; }
@@ -384,7 +414,8 @@ if wfn=$(read_at gh api "repos/$repo/contents/.github/workflows/national-update.
   nget() { sed -n "s/^$1=//p" <<< "$nshape"; }
   ntop=$(nget top); ng=$(nget gate); naw=$(nget attw); ncw=$(nget contw); nidw=$(nget idw); npw=$(nget prw)
   nip=$(nget inl); nwr=$(nget wr); nenv=$(nget envs); nju=$(nget juses); nsec=$(nget sec); npn=$(nget pn)
-  echo "Main's national-update.yml: workflow '$ntop'; gate step in '$ng'; attestations: write in '$naw'; contents: write in '$ncw'; id-token: write in '$nidw'; pull-requests: write in '$npw'; inline job permissions in '$nip'; writes '$nwr'; environments in '$nenv'; reusable workflows in '$nju'; secrets in '$nsec'; push needs '$npn'"
+  ncn=$(nget cn); ncp=$(nget cperm); ncu=$(nget cuses); ncc=$(nget ccache)
+  echo "Main's national-update.yml: workflow '$ntop'; gate step in '$ng'; attestations: write in '$naw'; contents: write in '$ncw'; id-token: write in '$nidw'; pull-requests: write in '$npw'; inline job permissions in '$nip'; writes '$nwr'; environments in '$nenv'; reusable workflows in '$nju'; secrets in '$nsec'; push needs '$npn'; counts needs '$ncn'; counts permissions '$ncp'; counts actions '$ncu'; counts cache '$ncc'"
   [ "$ntop" = "permissions: {}" ] || problem "main's national-update.yml must set permissions: {} at the top (each job then names its own)"
   [ "$ng" = gate ] || problem "main's national-update.yml must run the step '$nat_step' in job gate, and only there (ADR 0013 decision 6)"
   [ "$naw" = push ] || problem "in main's national-update.yml only job push may hold attestations: write (its attestations name national-update.yml, never accepted for records-data)"
@@ -397,22 +428,30 @@ if wfn=$(read_at gh api "repos/$repo/contents/.github/workflows/national-update.
     case "$x" in push:contents|push:id-token|push:attestations|report:issues) ;; *) nbad="$nbad,$x" ;; esac
   done
   [ -z "$nbad" ] || problem "in main's national-update.yml the only writes may be contents, id-token and attestations in job push and issues in job report, not '${nbad#,}'"
-  [ -z "$nenv" ] || problem "no job in main's national-update.yml may name an environment (only daily-update's gated jobs deploy or send)"
+  [ "$nenv" = counts:request-counts ] || problem "in main's national-update.yml only job counts may name an environment, and only request-counts, once (ADR 0016; only daily-update's gated jobs deploy or send)"
   [ -z "$nju" ] || problem "no job in main's national-update.yml may call a reusable workflow (a job-level uses:)"
-  [ -z "$nsec" ] || problem "main's national-update.yml may read no secret"
+  [ "$nsec" = counts:BUTTONDOWN_COUNTS_KEY ] || problem "main's national-update.yml may read exactly one secret, once: BUTTONDOWN_COUNTS_KEY, as the count step's BUTTONDOWN_API_KEY in job counts (ADR 0016)"
   npnl=",$(tr -d '[] ' <<< "$npn"),"
   [[ "$npnl" == *,gate,* ]] || problem "job push in main's national-update.yml must need gate"
+  [ "$ncn" = gate ] || problem "job counts in main's national-update.yml must need gate, and only gate"
+  [ "$ncp" = contents:read ] || problem "job counts in main's national-update.yml must hold contents: read and no other permission"
+  ncbad=""
+  for x in ${ncu//,/ }; do
+    case "$x" in actions/checkout|actions/setup-python|actions/upload-artifact) ;; *) ncbad="$ncbad,$x" ;; esac
+  done
+  [ -n "$ncu" ] && [ -z "$ncbad" ] || problem "job counts in main's national-update.yml may use only actions/checkout, actions/setup-python and actions/upload-artifact (no download-artifact, no cache), not '${ncbad#,}'"
+  [ -z "$ncc" ] || problem "job counts in main's national-update.yml may use no cache"
 else unread "main's .github/workflows/national-update.yml"; fi
 # main-protect/nat-shape-heuristic-bypass: the regexes above can be fooled by YAML they do not model (other indents,
 # quoted keys, flow style), so the file itself is pinned: its blob sha on main must be the reviewed one.
-nat_blob=7ce9473ded75de4dfabb7bac5c29a31655df9e9e   # git hash-object .github/workflows/national-update.yml (a test keeps them equal)
+nat_blob=a103d248187cb348306ce843b6e611b03c28bb36   # git hash-object .github/workflows/national-update.yml (a test keeps them equal)
 if nsha=$(read_at gh api "repos/$repo/contents/.github/workflows/national-update.yml?ref=$wref" --jq .sha); then
   echo "Main's national-update.yml blob: ${nsha:-none} (reviewed: $nat_blob)"
   [ "$nsha" = "$nat_blob" ] || problem "main's national-update.yml is not the reviewed one (blob ${nsha:-none}, reviewed $nat_blob): a changed national-update.yml needs a reviewed protect-main update (main-protect-invariant.md, I-wf)"
 else unread "main's .github/workflows/national-update.yml blob sha"; fi
 
 if [ "$problems" = 0 ]; then
-  echo "OK: main is protected (R1'', R-D, R-T as written, R2 off, auto-merge off, $owner the only writer, both environments main only)."
+  echo "OK: main is protected (R1'', R-D, R-T as written, R2 off, auto-merge off, $owner the only writer, all three environments main only, one environment secret for the counts)."
   exit 0
 fi
 echo "NOT OK: $problems problem(s) above. Run this from Brian's PC, signed in as $owner. Send this output to the team."
