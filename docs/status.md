@@ -49,7 +49,7 @@
 | 2026-12-02 | backend-engineer | opus/high | B-US13-1..3 counts tools, report, config | done (92daa78; 9772 full pre-rebase, 1228 targeted after) |
 | 2026-12-02 | code-reviewer | opus/high | B-US13-1..3 at 92daa78 | running |
 | 2026-12-02 | backend-engineer | opus/high | B-US13-4 page lists | running |
-| 2026-12-02 | devops-engineer | opus/high | D-US13 counts job + protect-main | running |
+| 2026-12-02 | devops-engineer | opus/high | D-US13 counts job + protect-main | done (bca77f0, 9a85d10, f70196c; 1449 passed, 3 data-only fails; .ps1 and actionlint not run) |
 | 2026-12-02 | frontend-engineer | opus/medium | share review fixes | done (bdaea0f; 60/60, 117 pytest incl. browser) |
 | 2026-12-02 | code-reviewer | opus/medium | delta at bdaea0f | approve (all us13-share/* closed) |
 | 2026-12-02 | code-reviewer | opus/medium | share button at 5c25333 | approve with changes (1 should-fix us13-share/host-allowlist, 5 nits) |
@@ -306,6 +306,7 @@
 | 2026-11-08 | backend-engineer | opus/medium | map from county PDFs + seats.yml | done, 014b52b: 21 districts traced (19/20 swap verified), 49 seat records, 0 seat-check problems; wards unavailable (raster); 333 pass |
 
 ## Decisions
+- 2026-12-02 (manager, D-US13): the weekly count day is Wednesday in Chicago time, not UTC (the 16:23 UTC run can start past midnight UTC, so a UTC weekday would count twice or skip some weeks); a dispatch with only counts_accept_drop ticked also runs the count; the hold issue gives the workflow page, the steps and the exact gh command (GitHub has no prefilled dispatch link); protect-main reads repo-level secrets live and any one is NOT OK (existing keys are environment secrets per docs/ops/morning-note.md; the PC check at ask 4 confirms it).
 - 2026-11-12 (Brian, 5:34 AM CT, card): Daylight uses the gnoshcodes navy #0F1F3D + orange #D2561B (switch, not keep). Done, on preview.
 - 2026-11-12 (manager): PR #1 is SQUASH-merged so raw transcript text in branch history never reaches `main`. Accepted residual: raw text stays in the history of public claude/* branches and gh-pages (rewriting it is hard stop 2); recorded with security (reviews security-privacy-fresh-99ee4ff).
 - 2026-11-12 (manager): accepted residuals from security/QA lows go to the Nov 18 batch (ADR 0006 list): shrink/kept-meeting-item-drift, workflow/notify-step-ungated-ref, workflow/exit-precedence-comment, brand/old-logo-in-design-mocks (docs only), brand/check-coverage/decimal-hsl (comment notes the gap).
