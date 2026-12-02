@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 import pwsh_twin
+from test_secret_reach import DAILY_HOSTILE
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "scripts"
@@ -188,6 +189,10 @@ WORKFLOWS_OK = [["daily-update.yml", "file"], ["national-update.yml", "file"]]
 REAL_NAT = (ROOT / ".github" / "workflows" / "national-update.yml").read_text(encoding="utf-8")
 NAT_BLOB = re.search(r"^nat_blob=([0-9a-f]{40}) ", (SCRIPTS / "protect-main.sh").read_text(encoding="utf-8"),
                      re.M).group(1)
+# The same for daily-update.yml (I-secret-reach, architecture 13.15, ADR 0017): every OK path serves this file.
+REAL_DAILY = (ROOT / ".github" / "workflows" / "daily-update.yml").read_text(encoding="utf-8")
+DAILY_BLOB = re.search(r"^daily_blob=([0-9a-f]{40}) ", (SCRIPTS / "protect-main.sh").read_text(encoding="utf-8"),
+                       re.M).group(1)
 
 
 def _blob(text):
@@ -311,7 +316,9 @@ def handle():
     if path == R + "/git/ref/heads/main":
         out({"object": {"sha": st["main"]}})
     if path.startswith(R + "/contents/.github/workflows/daily-update.yml?ref="):   # ref=main, or --main's sha
-        assert "Accept: application/vnd.github.raw" in a, a
+        if "Accept: application/vnd.github.raw" not in a:      # --jq .sha: the blob sha (pin, ADR 0017)
+            out({"name": "daily-update.yml", "type": "file", "sha": st["wf_sha"] if "wf_sha" in st else hashlib.sha1(
+                b"blob %d\0" % len(st["wf"].encode()) + st["wf"].encode()).hexdigest()})
         save(); sys.stdout.write(st["wf"]); sys.exit(0)
     if path.startswith(R + "/contents/.github/workflows/national-update.yml?ref="):   # ref=main, or --main's sha
         if "Accept: application/vnd.github.raw" not in a:      # --jq .sha: the blob sha (pin)
@@ -422,7 +429,7 @@ def _perm(level):
 
 
 def _pm_state(**over):
-    st = {"main": "1" * 40, "rulesets": [], "r2": True, "auto": False, "wf": POST_WF, "wfn": REAL_NAT,
+    st = {"main": "1" * 40, "rulesets": [], "r2": True, "auto": False, "wf": REAL_DAILY, "wfn": REAL_NAT,
           "collabs": [{"login": "gn0sh", "permissions": _perm("admin"), "role_name": "admin"}],
           "invites": [], "keys": [],
           "envs": {e: {"protected_branches": False, "custom_branch_policies": True}
@@ -791,7 +798,8 @@ def test_raw_row10_main_pins_the_ref_and_reads_the_workflow_at_that_sha(tmp_path
     assert contents == [f"{R}/contents/.github/workflows?ref={_PIN}",
                         f"{R}/contents/.github/workflows/daily-update.yml?ref={_PIN}",
                         f"{R}/contents/.github/workflows/national-update.yml?ref={_PIN}",
-                        f"{R}/contents/.github/workflows/national-update.yml?ref={_PIN}"], contents
+                        f"{R}/contents/.github/workflows/national-update.yml?ref={_PIN}",
+                        f"{R}/contents/.github/workflows/daily-update.yml?ref={_PIN}"], contents
     if lag == 9:
         _ok(r)
         assert f"Main: {_PIN} (--main); its workflow files are read at that commit." in r.stdout
@@ -1149,16 +1157,35 @@ def _wf_line(r):
     return line[0]
 
 
+_DPIN_SAYS = ("main's daily-update.yml is not the reviewed one (blob {}, reviewed {}): a changed daily-update.yml "
+              "needs its pin moved in a reviewed PR (architecture 13.15, ADR 0017); if main has not changed, pull main "
+              "and run this again")
+
+
+def _only_daily_pin(r, wf):
+    """NOT OK for the daily pin alone (I-secret-reach, ADR 0017): every other check of the run passed."""
+    _not_ok(r, _DPIN_SAYS.format(_blob(wf), DAILY_BLOB))
+    assert "1 problem(s) above" in r.stdout, r.stdout
+
+
 def test_protect_main_reads_mains_post_cutover_workflow(tmp_path):
     """After B2/B3: the gate step in job gate, push the only job with attestations: write and contents: write. The
-    comment traps (headers naming attestations: write, a trailing comment on a permission line) count for nothing."""
-    r, made = _pm(tmp_path)
-    _ok(r)
+    comment traps (headers naming attestations: write, a trailing comment on a permission line) count for nothing.
+    POST_WF is not the pinned file, so its shape line reads as before and the pin alone is NOT OK (ADR 0017)."""
+    r, made = _pm(tmp_path, _pm_state(wf=POST_WF))
+    _only_daily_pin(r, POST_WF)
     assert _wf_line(r) == ("Main's daily-update.yml: workflow 'permissions: {}'; gate step in 'gate'; attestations: "
                            "write in 'push'; contents: write in 'push'; pull-requests: write in ''; inline job "
                            "permissions in ''; data pull request step in ''; push needs '[gate, update]'")
     assert [c for c in made if c.get("path") == WF_PATH][0]["method"] == "GET"
     assert OLD_STEP not in PM_SH.read_text(encoding="utf-8").split("old_step=")[0].split("Needs:")[1]
+
+
+def test_protect_main_reads_this_checkouts_workflow_ok(tmp_path):
+    r, _ = _pm(tmp_path)
+    _ok(r)
+    assert "gate step in 'gate'; attestations: write in 'push'; contents: write in 'push'" in _wf_line(r)
+
 
 
 _POST_BAD = [
@@ -1197,13 +1224,19 @@ _POST_BAD = [
 
 @pytest.mark.parametrize("change,says", [(c, s_) for _, c, s_ in _POST_BAD], ids=[i for i, _, _ in _POST_BAD])
 def test_protect_main_not_ok_for_a_workflow_off_the_post_cutover_shape(tmp_path, change, says):
-    r, _ = _pm(tmp_path, _pm_state(wf=change(POST_WF)))
+    """Each shape check still reports its own line (a heuristic behind the pin), and the pin is NOT OK too."""
+    bad = change(POST_WF)
+    r, _ = _pm(tmp_path, _pm_state(wf=bad))
     _not_ok(r, says)
+    assert _DPIN_SAYS.format(_blob(bad), DAILY_BLOB) in r.stdout, r.stdout
 
 
 def test_protect_main_crlf_workflow_reads_the_same(tmp_path):
-    r, _ = _pm(tmp_path, _pm_state(wf=POST_WF.replace("\n", "\r\n")))
-    _ok(r)
+    """CRLF line ends: the shape reads the same (no shape problem), and the pin alone is NOT OK (no pinned file can
+    hold a CR: tests/test_secret_reach.py)."""
+    wf = REAL_DAILY.replace("\n", "\r\n")
+    r, _ = _pm(tmp_path, _pm_state(wf=wf))
+    _only_daily_pin(r, wf)
 
 
 def test_protect_main_the_old_workflow_is_not_ok_without_pre_cutover(tmp_path):
@@ -1212,28 +1245,28 @@ def test_protect_main_the_old_workflow_is_not_ok_without_pre_cutover(tmp_path):
     _not_ok(r, "still opens data pull requests (before the cutover): use --pre-cutover only at cutover step 4, "
                "before the cutover merge")
     assert "pull-requests: write in 'push'" in _wf_line(r) and "data pull request step in 'push'" in _wf_line(r)
+    assert _DPIN_SAYS.format(_blob(PRE_WF), DAILY_BLOB) in r.stdout
 
 
 def test_protect_main_pre_cutover_wants_the_old_workflow(tmp_path):
-    """Cutover step 4 runs before the cutover merge, so main still holds the old workflow: --pre-cutover accepts
-    exactly that, and refuses once the cutover is merged (both directions fail closed)."""
+    """Cutover step 4 ran before the cutover merge, so main still held the old workflow: --pre-cutover accepts exactly
+    that shape, and refuses once the cutover is merged (both directions fail closed). The cutover is merged (8d69778)
+    and the old file is not the pinned one, so the pin is NOT OK in that mode (a re-run needs a pin move first)."""
     r, _ = _pm(tmp_path, _pm_state(wf=PRE_WF), args=("--pre-cutover", "--apps", "claude"))
-    _ok(r)
+    _only_daily_pin(r, PRE_WF)
     assert "--pre-cutover: main's daily-update.yml is checked as before the cutover" in r.stdout
     sub = tmp_path / "post"
     sub.mkdir()
     r, _ = _pm(sub, _pm_state(), args=("--pre-cutover", "--apps", "claude"))
     _not_ok(r, "--pre-cutover, but main's daily-update.yml no longer has the data pull request step (the cutover "
                "is merged): run this again without --pre-cutover")
+    assert "1 problem(s) above" in r.stdout and _DPIN_SAYS.split("{")[0] not in r.stdout
 
 
 def test_protect_main_accepts_this_checkouts_workflow(tmp_path):
-    """The real .github/workflows/daily-update.yml of this checkout: the old one needs --pre-cutover, and once B2/B3
-    is merged here the post-cutover one passes without it."""
-    wf = (ROOT / ".github" / "workflows" / "daily-update.yml").read_text(encoding="utf-8")
-    post = f"- name: {GATE_STEP}" in wf
-    args = ("--apps", "claude") if post else ("--pre-cutover", "--apps", "claude")
-    r, _ = _pm(tmp_path, _pm_state(wf=wf), args=args)
+    """The real .github/workflows/daily-update.yml of this checkout is the post-cutover one, and the pinned one."""
+    assert f"- name: {GATE_STEP}" in REAL_DAILY
+    r, _ = _pm(tmp_path, _pm_state(wf=REAL_DAILY))
     _ok(r)
 
 
@@ -1277,181 +1310,110 @@ def test_protect_main_ps1_reads_the_workflow_the_same_way():
     assert ".TrimEnd(\"`r\")" in ps1 and 'sub(/\\r$/, "")' in sh
 
 
-# us13-counts/secret-reach (ADR 0016): daily-update.yml names neither the request-counts environment nor its key, in
-# both modes, outside comments (only national-update.yml's counts job may; the CI lock test checks this branch's file)
-_RC_SAYS = ("main's daily-update.yml may not name the request-counts environment or BUTTONDOWN_COUNTS_KEY (found in "
-            "'{}'): only national-update.yml's counts job may (ADR 0016)")
-_RC_BAD = [
-    ("environment-in-push", lambda w: w.replace("  push:\n", "  push:\n    environment: request-counts\n"), "push"),
-    ("environment-mapping-in-deploy", lambda w: w.replace("  deploy:\n", "  deploy:\n    environment:\n"
-                                                          "      name: request-counts\n"), "deploy"),
-    ("key-in-a-step", lambda w: w.replace("      - name: Commit refreshed data on records-data\n",
-                                          "      - name: Commit refreshed data on records-data\n        env:\n"
-                                          "          K: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}\n"), "push"),
-    ("key-at-top", lambda w: w.replace("permissions: {}\n", "permissions: {}\nenv:\n"
-                                       "  K: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}\n"), "top"),
-]
-
-
-@pytest.mark.parametrize("pre", [False, True], ids=["post-cutover", "pre-cutover"])
-@pytest.mark.parametrize("change,where", [(c, w_) for _, c, w_ in _RC_BAD], ids=[i for i, _, _ in _RC_BAD])
-def test_protect_main_not_ok_when_daily_update_names_request_counts(tmp_path, change, where, pre):
-    base = PRE_WF if pre else POST_WF
-    bad = change(base)
-    assert bad != base
-    args = ("--pre-cutover", "--apps", "claude") if pre else ("--apps", "claude")
-    r, _ = _pm(tmp_path, _pm_state(wf=bad), args=args)
-    _not_ok(r, _RC_SAYS.format(where))
-
-
-def test_protect_main_request_counts_in_a_daily_update_comment_counts_for_nothing(tmp_path):
-    wf = POST_WF.replace("  push:\n", "  # environment: request-counts ${{ secrets.BUTTONDOWN_COUNTS_KEY }}\n  push:\n")
-    r, _ = _pm(tmp_path, _pm_state(wf=wf.replace("\n", "\r\n")))
-    _ok(r)
-
-
-def test_protect_main_ps1_checks_daily_update_for_request_counts_the_same_way():
+# ---------------------------------------------------------------------------------------------- daily: the pin
+# us13-counts/secret-reach (I-secret-reach, architecture 13.15, ADR 0017; docs/reviews/security-us13-d2.md F1-F4, plus
+# S3): main's daily-update.yml is pinned by blob sha in both twins, both modes and with --main, exactly like
+# national-update.yml. The line-scanner allowlist of D-US13-2 (denv, dsec, esc, rc and their NOT OK lines) is gone:
+# tests/test_secret_reach.py checks the pinned file's secret reach with PyYAML, and the test below ties the pin to the
+# file it checked.
+def test_the_daily_pin_is_this_checkouts_file_in_both_twins():
+    got = subprocess.run(["git", "hash-object", str(ROOT / ".github" / "workflows" / "daily-update.yml")],
+                         capture_output=True, text=True, check=True).stdout.strip()
+    assert got == DAILY_BLOB == _blob(REAL_DAILY), (got, DAILY_BLOB)
+    assert DAILY_BLOB != NAT_BLOB
     sh, ps1 = PM_SH.read_text(encoding="utf-8"), PM_PS1.read_text(encoding="utf-8")
-    assert '/request-counts|BUTTONDOWN_COUNTS_KEY/ { rc = rc "," ((injobs && job != "") ? job : "top") }' in sh
-    assert 'drc=$(wfget rc)' in sh and '[ -z "$drc" ] || problem "' in sh
-    assert ("if ($ln -cmatch 'request-counts|BUTTONDOWN_COUNTS_KEY') { $r.rc += $(if ($inJobs -and $job) { $job } "
-            "else { 'top' }) }") in ps1
-    assert "'cuses', 'ccache', 'rc')) { $r[$k] = ($r[$k] -join ',') }" in ps1
-    assert "$drc = $w.rc" in ps1 and 'if ($drc) { Problem "' in ps1
-    say = _RC_SAYS.format("$drc")
-    assert say in sh and say in ps1
-    # both modes: the check sits before the --pre-cutover branch in each twin
-    assert sh.index("drc=$(wfget rc)") < sh.index('if [ "$pre" = 1 ]; then')
-    assert ps1.index("$drc = $w.rc") < ps1.index("if ($PreCutover) {")
+    assert sh.count(DAILY_BLOB) == 1 and re.search(rf"^daily_blob={DAILY_BLOB}   # ", sh, re.M)
+    assert ps1.count(DAILY_BLOB) == 1 and f"$dailyBlob = '{DAILY_BLOB}'" in ps1
+    assert re.search(r"^daily_blob=", sh, re.M) and len(re.findall(r"^daily_blob=", sh, re.M)) == 1
+    assert len(re.findall(r"^\$dailyBlob = '", ps1, re.M)) == 1
+    assert 'gh api "repos/$repo/contents/.github/workflows/daily-update.yml?ref=$wref" --jq .sha' in sh
+    assert "Lines \"repos/$repo/contents/.github/workflows/daily-update.yml?ref=$wref\" '.sha'" in ps1
+    for ln in ["Main's daily-update.yml blob: ",
+               "main's daily-update.yml is not the reviewed one (blob ",
+               "): a changed daily-update.yml needs its pin moved in a reviewed PR (architecture 13.15, ADR 0017); if "
+               "main has not changed, pull main and run this again",
+               "nread \"main's .github/workflows/daily-update.yml blob sha\"",
+               "git hash-object .github/workflows/daily-update.yml (a test keeps them equal)"]:
+        assert ln in sh and ln in ps1, ln
+    # the same form as the national pin: read with the run's tries (--main), compared exactly, once
+    assert 'if dsha=$(read_at gh api "repos/$repo/contents/.github/workflows/daily-update.yml?ref=$wref" --jq .sha); ' \
+           "then" in sh
+    assert '[ "$dsha" = "$daily_blob" ] || problem "' in sh
+    assert "if ($dsha.Count -ne 1 -or $dsha[0] -cne $dailyBlob) { Problem \"" in ps1
+    # both modes: the pin is read after the --pre-cutover branch closed, never inside it
+    assert sh.index("daily_blob=") > sh.index('if [ "$pre" = 1 ]; then')
+    assert ps1.index("$dailyBlob = '") > ps1.index("if ($PreCutover) {")
 
 
-# us13-counts/secret-reach L2 (docs/reviews/security-us13-implementation.md; D-US13-2): daily-update.yml is held to an
-# allowlist in both modes: environments github-pages and morning-note only, each a bare name; secrets
-# BUTTONDOWN_API_KEY and MORNING_NOTE_CANARY_IDS only, each as `KEY: ${{ secrets.NAME }}`; no backslash outside a
-# block scalar (a YAML escape could spell a key or a name the line reader never sees).
-_DENV_SAYS = ("main's daily-update.yml may name only the environments github-pages and morning-note, each as a bare "
-              "name (no ${{, quote or escape), not '{}'")
-_DSEC_SAYS = ("main's daily-update.yml may read only the secrets BUTTONDOWN_API_KEY and MORNING_NOTE_CANARY_IDS, each "
-              "as KEY: ${{ secrets.NAME }} on its own line, not '{}'")
-_DESC_SAYS = ("main's daily-update.yml may hold no backslash outside a block scalar (a YAML escape could spell a hidden "
-              "key or name; found in '{}')")
-_L2_OK_LINE = ("Main's daily-update.yml environments: 'deploy:github-pages,note:morning-note'; secrets "
-               "'note:MORNING_NOTE_CANARY_IDS,note:BUTTONDOWN_API_KEY,note:MORNING_NOTE_CANARY_IDS'; backslashes "
-               "outside block scalars in ''")
+def test_protect_main_ok_with_the_pinned_daily_workflow(tmp_path):
+    r, made = _pm(tmp_path)
+    _ok(r)
+    assert f"Main's daily-update.yml blob: {DAILY_BLOB} (reviewed: {DAILY_BLOB})" in r.stdout
+    reads = [c["argv"] for c in made if c.get("path") == WF_PATH]
+    assert len(reads) == 2 and "Accept: application/vnd.github.raw" in reads[0] and reads[1][-2:] == ["--jq", ".sha"]
 
 
-def _say(text, found):
-    return text.replace("{}", found)
-
-
-def _l2(base):
-    """base with the real file's two environments (deploy: the mapping form; note: the bare form), its three secret
-    lines, and backslashes inside a run block scalar."""
-    return (base.replace("  deploy:\n    needs: [gate, update, push]\n",
-                         "  deploy:\n    needs: [gate, update, push]\n    environment:\n      name: github-pages\n"
-                         "      url: ${{ steps.deployment.outputs.page_url }}\n")
-            + "  note:\n    needs: deploy\n    environment: morning-note\n    permissions:\n      contents: read\n"
-              "    steps:\n      - name: Canary\n        env:\n"
-              "          CANARY_IDS: ${{ secrets.MORNING_NOTE_CANARY_IDS }}\n"
-              "        run: |\n          printf '%s\\n' \"a\\x41\" | tr -d '\\000'\n"
-              "      - name: Send\n        env:\n          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_API_KEY }}\n"
-              "          MORNING_NOTE_CANARY_IDS: ${{ secrets.MORNING_NOTE_CANARY_IDS }}\n        run: true\n")
-
-
-_ENV_LINE = "    environment: morning-note\n"
-_KEY_LINE = "          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_API_KEY }}\n"
-_L2_BAD = [
-    ("env-format-expression", lambda w: w.replace(_ENV_LINE, "    environment: ${{ format('request-{0}', 'counts') }}\n"),
-     _say(_DENV_SAYS, "note:not-bare")),
-    ("env-name-expression", lambda w: w.replace("      name: github-pages\n",
-                                                "      name: ${{ format('{0}-pages', 'github') }}\n"),
-     _say(_DENV_SAYS, "deploy:not-bare")),
-    ("env-yaml-escape", lambda w: w.replace(_ENV_LINE, '    environment: "morn\\x69ng-note"\n'),
-     _say(_DENV_SAYS, "note:not-bare")),
-    ("env-quoted", lambda w: w.replace(_ENV_LINE, "    environment: 'morning-note'\n"),
-     _say(_DENV_SAYS, "note:not-bare")),
-    ("third-environment", lambda w: w.replace(_ENV_LINE, "    environment: staging\n"),
-     _say(_DENV_SAYS, "note:staging")),
-    ("env-flow-map", lambda w: w.replace(_ENV_LINE, "    environment: {name: morning-note}\n"),
-     _say(_DENV_SAYS, "note:not-bare")),
-    ("env-map-no-name", lambda w: w.replace("      name: github-pages\n", ""), _say(_DENV_SAYS, "deploy:not-bare")),
-    ("env-map-other-key", lambda w: w.replace("      name: github-pages\n",
-                                              "      name: github-pages\n      deployment: false\n"),
-     _say(_DENV_SAYS, "deploy:not-bare")),
-    ("env-other-indent", lambda w: w.replace("      - name: Send\n", "      - name: Send\n        environment: x\n"),
-     _say(_DENV_SAYS, "note:not-bare")),
-    ("env-at-top", lambda w: w.replace("permissions: {}\n", "permissions: {}\nenvironment: morning-note\n"),
-     _say(_DENV_SAYS, "top:not-bare")),
-    ("quoted-escaped-key", lambda w: w.replace(_ENV_LINE, '    "environm\\x65nt": morning-note\n'),
-     _say(_DESC_SAYS, "note")),
-    ("third-secret", lambda w: w.replace(_KEY_LINE, _KEY_LINE + "          OTHER: ${{ secrets.OTHER_KEY }}\n"),
-     _say(_DSEC_SAYS, "note:other")),
-    ("secret-format-expression", lambda w: w.replace("${{ secrets.BUTTONDOWN_API_KEY }}",
-                                                     "${{ secrets[format('BUTTONDOWN_{0}_KEY', 'API')] }}"),
-     _say(_DSEC_SAYS, "note:other")),
-    ("secret-and-more", lambda w: w.replace("${{ secrets.BUTTONDOWN_API_KEY }}",
-                                            "${{ secrets.BUTTONDOWN_API_KEY || secrets.X }}"),
-     _say(_DSEC_SAYS, "note:other")),
-    ("secrets-tojson", lambda w: w.replace("${{ secrets.BUTTONDOWN_API_KEY }}", "${{ toJSON(secrets) }}"),
-     _say(_DSEC_SAYS, "note:other")),
-    ("secret-yaml-escape", lambda w: w.replace(_KEY_LINE, '          BUTTONDOWN_API_KEY: "${{ s\\x65crets.X }}"\n'),
-     _say(_DESC_SAYS, "note")),
+_DAILY_ONE_CHANGE = [(i, c) for i, c in DAILY_HOSTILE] + [
+    ("one-byte", lambda d: d + b"\n"),
+    ("comment-only", lambda d: d + b"# a comment\n"),
 ]
+_HOSTILE = ([(i, c(REAL_DAILY.encode("utf-8")).decode("utf-8")) for i, c in _DAILY_ONE_CHANGE]
+            + [(f"repro-{n}", (ROOT / "docs" / "reviews" / "repro-d-us13-2" / n).read_bytes().decode("utf-8"))
+               for n in ("evil1.yml", "evil2.yml")])
+_MODES = {"post-cutover": ("--apps", "claude"), "pre-cutover": ("--pre-cutover", "--apps", "claude"),
+          "main-sha": ("--apps", "claude", "--main", "1" * 40)}
 
 
-@pytest.mark.parametrize("pre", [False, True], ids=["post-cutover", "pre-cutover"])
-@pytest.mark.parametrize("change,says", [(c, s_) for _, c, s_ in _L2_BAD], ids=[i for i, _, _ in _L2_BAD])
-def test_protect_main_daily_update_environments_and_secrets_are_an_allowlist(tmp_path, change, says, pre):
-    """L2: each is NOT OK, in both modes; none names request-counts or its key, so the text check alone missed it."""
-    base = _l2(PRE_WF if pre else POST_WF)
-    bad = change(base)
-    assert bad != base and "request-counts" not in bad and "BUTTONDOWN_COUNTS_KEY" not in bad
-    args = ("--pre-cutover", "--apps", "claude") if pre else ("--apps", "claude")
-    r, _ = _pm(tmp_path, _pm_state(wf=bad), args=args)
-    _not_ok(r, says)
+@pytest.mark.parametrize("mode", list(_MODES), ids=list(_MODES))
+@pytest.mark.parametrize("wf", [w for _, w in _HOSTILE], ids=[i for i, _ in _HOSTILE])
+def test_protect_main_not_ok_for_any_change_to_the_daily_workflow(tmp_path, wf, mode):
+    """F1 (evil2.yml, and a lone CR in a run: | line), U+0085, U+2028, U+2029, a BOM, F2 (a dash-block step env with
+    an escaped secret; evil1.yml), F3 (SECRETS.OTHER, environment: Request-Counts) and S3 (a job-level uses:): the
+    stub serves each and answers its true .sha, and the pin is NOT OK in every mode, whatever the shape lines say."""
+    assert wf != REAL_DAILY
+    r, _ = _pm(tmp_path, _pm_state(wf=wf), args=_MODES[mode])
+    _not_ok(r, _DPIN_SAYS.format(_blob(wf), DAILY_BLOB))
 
 
-def test_protect_main_daily_update_allowlist_ok_lines(tmp_path):
-    """The two environments (mapping and bare forms) and the three secret lines pass; backslashes inside a run block
-    scalar, and anything in a comment, count for nothing; CRLF reads the same."""
-    wf = _l2(POST_WF).replace("  push:\n", "  # environment: staging ${{ secrets.X }} \\x41\n  push:\n")
-    assert "\\x41" in wf and "\\000" in wf
-    r, _ = _pm(tmp_path, _pm_state(wf=wf.replace("\n", "\r\n")))
-    _ok(r)
-    assert _L2_OK_LINE in r.stdout, r.stdout
+def test_protect_main_a_refused_daily_pin_read_is_not_ok(tmp_path):
+    r, _ = _pm(tmp_path, _pm_state(fail={f"GET {WF_PATH}": [2]}))       # the raw read works, the .sha read fails
+    _not_ok(r, "could not read main's .github/workflows/daily-update.yml blob sha")
+    assert "1 problem(s) above" in r.stdout
 
 
-def test_protect_main_daily_update_allowlist_on_this_checkouts_workflow(tmp_path):
-    wf = (ROOT / ".github" / "workflows" / "daily-update.yml").read_text(encoding="utf-8")
-    args = ("--apps", "claude") if f"- name: {GATE_STEP}" in wf else ("--pre-cutover", "--apps", "claude")
-    r, _ = _pm(tmp_path, _pm_state(wf=wf), args=args)
-    _ok(r)
-    assert _L2_OK_LINE in r.stdout, r.stdout
+@pytest.mark.parametrize("sha,shown", [("", "none"), (None, "null"), ("0" * 40, "0" * 40)], ids=["empty", "null", "zeros"])
+def test_protect_main_an_empty_or_wrong_daily_pin_read_is_not_ok(tmp_path, sha, shown):
+    r, _ = _pm(tmp_path, _pm_state(wf_sha=sha))
+    _not_ok(r, f"main's daily-update.yml is not the reviewed one (blob {shown}, reviewed {DAILY_BLOB})")
+    assert "1 problem(s) above" in r.stdout
 
 
-def test_protect_main_ps1_holds_the_same_daily_update_allowlist():
+def test_protect_main_daily_allowlist_scanner_is_gone_from_both_twins():
+    """D-US13-2's allowlist outputs (denv, dsec, esc, rc), their four NOT OK lines and their echo are removed from
+    wf_awk and WfShape; national's sec, envs and juses stay."""
     sh, ps1 = PM_SH.read_text(encoding="utf-8"), PM_PS1.read_text(encoding="utf-8")
-    for ln in ["Main's daily-update.yml environments: '$denv'; secrets '$dsec'; backslashes outside block scalars in "
-               "'$desc'",
-               "main's daily-update.yml may name only the environments github-pages and morning-note, each as a bare "
-               "name (no ",
-               "{, quote or escape), not '",
-               "main's daily-update.yml may read only the secrets BUTTONDOWN_API_KEY and MORNING_NOTE_CANARY_IDS, each "
-               "as KEY: ",
-               "{ secrets.NAME }} on its own line, not '",
-               "main's daily-update.yml may hold no backslash outside a block scalar (a YAML escape could spell a "
-               "hidden key or name; found in '$desc')",
-               "github-pages", "^[A-Za-z0-9_-]+$", ":not-bare", "^      url:",
-               "^      name:", "${{ secrets.BUTTONDOWN_API_KEY }}", "${{ secrets.MORNING_NOTE_CANARY_IDS }}",
-               "^[ \\t]*(- )?[A-Za-z0-9_-]+:[ \\t]+[|>][-+0-9]*$"]:
-        assert ln in sh, ln
-        assert ln in ps1, ln
-    assert "\\${{, quote or escape" in sh and "`${{, quote or escape" in ps1
-    assert "substr(v, 13, length(v) - 15)" in sh and "$v.Substring(12, $v.Length - 15)" in ps1
-    assert "!blk && /[\\\\]/ { esc = esc" in sh and "$ln.Contains('\\')) { $r.esc += $wj }" in ps1
-    # both modes: before the --pre-cutover branch in each twin
-    assert sh.index("denv=$(wfget denv)") < sh.index('if [ "$pre" = 1 ]; then')
-    assert ps1.index("$denv = $w.denv") < ps1.index("if ($PreCutover) {")
+    gone = ["denv", "dsec", "drc", "desc", "envm", "envn", "inblk", "inBlk",
+            "may not name the request-counts environment or BUTTONDOWN_COUNTS_KEY",
+            "may name only the environments github-pages and morning-note",
+            "may read only the secrets BUTTONDOWN_API_KEY and MORNING_NOTE_CANARY_IDS",
+            "may hold no backslash outside a block scalar",
+            "backslashes outside block scalars", "environments, secrets and backslashes"]
+    for s_ in gone + ["esc = esc", "esc=%s", "wfget esc", "rc = rc", "rc=%s", "wfget rc", "nget rc"]:
+        assert s_ not in sh, s_
+    for s_ in gone + ["$r.esc", "esc = @()", "$r.rc", "rc = @()", "'rc'", "$w.rc", "$w.esc"]:
+        assert s_ not in ps1, s_
+    for s_ in ("sec = sec", "envs = envs", "juses = juses", 'nget sec', 'nget envs', 'nget juses'):
+        assert s_ in sh, s_
+    for s_ in ("$r.sec +=", "$r.envs +=", "$r.juses +=", "$nw.sec", "$nw.envs", "$nw.juses"):
+        assert s_ in ps1, s_
+
+
+def test_protect_main_headers_describe_the_daily_pin():
+    for text in (PM_SH.read_text(encoding="utf-8"), PM_PS1.read_text(encoding="utf-8")):
+        head = text.split("set -uo pipefail")[0] if text.startswith("#!") else text.split("param(")[0]
+        flat = " ".join(ln.lstrip("# ").strip() for ln in head.splitlines())
+        assert "daily-update.yml is pinned" in flat and "13.15" in flat and "ADR 0017" in flat, flat
+        assert "L2" not in flat
 
 
 # D-US13-2 (I-counts, architecture 13.14 row 8): every launch of the counts module in national-update.yml passes
@@ -1585,14 +1547,17 @@ _WF_SET = "main's .github/workflows/ must hold exactly daily-update.yml and nati
         "out-of-order", "yaml-suffix", "other-only", "refused"])
 def test_s1_7_daily_and_national_update_are_the_only_workflows_on_main(tmp_path, over, says):
     """main-protect/wf-shape-heuristic: main's .github/workflows/ is exactly daily-update.yml and national-update.yml
-    (note 2026-11-20); any other file, either one missing, or a folder, is NOT OK, in both modes."""
+    (note 2026-11-20); any other file, either one missing, or a folder, is NOT OK, in both modes. In --pre-cutover
+    mode main's PRE_WF is not the pinned daily-update.yml, so the daily pin (ADR 0017) is the second problem."""
     for i, args in enumerate((("--apps", "claude"), ("--pre-cutover", "--apps", "claude"))):
         sub = tmp_path / str(i)
         sub.mkdir()
-        st = _pm_state(**over, **({"wf": PRE_WF} if "--pre-cutover" in args else {}))
+        pre = "--pre-cutover" in args
+        st = _pm_state(**over, **({"wf": PRE_WF} if pre else {}))
         r, _ = _pm(sub, st, args=args)
         _not_ok(r, says)
-        assert "1 problem(s) above" in r.stdout, r.stdout
+        assert ("2 problem(s) above" if pre else "1 problem(s) above") in r.stdout, r.stdout
+        assert (_DPIN_SAYS.format(_blob(PRE_WF), DAILY_BLOB) in r.stdout) == pre, r.stdout
 
 
 # ---------------------------------------------------------------------------------------------- protect-main: national
@@ -1620,7 +1585,7 @@ def test_protect_main_reads_mains_national_workflow(tmp_path):
     sub = tmp_path / "pre"
     sub.mkdir()
     r, _ = _pm(sub, _pm_state(wf=PRE_WF), args=("--pre-cutover", "--apps", "claude"))
-    _ok(r)
+    _only_daily_pin(r, PRE_WF)                  # PRE_WF is not the pinned daily-update.yml (ADR 0017)
     assert _nat_line(r) == _NAT_OK_LINE
 
 

@@ -37,9 +37,12 @@
 #   may hold pull-requests: write or set its permissions inline, and the workflow's own permissions are {}.
 #   -PreCutover: cutover step 4 only, before the cutover merge. Main must then still hold the old step
 #   "Open and merge the data pull request", and the post-cutover checks wait for the next run without it.
-#   In both modes (us13-counts/secret-reach L2): daily-update.yml may name only the environments github-pages and
-#   morning-note, each a bare name, and read only the secrets BUTTONDOWN_API_KEY and MORNING_NOTE_CANARY_IDS, and
-#   holds no backslash outside a block scalar (a YAML escape could spell a key or a name the reader never sees).
+#   In both modes (I-secret-reach, docs/architecture/daylight-national.md 13.15, ADR 0017): main's daily-update.yml is
+#   pinned like national-update.yml below: its blob sha must equal the reviewed one, so no job on main other than
+#   national-update.yml's counts job can reach the counts key. What the pinned file may hold (environments, secrets,
+#   no reusable workflow, printable ASCII only) is checked with a YAML parser by tests/test_secret_reach.py, and a test
+#   keeps the pin equal to git hash-object of this checkout's file. Every PR that edits daily-update.yml moves the pin
+#   here and in the .sh. The shape checks above are heuristics behind the pin.
 # Main's .github/workflows/national-update.yml is read too (ADR 0013 decision 6; main-protect-invariant.md note
 #   2026-11-20), in both modes: the gate step ("Check the national-data head") in job gate and only there, push must
 #   need gate, push must be the only job with attestations: write, contents: write and id-token: write, the only other
@@ -447,10 +450,9 @@ $oldStep = 'Open and merge the data pull request'
 # lists are job names joined by commas. Comment lines and trailing comments are dropped.
 function WfShape($lines, [string]$gs) {   # $gs: the workflow's gate step name
     $r = [ordered]@{ top = ''; gate = @(); attw = @(); contw = @(); prw = @(); inl = @(); oldpr = @(); pn = ''
-        idw = @(); wr = @(); envs = @(); juses = @(); sec = @(); cn = ''; cperm = @(); cuses = @(); ccache = @(); rc = @()
-        denv = @(); dsec = @(); esc = @(); claunch = @() }
+        idw = @(); wr = @(); envs = @(); juses = @(); sec = @(); cn = ''; cperm = @(); cuses = @(); ccache = @()
+        claunch = @() }
     $rq = '"$ROOT" --out "$OUT" --requested "$ROOT/config/national/requested.yml" --'
-    $inBlk = $false; $blk = $false; $bi = 0; $envm = ''; $envn = ''
     $inJobs = $false
     $job = ''
     $pblk = ''
@@ -459,30 +461,12 @@ function WfShape($lines, [string]$gs) {   # $gs: the workflow's gate step name
         if ($ln -cmatch '^[ \t]*#') { continue }
         $ln = ($ln -creplace '[ \t]+#.*$', '') -creplace '[ \t]+$', ''
         if ($ln -cmatch '^[^ \t]') { $inJobs = ($ln -cmatch '^jobs:$') }
-        $ind = $ln.Length - $ln.TrimStart(' ').Length
-        $wj = $(if ($inJobs -and $job) { $job } else { 'top' })
-        if ($inBlk -and ($ln -ceq '' -or $ind -gt $bi)) { $blk = $true } else { $blk = $false; $inBlk = $false }
-        if (-not $blk -and $ln.Contains('\')) { $r.esc += $wj }
-        if (-not $blk -and $ln -cmatch '^[ \t]*(- )?[A-Za-z0-9_-]+:[ \t]+[|>][-+0-9]*$') { $inBlk = $true; $bi = $ind }
-        if ($envm -and -not $blk -and $ln -cne '' -and $ind -le 4) { if (-not $envn) { $r.denv += ($envm + ':not-bare') }; $envm = '' }
-        if (-not $blk -and $ln.Contains('environment')) {
-            if ($ln -ceq '    environment:' -and $wj -cne 'top') { $envm = $wj; $envn = '' }
-            elseif ($ln -cmatch '^    environment:[ \t]+(.*)$') { $v = $Matches[1]; $r.denv += ($wj + ':' + $(if ($v -cmatch '^[A-Za-z0-9_-]+$') { $v } else { 'not-bare' })) }
-            else { $r.denv += ($wj + ':not-bare') }
-        }
-        if ($envm -and -not $blk -and $ln -cne '' -and $ind -gt 4) {
-            if ($ln -cmatch '^      name:[ \t]*(.*)$') { $v = $Matches[1]; $envn = $(if ($v -cmatch '^[A-Za-z0-9_-]+$') { $v } else { 'not-bare' }); $r.denv += ($envm + ':' + $envn) }
-            elseif ($ln -cnotmatch '^      url:') { $r.denv += ($envm + ':not-bare') }
-        }
         if ($ln -cmatch '^permissions:') { $r.top = $ln }
         if ($ln -cmatch '(^|[^A-Za-z0-9_])secrets([^A-Za-z0-9_]|$)') {
             $who = $(if ($inJobs -and $job) { $job } else { 'top' })
-            $v = $ln -creplace '^[ \t]+[A-Za-z0-9_]+: ', ''
-            $r.dsec += ($who + ':' + $(if ($v -ceq '${{ secrets.BUTTONDOWN_API_KEY }}' -or $v -ceq '${{ secrets.MORNING_NOTE_CANARY_IDS }}') { $v.Substring(12, $v.Length - 15) } else { 'other' }))
             $what = $(if ($ln -ceq '          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}') { 'BUTTONDOWN_COUNTS_KEY' } else { 'other' })
             $r.sec += ($who + ':' + $what)
         }
-        if ($ln -cmatch 'request-counts|BUTTONDOWN_COUNTS_KEY') { $r.rc += $(if ($inJobs -and $job) { $job } else { 'top' }) }
         if (-not $inJobs) { continue }
         if ($ln -cmatch '^  ([A-Za-z0-9_-]+):$') { $job = $Matches[1]; $pblk = ''; continue }
         if ($ln -cmatch '^    [A-Za-z0-9_-]+:') { $pblk = $(if ($ln -cmatch '^    permissions:$') { $job } else { '' }) }
@@ -508,9 +492,8 @@ function WfShape($lines, [string]$gs) {   # $gs: the workflow's gate step name
             $r.claunch += $(if (([regex]::Matches($ln, '--requested')).Count -eq 1 -and $ln.Contains($rq)) { 'requested' } else { 'no-requested' })
         }
     }
-    if ($envm -and -not $envn) { $r.denv += ($envm + ':not-bare') }
-    foreach ($k in @('gate', 'attw', 'contw', 'prw', 'inl', 'oldpr', 'idw', 'wr', 'envs', 'juses', 'sec', 'cperm', 'cuses', 'ccache', 'rc')) { $r[$k] = ($r[$k] -join ',') }
-    foreach ($k in @('denv', 'dsec', 'esc', 'claunch')) { $r[$k] = ($r[$k] -join ',') }
+    foreach ($k in @('gate', 'attw', 'contw', 'prw', 'inl', 'oldpr', 'idw', 'wr', 'envs', 'juses', 'sec', 'cperm', 'cuses', 'ccache')) { $r[$k] = ($r[$k] -join ',') }
+    $r['claunch'] = ($r['claunch'] -join ',')
     return $r
 }
 $wfOk = $false
@@ -524,22 +507,6 @@ if (-not $wfOk -or $wf.Count -eq 0) { Unread "main's .github/workflows/daily-upd
     $w = WfShape $wf $gateStep
     $top = $w.top; $g = $w.gate; $aw = $w.attw; $cw = $w.contw; $pw = $w.prw; $ip = $w.inl; $op = $w.oldpr; $pn = $w.pn
     Write-Host "Main's daily-update.yml: workflow '$top'; gate step in '$g'; attestations: write in '$aw'; contents: write in '$cw'; pull-requests: write in '$pw'; inline job permissions in '$ip'; data pull request step in '$op'; push needs '$pn'"
-    # us13-counts/secret-reach (ADR 0016), in both modes: only national-update.yml's counts job may name the
-    # request-counts environment or its key; daily-update.yml naming either (outside a comment) could reach the key.
-    $drc = $w.rc
-    if ($drc) { Problem "main's daily-update.yml may not name the request-counts environment or BUTTONDOWN_COUNTS_KEY (found in '$drc'): only national-update.yml's counts job may (ADR 0016)" }
-    # us13-counts/secret-reach L2 (security-us13-implementation.md), in both modes: an allowlist, not a denylist, so a
-    # YAML escape or a ${{ }} expression can't spell request-counts or its key past the text check above. Environments:
-    # only github-pages and morning-note, each a bare name on its environment: (or environment: name:) line; secrets:
-    # only BUTTONDOWN_API_KEY and MORNING_NOTE_CANARY_IDS, each as `KEY: ${{ secrets.NAME }}`; no backslash outside a
-    # block scalar (a double-quoted escape could spell a key or a name that the reader never sees).
-    $denv = $w.denv; $dsec = $w.dsec; $desc = $w.esc
-    Write-Host "Main's daily-update.yml environments: '$denv'; secrets '$dsec'; backslashes outside block scalars in '$desc'"
-    $dbad = @($denv -split ',' | Where-Object { $_ -and @('github-pages', 'morning-note') -cnotcontains ($_ -creplace '^[^:]*:', '') }) -join ','
-    if ($dbad) { Problem "main's daily-update.yml may name only the environments github-pages and morning-note, each as a bare name (no `${{, quote or escape), not '$dbad'" }
-    $dbad = @($dsec -split ',' | Where-Object { $_ -and @('BUTTONDOWN_API_KEY', 'MORNING_NOTE_CANARY_IDS') -cnotcontains ($_ -creplace '^[^:]*:', '') }) -join ','
-    if ($dbad) { Problem "main's daily-update.yml may read only the secrets BUTTONDOWN_API_KEY and MORNING_NOTE_CANARY_IDS, each as KEY: `${{ secrets.NAME }} on its own line, not '$dbad'" }
-    if ($desc) { Problem "main's daily-update.yml may hold no backslash outside a block scalar (a YAML escape could spell a hidden key or name; found in '$desc')" }
     if ($PreCutover) {
         Write-Host "-PreCutover: main's daily-update.yml is checked as before the cutover (it still opens data pull requests); after the cutover merge, run this again without -PreCutover"
         if (-not $op) { Problem "-PreCutover, but main's daily-update.yml no longer has the data pull request step (the cutover is merged): run this again without -PreCutover" }
@@ -617,6 +584,22 @@ if ($null -eq $nsha) { Unread "main's .github/workflows/national-update.yml blob
     $nshaShown = $(if ($nshaText) { $nshaText } else { 'none' })
     Write-Host "Main's national-update.yml blob: $nshaShown (reviewed: $natBlob)"
     if ($nsha.Count -ne 1 -or $nsha[0] -cne $natBlob) { Problem "main's national-update.yml is not the reviewed one (blob $nshaShown, reviewed $natBlob): a changed national-update.yml needs a reviewed protect-main update (main-protect-invariant.md, I-wf)" }
+}
+# I-secret-reach (architecture 13.15, ADR 0017; us13-counts/secret-reach): daily-update.yml is pinned the same way, in
+# both modes. A line reader can't read YAML as GitHub does (security-us13-d2.md F1-F4: lone CR line breaks, dash-block
+# indents, case), so its secret reach is checked by tests/test_secret_reach.py on the pinned file, never here.
+$dailyBlob = '170037d63e121cfa227abcf65ba76bff0e1651ad'   # git hash-object .github/workflows/daily-update.yml (a test keeps them equal)
+$dsha = $null
+for ($i = 1; $i -le $tries; $i++) {
+    $dsha = Lines "repos/$repo/contents/.github/workflows/daily-update.yml?ref=$wref" '.sha'
+    if ($null -ne $dsha) { break }
+    if ($i -lt $tries) { Start-Sleep -Seconds 3 }
+}
+if ($null -eq $dsha) { Unread "main's .github/workflows/daily-update.yml blob sha" } else {
+    $dshaText = ($dsha -join ',')
+    $dshaShown = $(if ($dshaText) { $dshaText } else { 'none' })
+    Write-Host "Main's daily-update.yml blob: $dshaShown (reviewed: $dailyBlob)"
+    if ($dsha.Count -ne 1 -or $dsha[0] -cne $dailyBlob) { Problem "main's daily-update.yml is not the reviewed one (blob $dshaShown, reviewed $dailyBlob): a changed daily-update.yml needs its pin moved in a reviewed PR (architecture 13.15, ADR 0017); if main has not changed, pull main and run this again" }
 }
 
 if ($script:problems -eq 0) {
