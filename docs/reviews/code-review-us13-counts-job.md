@@ -11,3 +11,5 @@ Reviewer: code-reviewer (opus/high), 2026-12-02. Verdict: APPROVE WITH NITS (no 
 | docs | nit | daylight-national.md:1579 | "other six daily runs" should be the other 13 runs a week | devops-engineer |
 
 Checked and holds: job shape (needs gate, contents read, one secret in the step env, no ${{ }} in run:, stop-commands, launch line, -I -S); Wednesday-Chicago count day under CST and CDT; push runs when counts skipped/failed/held and carries forward from N's git objects; counts file checks; national and daily pipelines unaffected (NPATHS same in 4 copies); hold text; every protect-main NOT OK case tested; .ps1 logic matches .sh; pin 7e3e9ff matches hash-object. Reviewer ran 459 + 683 passed (3 known empty-data fails); one unexplained 4-fail run, re-run in preflight.
+
+Delta re-review 2026-12-02 at 2d121cb (checked b780fa0): APPROVE, all keys closed; pin 725619af matches. Residual accepted: push backstop prints ::error:: but does not fail the job.
