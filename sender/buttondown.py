@@ -310,7 +310,7 @@ class Buttondown(Provider):
         t = "/emails"                 # what an error may say: the path, never the query
         return [_reduce_email(r, "GET", t) for r in self._listing(f"/emails?creation_date__start={since}", t)]
 
-    def subscribers(self) -> list[dict]:
+    def subscribers(self, before_read=None) -> list[dict]:
         """Every listed subscriber, each as its own read by id returns it (sender/listing-tags-empty).
 
         The listing gives only the ids: on the live account (2026-11-29, read-only) it answers `tags: []` for every
@@ -318,7 +318,9 @@ class Buttondown(Provider):
         metadata for held_stamps) then comes from that one read, whatever the row's type: held_stamps reads the stamp
         of every row (L3, paying or trial subscribers too), and the listing's metadata is no better proven than its
         tags. A listed id that is gone (404) by its read has left: dropped. An id listed twice is read once. More
-        than MAX_SUBSCRIBERS listed rows fail before any read by id; any other error fails closed, as everywhere."""
+        than MAX_SUBSCRIBERS listed rows fail before any read by id; any other error fails closed, as everywhere.
+        `before_read` (the US13 counts job only; us13-counts/note-window): called with no argument before each read
+        by id; whatever it raises stops the listing there. The note never passes it."""
         t = "/subscribers"
         listed = [_reduce_subscriber(r, "GET", t) for r in self._listing(t)]
         ids = list(dict.fromkeys(r["id"] for r in listed))
@@ -327,6 +329,8 @@ class Buttondown(Provider):
             raise _fail("GET", t, "more subscribers than MAX_SUBSCRIBERS to read one by one")
         out = []
         for sid in ids:
+            if before_read is not None:
+                before_read()
             row = _call(self._sleep, self.subscriber, sid)
             if row is None:
                 self.listing_counts["gone"] += 1

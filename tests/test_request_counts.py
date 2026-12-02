@@ -75,7 +75,7 @@ def prev_file(tmp_path, counts, taken="2026-12-02", **extra):
 def run(http, capsys, tmp_path, previous=None, env=None, now=AT, extra=()):
     out = tmp_path / "out"
     out.mkdir(exist_ok=True)
-    argv = ["--out", str(out), *(["--previous", str(previous)] if previous else []), *extra]
+    argv = ["--out", str(out), *(["--previous", str(previous)] if previous else ["--no-previous"]), *extra]
     sleeps = []
     code = rc.main(argv, env={rc.KEY_ENV: KEY} if env is None else env, opener=http, now=now, sleep=sleeps.append)
     cap = capsys.readouterr()
@@ -126,19 +126,29 @@ def test_the_counts_job_paces_at_two_requests_a_second(monkeypatch, capsys, tmp_
     http = fake(people([(3, [f"req-{P1}"])]), page_size=2)
     real = rc.Buttondown
     monkeypatch.setattr(rc, "Buttondown", lambda *a, **k: real(*a, **{**k, "monotonic": lambda: clock[0]}))
-    code = rc.main(["--out", str(tmp_path)], env={rc.KEY_ENV: KEY}, opener=http, now=AT, sleep=sleeps.append)
+    code = rc.main(["--out", str(tmp_path), "--no-previous"], env={rc.KEY_ENV: KEY}, opener=http, now=AT,
+                   sleep=sleeps.append)
     capsys.readouterr()
     assert code == 0
     assert len(http.requests) == 6 and sleeps == [pytest.approx(0.5)] * 5
 
 
 # ------------------------------------------------------------------------------------------------ key scope
-@pytest.mark.parametrize("status", [200, 201, 204, 302, 404, 500])
+@pytest.mark.parametrize("status", [200, 201, 204, 302, 404])
 def test_a_key_not_refused_at_newsletters_is_too_broad_and_no_subscriber_is_read(capsys, tmp_path, status):
     http = fake(people([(9, [f"req-{P1}"])]), newsletters=status)
     code, out, err, doc = run(http, capsys, tmp_path)
     assert code == 2 and doc is None and out == ""
     assert err.startswith("error: key too broad")
+    assert [urlpath(u) for _m, u, *_ in http.requests] == ["/v1/newsletters"]
+
+
+@pytest.mark.parametrize("status", [500, 502, 503, 599])
+def test_a_5xx_at_newsletters_is_a_buttondown_error_not_a_broad_key(capsys, tmp_path, status):
+    """us13-counts/key-scope-unenforced: an outage exits 5, so it never sends Brian to rotate a good key."""
+    http = fake(people([(9, [f"req-{P1}"])]), newsletters=status)
+    code, out, err, doc = run(http, capsys, tmp_path)
+    assert (code, doc, out) == (5, None, "") and err == "error: Buttondown error (GET /newsletters: HTTP 5xx)\n"
     assert [urlpath(u) for _m, u, *_ in http.requests] == ["/v1/newsletters"]
 
 
@@ -219,7 +229,7 @@ def test_an_id_under_5_never_appears_in_the_file_or_the_log(capsys, tmp_path):
     assert doc["counts"] == {P1: 7, C1: 5}
     text = out + err + json.dumps(doc)
     assert P2 not in text and S1 not in text
-    assert out.splitlines() == [f"request counts: 2 governments at 5 or more; taken {TODAY}; ignored req- tags: 0",
+    assert out.splitlines() == [f"request counts: 2 governments at 5 or more; taken {TODAY}",
                                 f"new {C1} 5", f"new {P1} 7"]
 
 
@@ -269,10 +279,31 @@ def test_counts_accept_drop_must_be_exactly_true_or_false(capsys, tmp_path, valu
         assert http.requests == [] and value not in err.replace("error: ", "").split()
 
 
-def test_no_previous_file_and_an_empty_set_writes_an_empty_file(capsys, tmp_path):
+def test_no_previous_with_an_empty_set_writes_an_empty_file(capsys, tmp_path):
+    """--no-previous (the first count, N holds no file): nothing to compare with, so an empty set is written."""
     code, out, err, doc = run(fake([]), capsys, tmp_path)
     assert code == 0, err
     assert doc == {"schema": counting.SCHEMA, "taken": TODAY, "floor": 5, "counts": {}}
+
+
+def test_previous_with_an_empty_set_is_held(capsys, tmp_path):
+    code, out, err, doc = run(fake([]), capsys, tmp_path, previous=prev_file(tmp_path, {P1: 9}))
+    assert (code, doc, out) == (3, None, "") and err.startswith("held: drop")
+
+
+@pytest.mark.parametrize("args", [[], ["--previous", "{prev}", "--no-previous"], ["--no-previous", "--no-previous=1"],
+                                  ["--previous"]], ids=["neither", "both", "no-previous-with-value", "previous-no-file"])
+def test_exactly_one_of_previous_or_no_previous_else_exit_1_before_any_request(capsys, tmp_path, args):
+    """us13-counts/zero-out-guard: leaving --previous out can never turn the drop guard off by itself."""
+    prev = prev_file(tmp_path, {P1: 9})
+    out = tmp_path / "out"
+    out.mkdir()
+    http = fake([])
+    argv = ["--out", str(out)] + [a.format(prev=prev) for a in args]
+    c = rc.main(argv, env={rc.KEY_ENV: KEY}, opener=http, now=AT, sleep=lambda s: None)
+    cap = capsys.readouterr()
+    assert (c, cap.out, cap.err) == (1, "", "error: bad arguments (see --help)\n")
+    assert http.requests == [] and os.listdir(out) == []
 
 
 def test_new_and_jump_lines(capsys, tmp_path):
@@ -281,8 +312,24 @@ def test_new_and_jump_lines(capsys, tmp_path):
     code, out, err, doc = run(fake(rows), capsys, tmp_path, previous=prev)
     assert code == 0, err
     # P1 rose 5 = max(5, 5): a jump; C1 rose 6 < max(5, 8): none; S1 same; P3 fell
-    assert out.splitlines() == [f"request counts: 4 governments at 5 or more; taken {TODAY}; ignored req- tags: 0",
+    assert out.splitlines() == [f"request counts: 4 governments at 5 or more; taken {TODAY}",
                                 f"jump {P1} 5 -> 10"]
+
+
+def test_the_note_window_is_checked_again_before_each_read_by_id(capsys, tmp_path):
+    """us13-counts/note-window: a run that starts at 23:59 and reaches 00:00 site time mid-read stops there with
+    exit 4 and writes nothing; no read by id happens inside the window."""
+    late, midnight = datetime(2026, 12, 9, 23, 59, 58, tzinfo=TZ), datetime(2026, 12, 10, 0, 0, 1, tzinfo=TZ)
+    times = iter([late, late, late, late])          # the start and the first three reads by id
+    http = fake(people([(6, [f"req-{P1}"])]))
+    out = tmp_path / "out"
+    out.mkdir()
+    c = rc.main(["--out", str(out), "--no-previous"], env={rc.KEY_ENV: KEY}, opener=http,
+                clock=lambda: next(times, midnight), sleep=lambda s: None)
+    cap = capsys.readouterr()
+    assert (c, cap.out) == (4, "") and cap.err.startswith("note window")
+    assert os.listdir(out) == []
+    assert sum(urlpath(u).startswith("/v1/subscribers/") for _m, u, *_ in http.requests) == 3
 
 
 @pytest.mark.parametrize("hh, mm, code", [(0, 0, 4), (6, 50, 4), (9, 59, 4), (10, 0, 0), (23, 59, 0)])
@@ -354,8 +401,8 @@ def test_hostile_tag_text_never_reaches_the_output(capsys, tmp_path):
     text = out + err + json.dumps(doc)
     for bad in ("::", "pwned", "\n::", "../", "%0a", "PLACE"):
         assert bad not in text
-    assert out.splitlines()[0] == (f"request counts: 1 governments at 5 or more; taken {TODAY}; "
-                                   f"ignored req- tags: {6 * 8}")
+    assert out.splitlines()[0] == f"request counts: 1 governments at 5 or more; taken {TODAY}"
+    assert "ignored" not in out + err             # us13-counts/membership-oracle: not in the public log
 
 
 def test_only_validated_ids_and_counts_are_printed(capsys, tmp_path):
@@ -409,12 +456,89 @@ def test_bad_arguments_exit_1_not_2(capsys, tmp_path):
     assert "--nope" not in err and "Traceback" not in err
 
 
+@pytest.mark.parametrize("flag", ["--help", "-h"])
+def test_help_exits_1_never_0_and_reads_nothing(capsys, tmp_path, flag):
+    """us13-counts/exit-contract: exit 0 means requests.json was written; --help writes nothing."""
+    http = fake()
+    out = tmp_path / "out"
+    out.mkdir()
+    c = rc.main(["--out", str(out), "--no-previous", flag], env={rc.KEY_ENV: KEY}, opener=http, now=AT,
+                sleep=lambda s: None)
+    cap = capsys.readouterr()
+    assert c == 1 and "--no-previous" in cap.out and cap.err == "help printed; nothing counted\n"
+    assert http.requests == [] and os.listdir(out) == []
+
+
+@pytest.mark.parametrize("fail_at", ["write", "fsync", "link", "unlink"])
+def test_a_failed_write_leaves_no_file_behind(capsys, tmp_path, monkeypatch, fail_at):
+    """us13-counts/exit-contract: the file is written to a temporary name and linked into place; any failure exits 1
+    with neither the target nor the temporary file left in the --out folder."""
+    real = {"fsync": os.fsync, "link": os.link, "unlink": os.unlink}
+
+    def broken(*a, **k):
+        raise OSError("disk full person1@example.com")
+    if fail_at == "write":
+        real_fdopen = os.fdopen
+
+        class Half:
+            def __init__(self, f):
+                self.f = f
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                self.f.close()
+
+            def write(self, b):
+                self.f.write(b[:10])
+                self.f.flush()
+                raise OSError("disk full")
+
+            def flush(self):
+                pass
+
+            def fileno(self):
+                return self.f.fileno()
+        monkeypatch.setattr(rc.os, "fdopen", lambda *a, **k: Half(real_fdopen(*a, **k)))
+    elif fail_at == "unlink":
+        calls = []
+
+        def unlink_once(p):            # the temporary file's removal fails once; the clean-up then removes both
+            calls.append(p)
+            if len(calls) == 1:
+                raise OSError("busy")
+            real["unlink"](p)
+        monkeypatch.setattr(rc.os, "unlink", unlink_once)
+    else:
+        monkeypatch.setattr(rc.os, fail_at, broken)
+    code, out, err, doc = run(fake(people([(5, [f"req-{P1}"])])), capsys, tmp_path)
+    assert (code, out, doc) == (1, "", None) and err == "error: could not create requests.json\n"
+    assert os.listdir(tmp_path / "out") == []
+
+
+def test_the_write_never_replaces_a_file_that_appears_meanwhile(capsys, tmp_path, monkeypatch):
+    real_link = os.link
+
+    def racing_link(src, dst):
+        Path(dst).write_text("keep")
+        return real_link(src, dst)
+    monkeypatch.setattr(rc.os, "link", racing_link)
+    out = tmp_path / "out"
+    out.mkdir()
+    code = rc.main(["--out", str(out), "--no-previous"], env={rc.KEY_ENV: KEY}, opener=fake(people([(5, [f"req-{P1}"])])),
+                   now=AT, sleep=lambda s: None)
+    assert (code, capsys.readouterr().err) == (1, "error: could not create requests.json\n")
+    assert os.listdir(out) == ["requests.json"] and (out / "requests.json").read_text() == "keep"
+
+
 def test_an_existing_output_file_is_never_overwritten(capsys, tmp_path):
     out = tmp_path / "out"
     out.mkdir()
     (out / "requests.json").write_text("keep")
     http = fake(people([(5, [f"req-{P1}"])]))
-    c = rc.main(["--out", str(out)], env={rc.KEY_ENV: KEY}, opener=http, now=AT, sleep=lambda s: None)
+    c = rc.main(["--out", str(out), "--no-previous"], env={rc.KEY_ENV: KEY}, opener=http, now=AT,
+                sleep=lambda s: None)
     assert capsys.readouterr().err == "error: requests.json is already in the --out folder\n"
     assert c == 1 and (out / "requests.json").read_text() == "keep" and http.requests == []
 

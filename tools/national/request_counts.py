@@ -6,28 +6,34 @@ nothing and launches it the note job's way, with the repository root as the only
 
     python -I -S -X pycache_prefix="$pc" -c 'import sys; sys.path.insert(0, sys.argv[1]);
         from tools.national.request_counts import main; sys.exit(main(sys.argv[2:]))' \\
-        "$ROOT" --out "$OUT" [--previous "$PREV"]
+        "$ROOT" --out "$OUT" (--previous "$PREV" | --no-previous)
 
-`--out DIR`: an existing folder; `DIR/requests.json` is created there on exit 0 only (never overwritten).
-`--previous FILE`: the gate's `N` copy of `data/national/requests.json`; leave it out only when N has none.
+`--out DIR`: an existing folder; `DIR/requests.json` is created there on exit 0 only (never overwritten), through a
+temporary file in the same folder linked into place, so a failure never leaves it behind.
+Exactly one of (us13-counts/zero-out-guard: neither is exit 1, so the drop guard can never be left off by mistake):
+`--previous FILE`: the gate's `N` copy of `data/national/requests.json`;
+`--no-previous`: N holds no such file (the first count; the guard has nothing to compare with).
 COUNTS_ACCEPT_DROP (environment, the dispatch input `counts_accept_drop`): exactly "true" accepts a held drop;
 "false" or empty does not; anything else is exit 1.
 
-In order: (1) the note window, site time [00:00, 10:00) America/Chicago: exit 4, nothing read; the key; the previous
-file, validated with the builder's rules (`counting.parse_requests`): invalid exits 3; (0) GET /v1/newsletters must
-answer 403 (a key scoped to subscribers is refused there), else exit 2 "key too broad" and no subscriber is read;
-(2) every regular subscriber read by id through the read-only adapter at 2 requests a second; (3) the tally
-(`counting.tally`: one count per subscriber per id, valid ids only, more than 20 on one subscriber counts for none;
-more than 5,000 distinct ids exits 3); (4) the floor (5); (5) the zero-out guard: an emptied set or a sum under half
-the previous exits 3 unless COUNTS_ACCEPT_DROP is "true"; (6) the file, then the summary, `new` and `jump` lines.
+In order: (1) the note window, site time [00:00, 10:00) America/Chicago: exit 4, nothing read (checked again before
+each read by id, us13-counts/note-window: exit 4, nothing written); the key; the previous file, validated with the
+builder's rules (`counting.parse_requests`): invalid exits 3; (0) GET /v1/newsletters must answer 403 (a key scoped
+to subscribers is refused there), a 5xx there exits 5, any other answer exits 2 "key too broad", and no subscriber is
+read; (2) every regular subscriber read by id through the read-only adapter at 2 requests a second; (3) the tally
+(`counting.tally`: one count per subscriber per id, valid ids only, more than 20 governments on one subscriber
+counts for none; more than 5,000 distinct ids exits 3); (4) the floor (5); (5) the zero-out guard: an emptied set
+or a sum under half the previous exits 3 unless COUNTS_ACCEPT_DROP is "true"; (6) the file, then the summary, `new`
+and `jump` lines.
 
-Exit codes: 0 written; 1 anything else (bad arguments, the output already there, an unexpected failure); 2 key
+Exit codes: 0 written; 1 anything else (bad arguments, --help, the output already there, an unexpected failure); 2 key
 missing, refused or too broad; 3 held (drop, an invalid previous file, too many ids); 4 note window; 5 Buttondown
 error, rate limited beyond the adapter's three waits, or more subscribers than the adapter's cap.
 
 Output (us13-counts/log-injection): only ids that passed the id rule and counts at or above the floor are ever
-printed; every error is one line of fixed text (the adapter's method, path template and status class at most),
-never a body, a tag, an address or a traceback. No address is read past the adapter's boundary.
+printed (the job's log is public, so the number of ignored req- tags is not printed: us13-counts/membership-oracle;
+Brian's request_report.py prints it); every error is one line of fixed text (the adapter's method, path template
+and status class at most), never a body, a tag, an address or a traceback. No address is read past the adapter's boundary.
 """
 from __future__ import annotations
 
@@ -68,6 +74,9 @@ class _Exit(Exception):
 class _Parser(argparse.ArgumentParser):
     def error(self, message):           # never argparse's exit 2 (that is "key"), never the bad argument echoed
         raise _Exit(1, "error: bad arguments (see --help)")
+
+    def exit(self, status=0, message=None):     # --help prints, then exit 1: only a written file is exit 0
+        raise _Exit(1, "help printed; nothing counted")
 
 
 def _provider_text(exc: ProviderError) -> tuple[int, str]:
@@ -118,26 +127,53 @@ def _check_out(out: str) -> str:
 
 
 def _write(target: str, raw: bytes) -> None:
+    """us13-counts/exit-contract: the bytes go to a new temporary file in the same folder, which is then linked to
+    the target (os.link never replaces an existing name) and removed. The target appears whole or not at all; on any
+    failure neither the target nor the temporary file is left behind."""
+    tmp = os.path.join(os.path.dirname(target), f".{OUT_NAME}.{os.urandom(8).hex()}.tmp")
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    linked = False
     try:
-        fd = os.open(target, flags, 0o644)
-    except OSError:
+        fd = os.open(tmp, flags, 0o644)
+        with os.fdopen(fd, "wb") as f:
+            f.write(raw)
+            f.flush()
+            os.fsync(f.fileno())
+        os.link(tmp, target)
+        linked = True
+        os.unlink(tmp)
+    except BaseException as exc:
+        for name in ((target,) if linked else ()) + (tmp,):
+            try:
+                os.unlink(name)
+            except OSError:
+                pass
+        if not isinstance(exc, Exception):
+            raise
         raise _Exit(1, f"error: could not create {OUT_NAME}") from None
-    with os.fdopen(fd, "wb") as f:
-        f.write(raw)
 
 
-def _run(argv, env, opener, now, sleep) -> int:
+def _site_now(clock) -> datetime:
+    return clock().astimezone(ZoneInfo(SITE_TZ))
+
+
+def _check_window(site_now: datetime) -> None:
+    if NOTE_WINDOW[0] <= site_now.strftime("%H:%M") < NOTE_WINDOW[1]:
+        raise _Exit(4, f"note window: site time is {NOTE_WINDOW[0]} to {NOTE_WINDOW[1]} {SITE_TZ}; nothing read")
+
+
+def _run(argv, env, opener, clock, sleep) -> int:
     ap = _Parser(prog="request_counts",
                  description=("Weekly request counts for What we cover (ADR 0016). Run by the counts job of "
                               "national-update.yml with a Subscribers: Read key in " + KEY_ENV + "."))
     ap.add_argument("--out", required=True, help="an existing folder; requests.json is created there on exit 0")
-    ap.add_argument("--previous", help="the last published requests.json (leave out only when there is none)")
+    prev = ap.add_mutually_exclusive_group(required=True)
+    prev.add_argument("--previous", metavar="FILE", help="the last published requests.json")
+    prev.add_argument("--no-previous", action="store_true", help="there is no published requests.json yet")
     args = ap.parse_args(argv)
 
-    site_now = (now or datetime.now(ZoneInfo(SITE_TZ))).astimezone(ZoneInfo(SITE_TZ))
-    if NOTE_WINDOW[0] <= site_now.strftime("%H:%M") < NOTE_WINDOW[1]:
-        raise _Exit(4, f"note window: site time is {NOTE_WINDOW[0]} to {NOTE_WINDOW[1]} {SITE_TZ}; nothing read")
+    site_now = _site_now(clock)
+    _check_window(site_now)
     today = site_now.date().isoformat()
 
     accept = env.get(ACCEPT_ENV, "")
@@ -149,7 +185,7 @@ def _run(argv, env, opener, now, sleep) -> int:
     if not (isinstance(key, str) and _KEY.fullmatch(key)):
         raise _Exit(2, f"error: {KEY_ENV} is missing or not a usable key")
 
-    previous = _read_previous(args.previous, today) if args.previous is not None else {}
+    previous = {} if args.no_previous else _read_previous(args.previous, today)
     target = _check_out(args.out)
 
     client = Buttondown(key, opener=opener, sleep=sleep, read_only=True, min_interval=MIN_INTERVAL)
@@ -157,9 +193,11 @@ def _run(argv, env, opener, now, sleep) -> int:
         status = _call(sleep, client.newsletters_status)
         if status == 401:
             raise _Exit(2, "error: Buttondown refused the key")
+        if 500 <= status <= 599:        # an outage, not a scope: never send Brian to rotate a good key
+            raise _Exit(5, "error: Buttondown error (GET /newsletters: HTTP 5xx)")
         if status != 403:
             raise _Exit(2, "error: key too broad: GET /newsletters was not refused (want Subscribers: Read only)")
-        rows = _call(sleep, client.subscribers)
+        rows = _call(sleep, client.subscribers, lambda: _check_window(_site_now(clock)))
     except ProviderError as e:
         code, text = _provider_text(e)
         raise _Exit(code, text) from None
@@ -172,21 +210,33 @@ def _run(argv, env, opener, now, sleep) -> int:
     if dropped and not accept:
         raise _Exit(3, "held: drop (the counts are empty or under half the last ones; purges or self-unsubscribes "
                        "can do this; dispatch with counts_accept_drop to accept)")
-    _write(target, counting.dump_requests(today, new))
-    print(f"request counts: {len(new)} governments at {counting.FLOOR} or more; taken {today}; "
-          f"ignored req- tags: {int(t.ignored)}")
+    lines = [f"request counts: {len(new)} governments at {counting.FLOOR} or more; taken {today}"]
     if dropped:
-        print("drop accepted (counts_accept_drop)")
-    for line in counting.changes(previous, new):
-        print(line)
+        lines.append("drop accepted (counts_accept_drop)")
+    lines += counting.changes(previous, new)
+    text = "".join(line + "\n" for line in lines)
+    _write(target, counting.dump_requests(today, new))
+    try:
+        sys.stdout.write(text)
+        sys.stdout.flush()
+    except BaseException:               # exit 0 only with the file and the log; anything else leaves no file
+        try:
+            os.unlink(target)
+        except OSError:
+            pass
+        raise
     return 0
 
 
-def main(argv: list[str] | None = None, env=None, opener=None, *, now: datetime | None = None, sleep=None) -> int:
-    """`opener` (the adapter's HTTP layer), `now` (an aware datetime) and `sleep` are for tests."""
+def main(argv: list[str] | None = None, env=None, opener=None, *, now: datetime | None = None, sleep=None,
+         clock=None) -> int:
+    """`opener` (the adapter's HTTP layer), `now` (an aware datetime: a fixed clock), `clock` (a callable returning
+    an aware datetime, read at the start and before each read by id) and `sleep` are for tests."""
     import time
+    if clock is None:
+        clock = (lambda: now) if now is not None else (lambda: datetime.now(ZoneInfo(SITE_TZ)))
     try:
-        return _run(sys.argv[1:] if argv is None else list(argv), os.environ if env is None else env, opener, now,
+        return _run(sys.argv[1:] if argv is None else list(argv), os.environ if env is None else env, opener, clock,
                     time.sleep if sleep is None else sleep)
     except _Exit as e:
         print(e.text, file=sys.stderr)
