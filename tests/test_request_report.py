@@ -11,6 +11,7 @@ import pytest
 
 import sitegen.national as national
 from test_morning_sender_buttondown import FakeHTTP, Resp
+from tools.national import counting
 from tools.national import request_report as rr
 
 KEY_STEP = ("$env:BUTTONDOWN_API_KEY = [Net.NetworkCredential]::new('', "
@@ -49,16 +50,39 @@ def test_counts_confirmed_only_aliases_once_and_ignores_unknown():
             row(6, ["req-place-1", "req-place-1old"]),       # an id and its `also` alias: one request
             row(7, ["req-place-1old"]),
             {"junk": 1}]
-    counts, ignored, subs = rr.count_requests(rows, KNOWN)
-    assert dict(counts) == {"place-4748000": 2, "county-47125": 2, "place-1": 2}
-    assert ignored == 3 and subs == 6
+    t = rr.count_requests(rows, KNOWN)
+    assert dict(t.counts) == {"place-4748000": 2, "county-47125": 2, "place-1": 2}
+    assert t.ignored == 3 and t.subscribers == 6 and not t.others
+
+
+def test_valid_ids_not_in_the_directory_are_counted_in_their_own_section():
+    # 13.11: a Not covered yet government has no directory entry; its requests were dropped as unknown before
+    rows = [row(1, ["req-place-4164900", "req-place-4748000", "req-place-41649"]),
+            row(2, ["req-place-4164900", "req-sdu-4703030"]),
+            row(3, ["req-place-4164900"], "unactivated")]
+    t = rr.count_requests(rows, KNOWN)
+    assert dict(t.counts) == {"place-4748000": 1}
+    assert dict(t.others) == {"place-4164900": 2, "sdu-4703030": 1} and t.ignored == 1
+    out = rr.render(t, {"place-4748000": "Clarksville"})
+    lines = out.splitlines()
+    head = lines.index("not in the directory (valid ids with no entry yet):")
+    assert lines[head + 1:] == ["    2  place-4164900", "    1  sdu-4703030"]
+    assert lines[head - 1] == "    1  place-4748000  Clarksville" and "place-41649\n" not in out
+
+
+def test_the_report_applies_the_tag_cap_too():
+    many = [f"req-place-{4100000 + i:07d}" for i in range(21)]
+    t = rr.count_requests([row(1, many + ["req-place-4748000"]), row(2, ["req-place-4748000"])], KNOWN)
+    assert dict(t.counts) == {"place-4748000": 1} and not t.others and t.ignored == 22 and t.capped == 1
 
 
 def test_render_header_and_order():
-    out = rr.render(Counter({"b": 1, "a": 3}), 2, 5, {"a": "A town"})
+    t = counting.Tally(counts=Counter({"b": 1, "a": 3}), ignored=2, subscribers=5)
+    out = rr.render(t, {"a": "A town"})
     assert "advisory: anyone can tag a known email" in out.splitlines()[0]
-    assert "ignored req- tags not in the directory: 2" in out
+    assert f"{rr.IGNORED_LABEL}: 2" in out
     assert out.index("A town") < out.index("  b")
+    assert out.splitlines()[-2:] == ["not in the directory (valid ids with no entry yet):", "none"]
 
 
 def test_through_the_adapter_every_page_regular_only(capsys):
@@ -66,7 +90,7 @@ def test_through_the_adapter_every_page_regular_only(capsys):
                      row(3, ["req-county-47125"], "unactivated"), row(4, [])], page_size=2)
     code, out, err = run(http, capsys)
     assert code == 0, err
-    assert "confirmed subscribers read: 3" in out and "ignored req- tags not in the directory: 1" in out
+    assert "confirmed subscribers read: 3" in out and f"{rr.IGNORED_LABEL}: 1" in out
     assert "    2  county-47125  Montgomery County Commission" in out
     assert len(http.calls("GET", "/subscribers")) == 2
     for method, url, headers, _body, _t in http.requests:
@@ -156,7 +180,7 @@ def test_an_also_alias_counts_for_its_canonical_id(capsys, monkeypatch):
                           capsys)
     assert code == 0
     assert f"    2  {gov}  " in out and "place-0000001" not in out
-    assert "ignored req- tags not in the directory: 0" in out
+    assert f"{rr.IGNORED_LABEL}: 0" in out
 
 
 def test_help_says_brians_pc_and_the_powershell_steps(capsys):

@@ -9,8 +9,11 @@ so it is not in the shell history:
     Remove-Item Env:BUTTONDOWN_API_KEY
 
 Counts the `req-<gov id>` tags of confirmed (type "regular") subscribers only, one per subscriber per government; an
-`also` id in config/national/directory.yml counts for its entry's id. Ids not in the directory are ignored and the
-number ignored is printed (security finding 11, national/form-abuse). The counts are advisory: anyone can tag a known
+`also` id in config/national/directory.yml counts for its entry's id. A valid id with no directory entry (a Not
+covered yet government) is counted in a second section, "not in the directory" (architecture 13.11); a tag that is
+not a valid id, or one of more than 20 ids on one subscriber (us13-counts/tag-stuffing), is ignored and only the
+number ignored is printed (security finding 11, national/form-abuse). The counting is tools/national/counting.py,
+shared with the weekly counts job. The counts are advisory: anyone can tag a known
 email (finding 2). It never prints or writes an email address or the key, reads no GoatCounter, and writes no file.
 The subscriber list is read through the sender's Buttondown adapter (sender/buttondown.py: https to api.buttondown.com
 only, every page, rows checked against the listing's count, paced, addresses dropped at the boundary). Needs PyYAML
@@ -23,16 +26,18 @@ import http.client
 import os
 import re
 import sys
-from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from sender.buttondown import KEY_ENV, Buttondown  # noqa: E402
 from sender.deliver import ProviderError, RateLimited  # noqa: E402
+from tools.national import counting  # noqa: E402
 
-PREFIX = "req-"
+PREFIX = counting.PREFIX
 HEADER = "advisory: anyone can tag a known email"
+IGNORED_LABEL = "ignored req- tags (not a valid id, or more than 20 on one subscriber)"
+OTHERS_HEADING = "not in the directory (valid ids with no entry yet):"
 _KEY = re.compile(r"[!-~]{16,256}")
 # works in Windows PowerShell 5.1 and in PowerShell 7, and the typed key is not recorded by a transcript
 KEY_STEP = f"$env:{KEY_ENV} = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString \"Buttondown key\")).Password"
@@ -41,37 +46,26 @@ STEPS = (f"Steps (PowerShell): python -m pip install -r requirements.txt (once);
          f"Remove-Item Env:{KEY_ENV}")
 
 
-def count_requests(rows, known: dict[str, str]) -> tuple[Counter, int, int]:
-    """(counts per canonical id, number of req- tags ignored as unknown, confirmed subscribers read).
-    `rows` are the adapter's reduced subscribers ({"id", "type", "tags", "metadata"}); `known` maps every directory
-    id and `also` id to its entry's id. A subscriber counts once per government, whichever of its ids it tagged."""
-    counts: Counter = Counter()
-    ignored = subscribers = 0
-    for row in rows:
-        if not isinstance(row, dict) or row.get("type") != "regular":
-            continue
-        subscribers += 1
-        tags = row.get("tags")
-        govs = set()
-        for t in ({t for t in tags if isinstance(t, str)} if isinstance(tags, list) else ()):
-            if not t.startswith(PREFIX):
-                continue
-            gov = known.get(t[len(PREFIX):])
-            if gov is None:
-                ignored += 1
-            else:
-                govs.add(gov)
-        counts.update(govs)
-    return counts, ignored, subscribers
+def count_requests(rows, known: dict[str, str]) -> counting.Tally:
+    """The tally (`tools/national/counting.py`, shared with the weekly counts job): `counts` per directory entry,
+    `others` per valid id with no directory entry (13.11), `ignored` (not a valid id, or one of more than 20 ids on
+    one subscriber), `subscribers` (confirmed, type "regular", read). `rows` are the adapter's reduced subscribers
+    ({"id", "type", "tags", "metadata"}); `known` maps every directory id and `also` id to its entry's id. A
+    subscriber counts once per government, whichever of its ids it tagged."""
+    return counting.tally(rows, known)
 
 
-def render(counts: Counter, ignored: int, subscribers: int, names: dict[str, str]) -> str:
-    lines = [f"Request report ({HEADER})", f"confirmed subscribers read: {subscribers}",
-             f"ignored req- tags not in the directory: {ignored}"]
-    if not counts:
-        lines.append("no requests for any government in the directory")
-    for gov, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
-        lines.append(f"{n:5d}  {gov}  {names.get(gov, '')}".rstrip())
+def _rows(counts, names: dict[str, str]) -> list[str]:
+    return [f"{n:5d}  {gov}  {names.get(gov, '')}".rstrip()
+            for gov, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+
+
+def render(t: counting.Tally, names: dict[str, str]) -> str:
+    lines = [f"Request report ({HEADER})", f"confirmed subscribers read: {t.subscribers}",
+             f"{IGNORED_LABEL}: {t.ignored}"]
+    lines += _rows(t.counts, names) or ["no requests for any government in the directory"]
+    lines.append(OTHERS_HEADING)
+    lines += _rows(t.others, {}) or ["none"]
     return "\n".join(lines)
 
 
@@ -86,8 +80,8 @@ def main(argv: list[str] | None = None, env=None, opener=None) -> int:
         prog="request_report.py",
         description=("Counts req-<government id> tags among confirmed Buttondown subscribers. Run on Brian's PC with his "
                      f"key in the environment variable {KEY_ENV}; never in Actions. Advisory only: anyone can tag a known "
-                     "email. Ids not in config/national/directory.yml are ignored (the number is printed). Prints no email "
-                     "address and writes no file."),
+                     "email. Valid ids not in config/national/directory.yml are listed in their own section; "
+                     "invalid ones are ignored (the number is printed). Prints no email address and writes no file."),
         epilog=STEPS)
     ap.parse_args(argv)
     env = os.environ if env is None else env
@@ -116,8 +110,7 @@ def main(argv: list[str] | None = None, env=None, opener=None) -> int:
         return _fail("could not read the subscriber list from Buttondown")
     except (ValueError, OSError, http.client.HTTPException, RecursionError):
         return _fail("could not read the subscriber list from Buttondown")
-    counts, ignored, subs = count_requests(rows, known)
-    print(render(counts, ignored, subs, names))
+    print(render(count_requests(rows, known), names))
     return 0
 
 
