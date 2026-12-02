@@ -51,6 +51,8 @@
 | 2026-12-02 | backend-engineer | opus/high | counts review fixes (7 keys) | done (55afc0b..75accd1; 97 + 1142 passed) |
 | 2026-12-02 | code-reviewer | opus/high | delta at 75accd1 | approve (all us13-counts/* closed) |
 | 2026-12-02 | backend-engineer | opus/high | B-US13-4 page lists | done (34a4afe..aa01d41; 49 new tests, real-data build PASS); missed browser regression from 603f029 |
+| 2026-12-02 | backend-engineer | opus/medium | lists review fixes (5 keys) | done (7a54df8; 354 passed) |
+| 2026-12-02 | code-reviewer | opus/high | lists delta at 7a54df8 | running |
 | 2026-12-02 | code-reviewer | opus/high | B-US13-4 at aa01d41 | approve with nits (1 should-fix us13-page/label-fields-at-load) |
 | 2026-12-02 | frontend-engineer | sonnet/medium | disclosure labels form.counts, how.requests-3 (us13-counts/disclosure-copy) | done (a94aeaa; 138 + 60 + 12 passed) |
 | 2026-12-02 | frontend-engineer | sonnet/medium | share browser test regression (us13-share/browser-no-button) | done (065fd45; fixture dropped share_url; 12 passed) |
