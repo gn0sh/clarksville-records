@@ -19,11 +19,11 @@ revert and a key revoke.
   `records-data` or `national-data` (ADR 0011 I-in, I-prov; ADR 0013 decision 6 attestation).
 - `protect-main` forbids an environment or secret in `national-update.yml` (pinned by blob sha) and a third workflow
   file.
-- Buttondown offers granular API keys (Subscribers: Read, others None) since 2026-01-24; not yet checked on Brian's
-  plan.
+- Buttondown offers granular API keys (Subscribers: Read, others None) since 2026-01-24. A scoped key worked on the
+  free plan (read `/tags` 200, refused `/newsletters` 403; 2026-11-16, `docs/platform-facts.md:272`).
 
 ## Decision
-1. **A new job `counts` in `national-update.yml`**, once a day (the `23 16 * * *` line, or a gn0sh dispatch with
+1. **A new job `counts` in `national-update.yml`**, once a week (the `23 16 * * *` line on the count day only, or a gn0sh dispatch with
    `request_counts`), main only, first attempt only, in a **new environment `request-counts`** (main only) holding a
    **new read-only Buttondown key** `BUTTONDOWN_COUNTS_KEY` that Brian creates (Subscribers: Read; everything else
    None). Stdlib only, no install, adapter in `read_only=True`, 0.5 s between requests, refused inside the note's
@@ -70,7 +70,14 @@ revert and a key revoke.
   "Counts are not available yet." Nothing else waits on it.
 - A compromised counts job could read subscriber addresses and tags (the read scope), but could not send or change
   anything. Every other national job still holds no secret.
-- Counts are at most about a day old, plus D2 lag; the page shows their date.
+- Counts are at most about a week old, plus D2 lag; the page shows their date.
+- **Accepted risk: membership oracle** (security review 2026-12-02, `us13-counts/membership-oracle`, Medium). Public
+  exact counts plus a `req-` tag added to an existing subscriber with no confirmation email let someone test whether
+  an address is subscribed by submitting it and watching a count rise. The earlier claim that counted tags are
+  "confirmed only" was wrong and is corrected in architecture 13.10. Brian chose exact counts; the manager decided to
+  refresh weekly to cut the precision, and to accept the rest. Pre-ship check V-US13 records whether the form already
+  answers differently for existing and new addresses. Other review decisions (key-scope check, tag cap, protect-main
+  shape checks, validated logs) are in architecture 13.4, 13.7 and 13.12.
 - Brian's internal report (`request_report.py`) is fixed in the same batch to count Not covered yet ids (it drops
   them today), so his opening decision sees the same requests the public list does.
 - Revert: remove the job and the environment, revoke the key; the page falls back to the empty state.

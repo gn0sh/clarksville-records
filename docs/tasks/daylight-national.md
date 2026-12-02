@@ -244,11 +244,12 @@ already in progress separately in `site/static/national.js`.
 | B-US13-2 `request_report.py` also counts ids not in the directory, second section (13.11) | backend-engineer | B-US13-1 (shared module) | yes | no (Brian reruns it when he next wants a report) |
 | B-US13-3 `config/national/requested.yml` loader and checks; `opened_after_requests` directory key; `national.share_url` | backend-engineer | none | yes | no |
 | B-US13-4 Builder: `read_requests`, Most requested rows (alias max, order, floor again), Added because you asked, empty states, `digest/request-floor` site check, golden update | backend-engineer | B-US13-3, U-US13 | no | no |
-| D-US13 `national-update.yml` job `counts`, push carry-forward, report, tree helper path (three copies), `protect-main` rule and pin (13.7) | devops-engineer | SEC-US13, B-US13-1 interface | yes (with B-US13-4) | **one-time setup (ask 4 below)** |
+| D-US13 `national-update.yml` job `counts` (weekly count day only, 13.3), push carry-forward, report, tree helper path (three copies), `protect-main` rule and pin (13.7) | devops-engineer | SEC-US13, B-US13-1 interface | yes (with B-US13-4) | **one-time setup (ask 4 below)** |
 | F-US13-1 Share button reads `national.share_url` from `#digest-config` (AC13.1-13.3) | frontend-engineer | B-US13-3 | yes | no |
 | S-US13 Security review of the code (fresh: touches CI, a secret and protect-main) | security-engineer (opus/high) | B-US13-1..4, D-US13, F-US13-1 | no | no |
 | Q-US13 QA against AC13.1-13.10 with fixture `requests.json` files (missing, bad, under-floor, alias pair, held) and one live counts dispatch after setup | qa-engineer | S-US13, ask 4 done | no | no |
 | R-US13 Batched deploy | devops-engineer | Q-US13 | no | **yes: deploy (hard stop 1)** |
+| V-US13 Pre-ship check (`us13-counts/membership-oracle`): submit an existing and a new test address to the live Buttondown form with a `req-` tag and record in `docs/platform-facts.md` whether the form answers differently (existing: "successfully subscribed", no email, per `platform-facts.md:305-306`); note the result in ADR 0016 | qa-engineer | none | yes | no (use Brian's own test addresses only) |
 | O-US13 Switch `national.share_url` to `https://daylightdigest.org/` after the 13.9 checks pass; add the domain to `gnosh-uptime` | devops-engineer | Brian's forwarding step | yes | no (his step 7 is already in the switch-on runbook) |
 
 Suggested order: SEC-US13 and U-US13 and B-US13-3 at once -> B-US13-1 and F-US13-1 -> B-US13-2, B-US13-4 and D-US13 in
@@ -260,6 +261,17 @@ parallel -> S-US13 -> Q-US13 -> R-US13. Brian's one-time setup can happen any ti
 - **B-US13-4** Done when: fixtures for each 13.8 row give the stated page; an alias pair (4 and 3) is listed at 4, i.e.
   not at all, and (6 and 6) at 6, never 12; ties order by state name then name; no count under 5 in any built file;
   switch-off build byte-identical.
+- **Security-review fold-in, 2026-12-02** (`docs/reviews/security-us13-request-counts-design.md`; each item is also done-when for the task named):
+  - **B-US13-1** `us13-counts/key-scope-unenforced`: before reading any subscriber `GET /v1/newsletters` must answer 403, else exit 2 "key too broad" with no subscriber read; test with a fake opener answering 200.
+  - **B-US13-1** `us13-counts/tag-stuffing`: a subscriber with more than 20 valid `req-` ids counts as ignored for all; more than 5,000 distinct ids exits 3 (held), nothing written; tests at 20/21 and 5,000/5,001.
+  - **B-US13-1** `us13-counts/log-injection`: only validated ids are printed; one catch-all, fixed text, no traceback; test with hostile tag text in the fake opener (newline, `::error::`) shows it never reaches output. Q4: the previous file is validated with the builder's rules; invalid exits 3 (test).
+  - **D-US13** `us13-counts/push-stray-file`: push always deletes `data/national/requests.json` from the collect artifact before it writes or carries forward its own (test: a collect artifact holding a forged file).
+  - **D-US13** `us13-counts/invocation-path`: the counts step uses the note job's `python -I -S -X pycache_prefix=... -c` pattern with an explicit `sys.path`; the previous file's folder is never on `sys.path` (test).
+  - **D-US13** `us13-counts/log-injection`: `::stop-commands::` around the step's output; every input (including `counts_accept_drop`) arrives through `env:`, never inside `run:`.
+  - **D-US13** protect-main shape checks (`.sh` and `.ps1`; Q3): counts needs `gate`; `permissions: contents: read` only; no `download-artifact` or cache in the job; exactly one environment secret `BUTTONDOWN_COUNTS_KEY`; no repo-level secrets; each violation is a NOT OK test.
+  - **D-US13** weekly refresh (`us13-counts/membership-oracle`): counts runs on the weekly count day only; the other daily runs skip it and push carries the file forward (workflow test).
+  - **U-US13 and technical-writer** `us13-counts/disclosure-copy`: the request copy and the How-it-works page say that counts are public per government once a government reaches 5 requests.
+  - **D-US13 (report text)** `us13-counts/hold-wording`: the hold issue says purges or self-unsubscribes can trigger it, and gives a one-click dispatch link for `counts_accept_drop`.
 - **D-US13** Done when: `protect-main.sh --check` against the branch file reports the new shape OK and a second
   environment or secret NOT OK (tests); push carries `N`'s `requests.json` forward when counts is skipped, failed or
   held (workflow test); the three tree-helper copies are equal (test).
@@ -281,8 +293,8 @@ parallel -> S-US13 -> Q-US13 -> R-US13. Brian's one-time setup can happen any ti
    sends it with exact links). Options: yes / later. Recommended: yes. Default if no answer: the counts job fails with
    "key missing", the page says "Counts are not available yet.", nothing else waits. Steps, one action each:
    a. buttondown.com -> Settings -> API -> Keys -> new key, label `daylight request counts`, Subscribers **Read**,
-      every other category **None**; copy it. (If there is no per-category choice, stop and say "no scoped keys": the
-      team then brings the fallback in 13.12 q2.)
+      every other category **None**; copy it. (If there is no per-category choice, stop and say "no scoped keys": public
+      counts then wait, 13.12 decided q2; a scoped key already worked on the free plan, `platform-facts.md:272`.)
    b. github.com/gn0sh/clarksville-records/settings/environments -> New environment `request-counts` -> Deployment
       branches: Selected branches -> add rule `main` (type branch) -> Add secret `BUTTONDOWN_COUNTS_KEY`, paste.
    c. On the PC: `powershell -NoProfile -File scripts\protect-main.ps1 -Check -Apps claude`; it should print `OK`.

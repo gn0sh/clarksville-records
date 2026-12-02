@@ -1553,14 +1553,14 @@ software-architect, 2026-12-02, from spec US13 (AC13.1-AC13.10, A21) and US5. De
 | No person writes `records-data` (I-in); an unattested tree is refused (I-prov) | ADR 0011 decisions 2a, 3 |
 | `national-data` exists (seed 3eba78a); the daily build reads the newest commit attested by `national-update.yml` on main, softly (D2 never refuses) | `git ls-remote`; `daily-update.yml` header; `sitegen/national_copy.py` |
 | A job whose `needs` hold a skipped or failed job is skipped unless its `if` calls a status function | GitHub docs; `daily-update.yml` deploy comment. **Unverified** for ancestors further up; the design does not depend on it |
-| Buttondown offers granular API keys (per category Read/Write/None, e.g. Subscribers: Read only), since 2026-01-24 | Buttondown changelog (public page, read 2026-12-02). **Unverified** on Brian's plan |
+| Buttondown offers granular API keys (per category Read/Write/None, e.g. Subscribers: Read only), since 2026-01-24 | Buttondown changelog (public page, read 2026-12-02). A scoped key read `/tags` (200) and was refused `/newsletters` (403) on the free plan (2026-11-16, `docs/platform-facts.md:272`): **verified** on Brian's plan |
 | `request_report.py` ignores every `req-` id not in `directory.yml`, and a Not covered yet government has no directory entry | `request_report.py` `known`; section 3.2. So the internal report omits most requests (13.11) |
 | `daylightdigest.org` forwarding is a Brian step not yet done | `docs/ops/digest-switch-on.md` section 7 |
 
 ### 13.2 Options for getting counts from Buttondown to What we cover (AC13.4-13.8)
 | | a) Count in `daily-update.yml`, `morning-note` environment, file on `records-data` | b) Count in `national-update.yml`, new environment `request-counts`, read-only key, file on `national-data` (**chosen**) | c) Brian's PC weekly script committing the counts | d) Count inside the `note` job (it reads every subscriber already) |
 |---|---|---|---|---|
-| Key exposure | The send-capable key in a second job, on up to 5 runs a day | A second key that can only read subscribers (no send, no tag or metadata write), one job, once a day | None new | None new |
+| Key exposure | The send-capable key in a second job, on up to 5 runs a day | A second key that can only read subscribers (no send, no tag or metadata write), one job, once a week | None new | None new |
 | Clarksville risk | The counts job becomes an ancestor of update, push, deploy and note: a skip or failure can skip the deploy and the morning note (13.1 row 8). Avoiding that needs a cross-run artifact channel | None: national output reaches Clarksville only through D2, which never refuses (section 12) | None | Counting code in the send job: a bug there can fail the note |
 | Path to the site | `records-data` via update and push (attested) | `national-data` via the national push (attested by `national-update.yml` on main), read by D2 | Breaks I-in/I-prov on either data branch; the only legal path is a PR to `config/` on main: a Brian merge every week | The note runs after push and deploy: needs a second writer job or a cross-run channel |
 | Brian steps | None | One time: make the key, the environment and its secret, run `protect-main.ps1 -Check` (ADR 0016 ask) | Every week: run, then merge | None |
@@ -1574,8 +1574,10 @@ fallback; c and d are rejected.
 
 ### 13.3 Counts job (`national-update.yml` job `counts`; devops-engineer)
 - `needs: gate`. `if`: `github.ref == 'refs/heads/main' && needs.gate.outputs.ready == 'yes' && github.run_attempt
-  == '1'` and either `github.event.schedule == '23 16 * * *'` (once a day; it has arrived 21:43 to 02:57 UTC, outside
-  the note's window) or a `workflow_dispatch` with the new boolean input `request_counts` true and `github.actor` and
+  == '1'` and either `github.event.schedule == '23 16 * * *'` on the **weekly count day only** (Wednesday UTC: the
+  `if` also tests a weekday the gate prints, so the other six daily runs skip `counts` and push carries the file
+  forward; the run has arrived 21:43 to 02:57 UTC, outside the note's window; assumption: devops may use a separate
+  weekly cron line instead if protect-main's schedule check allows it) or a `workflow_dispatch` with the new boolean input `request_counts` true and `github.actor` and
   `github.triggering_actor` both `gn0sh`. Only `push` and `report` need it (13.7).
 - `environment: request-counts` (deployment branch `main` only, type branch); `permissions: {contents: read}`;
   `timeout-minutes: 20`; checkout of `github.sha` with `persist-credentials: false`; a sparse checkout of the gate's
@@ -1592,12 +1594,16 @@ import). In order:
 1. **Site-time guard:** exit 4 ("note window") when site time (`America/Chicago`, pinned to `config/site.yml`
    `site_timezone` by a test) is in `[00:00, 10:00)`, the note's arm window through `latest_send`, so the read never
    shares Buttondown's 600/minute limit with a send (bounds pinned to `morning_note` by a test).
-2. Read every confirmed subscriber (`type == "regular"`) by id through the adapter (addresses dropped at its
+0. **Key-scope check (us13-counts/key-scope-unenforced):** before reading any subscriber, `GET /v1/newsletters` must
+   answer 403 (the scoped key is refused there); any other answer exits 2 "key too broad" with nothing else read.
+2. Read every regular subscriber (`type == "regular"`) by id through the adapter (addresses dropped at its
    boundary, as today). Pacing: a new constructor argument `min_interval` (default unchanged), 0.5 s here: at most
    2 requests a second, leaving 480/minute for anything else on the account.
 3. Per subscriber, the set of `req-<id>` ids that match the id regex **and** the layer's exact GEOID length (a stdlib
    copy of `national_guards.id_layer`'s rule; a test keeps them equal). Any other `req-` tag is only counted as
-   "ignored" (a number). One count per subscriber per id (AC5.5). No directory lookup in this job (YAML would need
+   "ignored" (a number). **Tag cap (us13-counts/tag-stuffing):** a subscriber with more than 20 valid `req-` ids is
+   counted as ignored for all of them; more than 5,000 distinct ids in total exits 3 (held), nothing written. The
+   previous file is read with the builder's rules (13.12 q4): invalid exits 3. One count per subscriber per id (AC5.5). No directory lookup in this job (YAML would need
    PyYAML in the key job); aliases are merged at build time (13.6).
 4. **Floor before anything is written:** keep only ids with `n >= 5` (`FLOOR`, pinned to the builder's by a test).
 5. **Zero-out guard:** if the previous file holds at least one id and the new set is empty, or the new sum is under
@@ -1606,13 +1612,14 @@ import). In order:
 6. Write `requests.json` (13.5). Print only `request counts: <k> governments at 5 or more; taken <date>; ignored req-
    tags: <n>`, one `new <id> <n>` line per id absent from the previous file, and one `jump <id> <prev> -> <n>` line per
    id that rose by at least `max(5, prev)`. Every id and count printed is at or above the floor (the public file's
-   values).
+   values) and passed validation (us13-counts/log-injection: nothing unvalidated is ever printed; one catch-all with
+   fixed text and no traceback; the workflow step wraps output in `::stop-commands::` and takes inputs through `env:`).
 - Exit codes: 0 written; 2 key missing or refused; 3 held; 4 note window; 5 Buttondown error, 429 beyond the
   adapter's three waits, or more than `MAX_SUBSCRIBERS`; 1 anything else. Fixed error text (the adapter's method,
   path template and status class), never a body, id or address.
 - **API pacing:** listing pages plus one GET per confirmed subscriber: about 100 requests, under a minute, at the free
   plan's 100 subscribers; about 1,010 requests, 8 to 9 minutes, at the 1,000 cap. The 20 minute timeout holds that.
-  Once a day, so under 1/600 of a day's limit.
+  Once a week, so under 1/4,000 of a week's limit.
 
 ### 13.5 Data contracts
 `data/national/requests.json` on `national-data` (schema `daylight-requests/1`, under 256 KB, at most 5,000 ids):
@@ -1687,7 +1694,7 @@ with the Census host allowlist. An id here may also be a directory entry.
 | Key missing or revoked | Exit 2, report issue; last counts stay. |
 | National push fails | D2 reads the newest attested commit; last counts stay. |
 | No attested commit, or the file unreadable | "Counts are not available yet." with no rows (never a zero). Clarksville unaffected. |
-| A real large drop (people unsubscribed) | Held until gn0sh dispatches with `counts_accept_drop` (expected never; the issue text says so). |
+| A drop of more than half (people unsubscribed, a purge, or a self-unsubscribe wave) | Held until gn0sh dispatches with `counts_accept_drop`. Not "expected never": a list purge or self-unsubscribes can trigger it (us13-counts/hold-wording). The report issue says so and gives a one-click dispatch link for `counts_accept_drop`. |
 
 ### 13.9 Share link target (AC13.3; the button is built separately in `site/static/national.js`)
 The spec says `daylightdigest.org`; its forwarding is not live (step 7 of `docs/ops/digest-switch-on.md`) and HTTPS
@@ -1707,8 +1714,13 @@ Picked:
    from the `new` lines, so its row appears on the next build at 5 or more.
 2. **The AC13.7 fixed note**; the page never says "verified" or "people".
 3. **Zero-out guard and `jump` lines** (13.4): no silent emptying; sudden rises are visible to the team.
-4. **Confirmed (double opt-in) subscribers only**, one per id per subscriber; junk ids are a number only.
+4. **Regular subscribers only** (`type == "regular"`), one per id per subscriber; junk ids are a number only.
+   **Correction (security review, us13-counts/membership-oracle):** the earlier claim that tags are "confirmed
+   (double opt-in) only" was false. A `req-` tag added later to an existing subscriber gets no confirmation email
+   (`docs/platform-facts.md:305-306`), so a count is requests received from regular subscribers, not confirmed
+   requests. See 13.13 (membership oracle, accepted risk).
 5. Finding 11's Buttondown firewall check stays open (Q2), unchanged here.
+6. **Tag-stuffing cap** (13.4 step 3): a subscriber with more than 20 valid `req-` ids counts for none of them.
 Rejected: a per-day cap on displayed growth (the shown number would stop being the count: against AC13.4 and the
 honesty rules); a per-subscriber tag cap (AC5.5 allows any number, and it does not stop many mailboxes naming one
 place); hiding counts above a ceiling (same honesty problem).
@@ -1721,7 +1733,7 @@ not in the directory, in a second section "not in the directory"; the junk-id nu
 
 ### 13.12 Security trade-offs for security-engineer
 1. A second Buttondown key, Subscribers: Read only. If the counts job is compromised it can still read every address
-   and tag; it cannot send, tag or change anything. Acceptable for a daily job that runs reviewed code from main,
+   and tag; it cannot send, tag or change anything. Acceptable for a weekly job that runs reviewed code from main,
    installs nothing and holds no repository write?
 2. Fallback if Brian's plan has no granular keys: the full key copied into `request-counts`, with `read_only=True`
    in code only. Accept; or option a (key stays in `morning-note` but the job joins the Clarksville path); or no public
@@ -1733,3 +1745,22 @@ not in the directory, in a second section "not in the directory"; the junk-id nu
 5. `requests.json` on the public branch lists unreviewed ids at 5 or more. Acceptable (above the floor), or write only
    reviewed ids (needs the review list in a form the stdlib job can read, e.g. JSON)?
 6. The `new`/`jump` log lines print ids and counts at or above the floor in a public Actions log. Same question as 5.
+
+**Decided (security review 2026-12-02, `docs/reviews/security-us13-request-counts-design.md`):**
+1. Accept the read-only key, with the 13.4 step 0 check (GET `/v1/newsletters` must be 403, else exit 2).
+2. No public counts until a scoped key exists; the scoped key already works on the free plan (`docs/platform-facts.md:272`), so the full-key fallback is dropped.
+3. protect-main adds shape checks: the counts job needs `gate`; `permissions: contents: read` only; no `download-artifact`, no cache; exactly one environment secret `BUTTONDOWN_COUNTS_KEY`; no repo-level secrets.
+4. Validate the previous file with the builder's rules; invalid exits 3 (held).
+5. Accept unreviewed ids at 5 or more in the public file, with the tag cap (13.4 step 3).
+6. Accept the `new`/`jump` log lines, with the validated-print rule (13.4 step 6).
+
+### 13.13 Accepted risk: membership oracle (us13-counts/membership-oracle; manager decision 2026-12-02)
+Public exact counts plus tags added to an existing subscriber without a confirmation email let someone test whether an
+address is subscribed: submit the victim's address with a req- id that has a reviewed row, and watch that count rise
+at the next refresh. **Decision:** keep exact counts (Brian chose counts) and **refresh weekly, not daily**, which cuts
+the oracle's precision (probes and other signups blur together in one window; one probe per week). Recorded as an
+accepted risk in ADR 0016. **Pre-ship check** (task V-US13): verify whether the Buttondown form already answers
+differently for an existing and a new address (`docs/platform-facts.md:305-306` says an existing address sees
+"successfully subscribed" with no confirmation email, which suggests it does not distinguish them) and record the
+result in `docs/platform-facts.md`. If the form already distinguishes them, the count oracle adds little; if not, the
+accepted risk stands as written.
