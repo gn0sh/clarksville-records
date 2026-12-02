@@ -483,6 +483,12 @@
   function fill(t, values) {
     return String(t).replace(/\{([a-z]+)\}/g, function (m, k) { return values && own(values, k) ? String(values[k]) : m; });
   }
+  /* The share sheet's text: share.text with the card's Census name, or share.text-plain for a card with none. The
+     page drops unnamed Census units and saved entries before a card is drawn, so the plain text is the fallback that
+     keeps a bare "{name}" from ever being shared. */
+  function shareWords(text, plain, name) {
+    return typeof name === "string" && name ? fill(text, { name: name }) : plain;
+  }
   /* #digest-strings -> Map of the lookup.*, form.*, count.* and share.* labels, cleaned (textContent only). */
   function stringsOf(v) {
     var m = new Map();
@@ -1134,13 +1140,19 @@
       c.shareBtn = b;
     }
     function shareCard(c, msg, link) {
-      var words = c.name ? fill(S("share.text"), { name: c.name }) : S("share.text-plain");
+      // one share at a time, as `counting` in drawCount: a second tap while the sheet is open would get
+      // InvalidStateError from the browser and fall through to the clipboard
+      if (c.sharing) { return; }
+      c.sharing = true;
+      function done() { c.sharing = false; }
+      var words = shareWords(S("share.text"), S("share.text-plain"), c.name);
       var nav = win && win.navigator ? win.navigator : null;
       msg.textContent = "";
       msg.removeAttribute("data-state");
       link.textContent = "";
       link.hidden = true;
       function manual() {
+        done();
         msg.textContent = S("share.copy-failed");
         msg.setAttribute("data-state", "copy-failed");
         link.textContent = cfg.share;
@@ -1152,6 +1164,7 @@
         var q;
         try { q = Promise.resolve(cb.writeText(words + " " + cfg.share)); } catch (x) { q = Promise.reject(x); }
         q.then(function () {
+          done();
           msg.textContent = S("share.copied");
           msg.setAttribute("data-state", "copied");
         }, manual);
@@ -1161,8 +1174,8 @@
       try {
         p = Promise.resolve(nav.share({ title: S("share.title"), text: words, url: cfg.share }));
       } catch (x) { p = Promise.reject(x); }
-      p.then(function () { return; }, function (x) {
-        if (x && x.name === "AbortError") { return; }     // the reader closed the sheet: not an error
+      p.then(done, function (x) {
+        if (x && x.name === "AbortError") { done(); return; }     // the reader closed the sheet: not an error
         copy();
       });
     }
@@ -1180,7 +1193,7 @@
     loadList: loadList, saveList: saveList, forget: forget, markRequested: markRequested, markCounted: markCounted,
     loadRequested: loadRequested, loadCounted: loadCounted, storageOf: storageOf,
     frameMessage: frameMessage, resultOf: resultOf, cleanAddress: cleanAddress, lookup: lookup,
-    mount: mount, dayWords: dayWords, goodEmail: goodEmail,
+    mount: mount, dayWords: dayWords, goodEmail: goodEmail, shareWords: shareWords,
     KEYS: KEYS, CENSUS: CENSUS, CALLBACK: CALLBACK, TIMEOUT_MS: TIMEOUT_MS, MAX_ANSWER: MAX_ANSWER,
     MAX_ADDRESS: MAX_ADDRESS, MAX_MATCHES: MAX_MATCHES, LAYER_NAMES: LAYERS.map(function (l) { return l.name; })
   };

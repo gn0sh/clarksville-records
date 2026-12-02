@@ -1448,6 +1448,47 @@ test('share: no sheet and no clipboard (or the clipboard refuses): the address i
   }
 });
 
+test('share: a second tap while the sheet is open does nothing (no second call, no clipboard); after it closes, a tap shares again', async () => {
+  const calls = [], copies = [];
+  let close;
+  const { card, b } = actedPage({ share: (d) => { calls.push(d); return new Promise((r) => { close = r; }); },
+    clipboard: { writeText: (t) => { copies.push(t); return Promise.resolve(); } } });
+  fire(b, 'click');
+  fire(b, 'click');
+  await tick();
+  assert.strictEqual(calls.length, 1);
+  none(copies);
+  close();
+  await tick();
+  fire(b, 'click');
+  await tick();
+  assert.strictEqual(calls.length, 2);
+  none(copies);
+  assert.strictEqual(shareMsg(card).textContent, '');
+  // the clipboard path is guarded too while its write is pending
+  let release;
+  const writes = [];
+  const q = actedPage({ clipboard: { writeText: (t) => { writes.push(t); return new Promise((r) => { release = r; }); } } });
+  fire(q.b, 'click');
+  fire(q.b, 'click');
+  assert.strictEqual(writes.length, 1);
+  release();
+  await tick();
+  assert.strictEqual(shareMsg(q.card).textContent, STR['share.copied']);
+});
+
+test('share: a card without a name shares share.text-plain (shareWords, the words shareCard uses)', () => {
+  // the page never draws an unnamed card (classify and the saved list drop empty names), so the fallback is tested on
+  // the one function shareCard calls for its words
+  assert.strictEqual(N.shareWords(STR['share.text'], STR['share.text-plain'], ''), STR['share.text-plain']);
+  assert.strictEqual(N.shareWords(STR['share.text'], STR['share.text-plain'], undefined), STR['share.text-plain']);
+  assert.strictEqual(N.shareWords(STR['share.text'], STR['share.text-plain'], 'Salem city'),
+    STR['share.text'].replace('{name}', 'Salem city'));
+  assert.ok(!STR['share.text-plain'].includes('{'));
+  const src = fs.readFileSync(path.join(ROOT, 'site', 'static', 'national.js'), 'utf8');
+  assert.ok(src.includes('var words = shareWords(S("share.text"), S("share.text-plain"), c.name);'));
+});
+
 // --- source rules -----------------------------------------------------------------------------------------------------
 test('source: the wiring sets text with textContent and links with setAttribute("href") from checked values only', () => {
   const src = fs.readFileSync(path.join(ROOT, 'site', 'static', 'national.js'), 'utf8')

@@ -523,16 +523,45 @@ def test_entry_page_embeds_the_page_directory_and_strings(sites, loaded, page_la
 
 
 def test_share_url_is_the_plain_digest_address_or_none():
-    """The share address: alerts.site_url + "digest/", absolute https, no query, fragment, user or port; anything
-    else (unset, not ending in "/", http, a query or fragment) gives None and the script draws no share button."""
+    """The share address: alerts.site_url + "digest/", absolute https on an allowed host (SHARE_HOSTS), no query,
+    fragment, user or port; anything else (unset, not ending in "/", http, a query or fragment, another host) gives None
+    and the script draws no share button (code review 5c25333, us13-share/host-allowlist)."""
     assert npg.share_url({"alerts": {"site_url": "https://daylight.gnoshcodes.com/"}}) == \
         "https://daylight.gnoshcodes.com/digest/"
-    assert npg.share_url({"alerts": {"site_url": "https://example.org/records/"}}) == "https://example.org/records/digest/"
+    assert npg.share_url({"alerts": {"site_url": "https://daylightdigest.org/"}}) == "https://daylightdigest.org/digest/"
+    for foreign in ("https://example.org/", "https://example.org/records/", "https://daylight.gnoshcodes.com.evil.test/",
+                    "https://evil-daylightdigest.org/", "https://sub.daylightdigest.org/"):
+        assert npg.share_url({"alerts": {"site_url": foreign}}) is None, foreign
     for bad in (None, "", "https://daylight.gnoshcodes.com", "http://daylight.gnoshcodes.com/",
                 "https://daylight.gnoshcodes.com/?x=1/", "https://daylight.gnoshcodes.com/#a/",
                 "https://u:p@daylight.gnoshcodes.com/", "https://daylight.gnoshcodes.com:8443/", 5):
         assert npg.share_url({"alerts": {"site_url": bad}}) is None, bad
     assert npg.share_url({}) is None and npg.share_url({"alerts": None}) is None
+
+
+def test_share_url_matches_the_script_rule():
+    """Every address share_url returns is one national.js SHARE_RE accepts, and the Python rule is the script's
+    (us13-share/py-js-rule-drift): an uppercase host or a `_` or `.` in the path is refused by both."""
+    js = re.search(r'var SHARE_RE = /(.+)/;', (ROOT / "site" / "static" / "national.js").read_text(encoding="utf-8"))
+    assert js and js.group(1).replace("\\/", "/") == "^" + npg.SHARE_RE.pattern + "$"
+    for bad in ("https://Daylight.gnoshcodes.com/", "https://daylight.gnoshcodes.com/a_b/",
+                "https://daylight.gnoshcodes.com/a.b/", "https://daylight.gnoshcodes.com/A/"):
+        assert npg.share_url({"alerts": {"site_url": bad}}) is None, bad
+    assert npg.SHARE_RE.fullmatch(npg.share_url({"alerts": {"site_url": "https://daylight.gnoshcodes.com/"}}))
+
+
+def test_build_embeds_the_share_url_of_the_site_it_is_given(tmp_path):
+    """build_national reads the share address from the `site` it is given (its cfg), not config.SITE
+    (us13-share/site-param)."""
+    site = _SITE_CTX()
+    site["cfg"] = {**site["cfg"], "alerts": {**(site["cfg"].get("alerts") or {}), "site_url": "https://daylightdigest.org/"}}
+    out = tmp_path / "site"
+    out.mkdir()
+    npg.run(out, build_mod.make_env(), site, councils={"city": ({}, [])}, county_agendas=None,
+            built_day=date(2026, 11, 19), counter=None, fixture=True)
+    html = (out / "digest" / "index.html").read_text(encoding="utf-8")
+    cfg = json.loads(re.search(r'<script type="application/json" id="digest-config">(.*?)</script>', html, re.S).group(1))
+    assert cfg["share_url"] == "https://daylightdigest.org/digest/"
 
 
 def test_links_file_keys_are_optional_and_checked(tmp_path):

@@ -251,12 +251,19 @@ def load_links(path: Path = LINKS_PATH) -> dict[str, str | None]:
     return out
 
 
+# The share button's address (architecture 13.5, 13.9): only these hosts, and only an address the script's own
+# SHARE_RE (site/static/national.js) accepts: lowercase host, a folder path of [a-z0-9-] parts, no query or fragment.
+SHARE_HOSTS = frozenset({"daylight.gnoshcodes.com", "daylightdigest.org"})
+SHARE_RE = re.compile(r"https://[a-z0-9.-]+/([a-z0-9-]+/)*")
+
+
 def share_url(site: Mapping | None = None) -> str | None:
-    """The address the card's "Tell your neighbors" button shares: the Digest entry page under alerts.site_url
-    (config/site.yml, or RECORDS_SITE_URL), absolute, with no query or fragment, e.g.
-    https://daylight.gnoshcodes.com/digest/. None (the script then draws no share button) when the site URL is unset
-    or not a plain https base ending in "/". Built from config, never from the page's own location, so nothing a
-    reader's address bar holds can ride along.
+    """The address the card's "Tell your neighbors" button shares: the Digest entry page under alerts.site_url of
+    `site` (the site config, config/site.yml or RECORDS_SITE_URL; default config.SITE), absolute, with no query or
+    fragment, e.g. https://daylight.gnoshcodes.com/digest/. None (the script then draws no share button) when the site
+    URL is unset, not a plain https base ending in "/", on a host outside SHARE_HOSTS, or not of SHARE_RE's shape (so
+    every address the build embeds is one national.js accepts). Built from config, never from the page's own
+    location, so nothing a reader's address bar holds can ride along.
     TODO(B-US13-3): read config/site.yml `national.share_url` (spec AC13.3) once that key exists; today the national
     block allows only `enabled`, so the address is derived from alerts.site_url."""
     base = ((site if site is not None else config.SITE).get("alerts") or {}).get("site_url")
@@ -266,7 +273,9 @@ def share_url(site: Mapping | None = None) -> str | None:
     if not url:
         return None
     u = urlsplit(url)
-    return url if u.scheme == "https" and not u.query and not u.fragment and "?" not in url and "#" not in url else None
+    if not SHARE_RE.fullmatch(url) or u.hostname not in SHARE_HOSTS or u.port is not None:
+        return None
+    return url
 
 
 def _fill(text: str, values: Mapping[str, object]) -> str:
@@ -872,7 +881,7 @@ def build_national(out_dir: Path, env, site: dict, directory: nat.Directory, fla
                 "requested": "requested.html",
                 "form_action": note.get("form_action") if form_origin else None,
                 "privacy_url": note.get("privacy_url") if form_origin else None,
-                "morning": morning, "share_url": share_url(),
+                "morning": morning, "share_url": share_url(site["cfg"]),
                 **{k: allowed_url((links or {}).get(k)) or None for k in LINK_KEYS}}
     strings = {k: v for k, v in L.items() if k.startswith(SCRIPT_GROUPS)}
     written[INDEX] = pages.html(
