@@ -12,3 +12,8 @@ code-reviewer, sonnet/medium. **APPROVE**, no must-fix.
   docs/reviews/digest-switch-on-review.md:99 (PR #105 @153326b exists).
 - Record text matches git: 23001ac2 = #109, 6ad69b31 = #102, 4a09fc24 = rollback on 6ad69b31, a951e61 = its
   report commit. Run ids, times and test counts come from the run ledger (not checkable from the repo).
+
+## Delta 58257f7..dbb6b407 (runbook step 7), Dec 2 2026
+code-reviewer, sonnet/medium. First pass REQUEST CHANGES: should-fix digest-forward/redirect-type-301-vs-302 (step 3
+said 301, the live forward is 302) and nit digest-forward/success-line. Both fixed in dbb6b407 (keep the default 302;
+success line names the 302 check). Re-check: APPROVE.
