@@ -1584,7 +1584,10 @@ fallback; c and d are rejected.
   `N` for the previous `data/national/requests.json` (public, attested, read only). **No pip install, no cache**: the
   module is stdlib only (a test imports it under `python -I -S`).
 - One step holds the key: `env: BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}`, never in a `run:`
-  expression. It runs `python -I -m tools.national.request_counts --previous <N's file> --out <dir>`.
+  expression. It runs the module the note job's way (us13-counts/invocation-path; interface as built in 13.4):
+  `python -I -S -X pycache_prefix=<new empty folder> -c 'import sys; sys.path.insert(0, sys.argv[1]); from
+  tools.national.request_counts import main; sys.exit(main(sys.argv[2:]))' <checkout root> --out <dir>
+  [--previous <N's file>]`, with `COUNTS_ACCEPT_DROP: ${{ inputs.counts_accept_drop }}` in the step's `env:`.
 - Upload: artifact `request-counts` with only `requests.json`, `retention-days: 1`, and only on exit 0.
 
 ### 13.4 `tools/national/request_counts.py` (backend-engineer; contract)
@@ -1614,6 +1617,17 @@ import). In order:
    id that rose by at least `max(5, prev)`. Every id and count printed is at or above the floor (the public file's
    values) and passed validation (us13-counts/log-injection: nothing unvalidated is ever printed; one catch-all with
    fixed text and no traceback; the workflow step wraps output in `::stop-commands::` and takes inputs through `env:`).
+- **Interface as built (B-US13-1, 2026-12-02).** `main(argv, env, opener, *, now=None, sleep=None)`; `now`
+  and `sleep` are for tests. Arguments: `--out DIR` (required; an existing folder, `DIR/requests.json` is
+  created on exit 0 only and never overwritten) and `--previous FILE` (give it only when `N` holds the file; a
+  given path that is missing, a link or not a regular file exits 3, like an invalid file). Environment:
+  `BUTTONDOWN_API_KEY`; `COUNTS_ACCEPT_DROP` exactly `true` accepts a held drop, `false` or empty does not,
+  anything else exits 1. Bad arguments exit 1 (never argparse's 2). Errors and holds are one fixed line on
+  stderr; the summary, `drop accepted (counts_accept_drop)`, `new` and `jump` lines are on stdout, exit 0 only.
+  The file is `tools/national/counting.py` `dump_requests` (sorted ids, compact JSON, one final newline); the
+  builder reads it with `counting.parse_requests`, the rule the previous file is held to.
+  `python -I -S -c "import tools.national.request_counts"` needs the root on `sys.path` (`-I` drops the current
+  folder), as in the launch line above; the test runs it that way.
 - Exit codes: 0 written; 2 key missing or refused; 3 held; 4 note window; 5 Buttondown error, 429 beyond the
   adapter's three waits, or more than `MAX_SUBSCRIBERS`; 1 anything else. Fixed error text (the adapter's method,
   path template and status class), never a body, id or address.
@@ -1642,7 +1656,9 @@ places:
 ```
 Build checks (refuse to build): unknown key; bad id or GEOID length; `state` not the id's state; an `also` id (use the
 entry's own id); a duplicate; `name` failing `clean_text` or over 120 characters; `checked_url` failing `allowed_url`
-with the Census host allowlist. An id here may also be a directory entry.
+with the Census host allowlist. An id here may also be a directory entry. As built (B-US13-3): `checked` after
+the build day is refused too; the allowlist is `national_guards.CENSUS_HOSTS` (`allowed_url(url, "census")`);
+a `name` must be exactly what `clean_text` returns (no control or bidi characters, single spaces, no edge space).
 
 `config/national/directory.yml` gains one optional key, on `covered` entries only: `opened_after_requests: "2027-02"`
 (YYYY-MM). Refused on `cant-cover`, in another format, or after the build's month. It is part of `norm_entry`, so on a
