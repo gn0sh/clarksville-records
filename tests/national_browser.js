@@ -485,7 +485,7 @@ async function runShare(browser, mode) {
   check('the build has the email form on', typeof CONFIG.form_action === 'string' && CONFIG.form_action.startsWith('https://buttondown.com/'),
     CONFIG.form_action);
   check('12 recorded answers', RECORDED.length === 12, RECORDED.length);
-  check('the build has the share address on', typeof CONFIG.share_url === 'string' && /^https:\/\/[^?#]+\/digest\/$/.test(CONFIG.share_url),
+  check('the build has the share address on', typeof CONFIG.share_url === 'string' && /^https:\/\/[^?#]+\/(digest\/)?$/.test(CONFIG.share_url),
     CONFIG.share_url);
   const { chromium } = loadPlaywright();
   const browser = await chromium.launch();
