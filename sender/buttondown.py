@@ -31,8 +31,13 @@ Rules (security checklist in docs/tasks/morning-note.md T4.5; threat points 1, 2
 - at most 5 requests a second, one at a time; a 429 raises deliver.RateLimited with its Retry-After, and the
   deliver stage obeys it three times, then stops (inside subscribers(), each read by id obeys it the same way, so a
   late 429 does not start the listing over);
-- `read_only=True` (the audience check, `python -m sender audience-check`): every method but GET is refused before
-  any request.
+- `read_only=True` (the audience check, `python -m sender audience-check`; the US13 request counts job, ADR 0016):
+  every method but GET is refused before any request.
+- `min_interval` (seconds between two requests) may only slow the client down, never below MIN_INTERVAL (the counts
+  job uses 0.5 s, so a weekly read leaves most of the account's 600 a minute to anything else).
+- `newsletters_status()` and `emails_status()` (us13-counts/key-scope-unenforced; security L1): GET /v1/newsletters
+  and GET /v1/emails, answering only the status code (the body is never read). A key scoped to Subscribers: Read is
+  refused at both (403); the counts job reads nothing else unless it is.
 
 Unverified against a real account (there is none yet): each "verify in T4.0 probe" item in
 docs/tasks/morning-note.md T4.4. Until the probe, every doubt is resolved by failing closed.
@@ -157,15 +162,19 @@ class Buttondown(Provider):
     the real ones. `key` is never stored anywhere but the Authorization header value."""
 
     def __init__(self, key: str, api_base: str = API_BASE, opener=None, sleep=time_mod.sleep,
-                 monotonic=time_mod.monotonic, read_only: bool = False):
+                 monotonic=time_mod.monotonic, read_only: bool = False, min_interval: float = MIN_INTERVAL):
         if api_base != API_BASE:
             raise ValueError(f"the API base must be exactly {API_BASE}")
+        if not (isinstance(min_interval, (int, float)) and not isinstance(min_interval, bool)
+                and MIN_INTERVAL <= min_interval <= 60):
+            raise ValueError(f"min_interval must be between {MIN_INTERVAL} and 60 seconds")
         if not (isinstance(key, str) and _KEY.fullmatch(key)):
             raise ValueError(f"{KEY_ENV} is not a usable key (printable characters, no space, 16 to 256 long)")
         self.__auth = f"Token {key}"
         self._open = (opener if opener is not None else make_opener()).open
         self._sleep, self._monotonic = sleep, monotonic
         self._last = None
+        self._min_interval = float(min_interval)
         self.__read_only = read_only is True
         # what the last subscribers() saw, as counts only (the audience check prints them): listed rows, listed rows
         # carrying any tag, and listed rows gone (404) by the time they were read on their own
@@ -181,14 +190,15 @@ class Buttondown(Provider):
     # ------------------------------------------------------------------------------------------ one request
     def _pace(self) -> None:
         if self._last is not None:
-            wait = MIN_INTERVAL - (self._monotonic() - self._last)
+            wait = self._min_interval - (self._monotonic() - self._last)
             if wait > 0:
                 self._sleep(wait)
         self._last = self._monotonic()
 
     def _send(self, method: str, url: str, template: str, body=None, idempotency_key: str | None = None,
-              ok=(200,), allow_404: bool = False) -> _Response | None:
-        """One request. `template` is what an error may say about the path. None for an allowed 404."""
+              ok=(200,), allow_404: bool = False, status_only: bool = False) -> _Response | None:
+        """One request. `template` is what an error may say about the path. None for an allowed 404. With
+        `status_only`, any status but 429 comes back as `_Response(status, None)` and the body is never read."""
         if self.__read_only and method != "GET":
             raise _fail(method, template, "a write refused: this client is read-only")
         if not isinstance(url, str) or _UNSAFE_URL.search(url):
@@ -222,6 +232,8 @@ class Buttondown(Provider):
                 status = resp.status if isinstance(getattr(resp, "status", None), int) else resp.getcode()
                 if status == 429:
                     raise RateLimited(retry_after(resp.headers.get("Retry-After")))
+                if status_only:
+                    return _Response(status, None)
                 if allow_404 and status == 404:
                     return None
                 if status not in ok:
@@ -298,7 +310,7 @@ class Buttondown(Provider):
         t = "/emails"                 # what an error may say: the path, never the query
         return [_reduce_email(r, "GET", t) for r in self._listing(f"/emails?creation_date__start={since}", t)]
 
-    def subscribers(self) -> list[dict]:
+    def subscribers(self, before_read=None) -> list[dict]:
         """Every listed subscriber, each as its own read by id returns it (sender/listing-tags-empty).
 
         The listing gives only the ids: on the live account (2026-11-29, read-only) it answers `tags: []` for every
@@ -306,7 +318,9 @@ class Buttondown(Provider):
         metadata for held_stamps) then comes from that one read, whatever the row's type: held_stamps reads the stamp
         of every row (L3, paying or trial subscribers too), and the listing's metadata is no better proven than its
         tags. A listed id that is gone (404) by its read has left: dropped. An id listed twice is read once. More
-        than MAX_SUBSCRIBERS listed rows fail before any read by id; any other error fails closed, as everywhere."""
+        than MAX_SUBSCRIBERS listed rows fail before any read by id; any other error fails closed, as everywhere.
+        `before_read` (the US13 counts job only; us13-counts/note-window): called with no argument before each read
+        by id; whatever it raises stops the listing there. The note never passes it."""
         t = "/subscribers"
         listed = [_reduce_subscriber(r, "GET", t) for r in self._listing(t)]
         ids = list(dict.fromkeys(r["id"] for r in listed))
@@ -315,12 +329,26 @@ class Buttondown(Provider):
             raise _fail("GET", t, "more subscribers than MAX_SUBSCRIBERS to read one by one")
         out = []
         for sid in ids:
+            if before_read is not None:
+                before_read()
             row = _call(self._sleep, self.subscriber, sid)
             if row is None:
                 self.listing_counts["gone"] += 1
             else:
                 out.append(row)
         return out
+
+    def newsletters_status(self) -> int:
+        """The status code of GET /v1/newsletters, body unread (us13-counts/key-scope-unenforced): 403 means the
+        key is scoped away from newsletters. A 429 raises RateLimited, a failed connection ProviderError."""
+        t = "/newsletters"
+        return self._send("GET", API_BASE + t, t, status_only=True).status
+
+    def emails_status(self) -> int:
+        """The status code of GET /v1/emails, body unread (us13-counts/key-scope-unenforced, security L1): 403 means
+        the key is scoped away from emails too. A 429 raises RateLimited, a failed connection ProviderError."""
+        t = "/emails"
+        return self._send("GET", API_BASE + t, t, status_only=True).status
 
     def subscriber(self, subscriber_id: str) -> dict | None:
         t = "/subscribers/{id}"

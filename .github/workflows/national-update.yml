@@ -7,7 +7,8 @@
 #              refs/heads/main (--cert-identity pinned: an attestation by daily-update.yml or from another branch
 #              is refused), made by a run of a commit on this run's first-parent line (S2b finding 5). No
 #              national-data yet (it is created with its ruleset, task U3-0): ready=no, and the run is a clean
-#              no-op. Read-only: contents: read, attestations: read.
+#              no-op. Read-only: contents: read, attestations: read. Also prints whether today is the weekly
+#              count day (countday: Wednesday in site time, America/Chicago).
 # collect job: main only. Runs `python -m collector.national` on a fresh checkout of N in a folder it creates
 #              itself (never through an existing data/ tree: 4.6 "D1 data path"), then uploads data/national/ as an
 #              artifact. contents: read and no token in any step (the checkouts do not persist one); it talks to
@@ -15,12 +16,23 @@
 #              CLI's own lines (body ids, outcome kinds and counts), with workflow commands stopped around them; no
 #              fetcher log, exception text or traceback is printed, captured, summarised or uploaded (4.6 "D1 logs").
 #              Exit 3 (outputs written, but a collector-error or no body read ok) still uploads, and flags the run.
-# push job   : main only. Commits the artifact as data/national/ in one commit on N, checks it with the same tree
-#              helper, attests its listing (actions/attest-build-provenance), and only then pushes it to
-#              national-data, fast-forward only. The only job here with contents: write, id-token: write or
-#              attestations: write. It parses nothing and runs no file from the repository.
+# counts job : main only, first attempt only, once a week (ADR 0016; architecture 13.3, 13.7): the 16:23 UTC line on
+#              the count day, or a dispatch by gn0sh with request_counts or counts_accept_drop. The only job here
+#              that names an environment (request-counts, main only) or reads a secret (BUTTONDOWN_COUNTS_KEY, a
+#              Buttondown key with Subscribers: Read only, in one step's env). contents: read, no token persisted, no
+#              pip install, no cache, no downloaded artifact. Runs tools/national/request_counts.py the note job's
+#              way (python -I -S, the checkout root alone added to sys.path; N's previous requests.json in a folder
+#              never on sys.path) and uploads only requests.json, only on exit 0 (counts at 5 or more only).
+# push job   : main only, after a successful collect. Commits the artifact as data/national/ in one commit on N,
+#              checks it with the same tree helper, attests its listing (actions/attest-build-provenance), and only
+#              then pushes it to national-data, fast-forward only. data/national/requests.json never comes from the
+#              collect artifact (dropped first): it is this run's counts when counts wrote them, else N's file carried
+#              forward unchanged (counts skipped, failed, held or in the note's window: counts are never zeroed).
+#              The only job here with contents: write, id-token: write or attestations: write. It parses nothing
+#              and runs no file from the repository.
 # report job : main only. Opens or comments on one fixed-title issue when a job failed or was cancelled (a run
-#              killed by its timeout included) or the run was flagged (exit 3). Fixed text and job results only.
+#              killed by its timeout included) or the run was flagged (exit 3); a counts failure or hold included.
+#              Fixed text and job results only.
 #
 # The daily deploy (daily-update.yml) reads the newest national-data commit whose listing is attested by this file at
 # refs/heads/main, and copies its feeds into digest/ through the D2 copy step (sitegen/national_copy.py) only while
@@ -45,6 +57,14 @@ on:
         description: "Requests on webapi.legistar.com for this run (1 to 360; default the NATIONAL_REQUEST_BUDGET variable, else 300)"
         type: string
         default: ""
+      request_counts:
+        description: "Also count the public requests now (job counts, gn0sh only; scheduled runs count on Wednesdays)"
+        type: boolean
+        default: false
+      counts_accept_drop:
+        description: "Count now and accept a held drop in the request counts (a list purge or people unsubscribing)"
+        type: boolean
+        default: false
 
 # ADR 0013 decision 6: one run at a time, never cancel a run in progress.
 concurrency:
@@ -65,6 +85,7 @@ jobs:
       code: ${{ steps.check.outputs.code }}
       sha: ${{ steps.check.outputs.sha }}
       ready: ${{ steps.check.outputs.ready }}
+      countday: ${{ steps.check.outputs.countday }}
     permissions:
       contents: read         # read national-data (the repository is public; the token is not on disk)
       attestations: read     # read the attestations of national-data's listing
@@ -88,7 +109,14 @@ jobs:
         run: |
           set -euo pipefail
           N=""
-          verdict() { echo "code=$SHA" >> "$GITHUB_OUTPUT"; echo "sha=$N" >> "$GITHUB_OUTPUT"; echo "ready=$1" >> "$GITHUB_OUTPUT"; }
+          # The weekly count day (job counts, architecture 13.3; us13-counts/membership-oracle): Wednesday in site
+          # time (America/Chicago, config/site.yml site_timezone; a test keeps them equal), not UTC: the 16:23 UTC
+          # line has arrived 21:43 to 02:57 UTC, which crosses midnight UTC but stays on the scheduled day in site time
+          # (15:43 to 21:57), so exactly one scheduled run a week counts.
+          countday=no
+          if [ "$(TZ=America/Chicago date +%u)" = 3 ]; then countday=yes; fi
+          echo "Count day (Wednesday, site time): $countday."
+          verdict() { echo "code=$SHA" >> "$GITHUB_OUTPUT"; echo "sha=$N" >> "$GITHUB_OUTPUT"; echo "ready=$1" >> "$GITHUB_OUTPUT"; echo "countday=$countday" >> "$GITHUB_OUTPUT"; }
           refuse() { echo "::error::$1 Nothing is collected, committed or pushed."; exit 2; }
           if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || [ "$(git rev-parse HEAD)" != "$SHA" ]; then
             refuse "the checkout is not this run's commit."
@@ -96,12 +124,13 @@ jobs:
           # ---- national-data tree helper: the same text in national-update.yml (gate, push) and daily-update.yml (a test keeps the copies equal) ----
           # I-ndata (ADR 0013 decision 6, architecture 3.7): the tree is data/ only, and data/ holds only the national
           # collector's files, each a regular file (mode 100644) at one of its paths: data/national/health.json,
-          # data/national/proposals.json, data/national/bodies/<body id>.json, data/national/cache/<body id>/<event
-          # id>.json; at least one. Passes only by counting entries that fit (matched == total >= 1), compared as bytes
-          # (LC_ALL=C, grep -a) over NUL-separated records, so a name holding a newline stays one record and fails.
+          # data/national/proposals.json, data/national/requests.json (the counts job's, ADR 0016),
+          # data/national/bodies/<body id>.json, data/national/cache/<body id>/<event id>.json; at least one. Passes
+          # only by counting entries that fit (matched == total >= 1), compared as bytes (LC_ALL=C, grep -a) over
+          # NUL-separated records, so a name holding a newline stays one record and fails.
           # Tree objects only: works on a blob:none partial clone. national_listing writes the bytes the push job
           # attests and the daily deploy verifies. national_check sets $why when it returns 1.
-          NPATHS=$'^100644 blob [0-9a-f]{40}\tdata/national/(health\\.json|proposals\\.json|bodies/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})\\.json|cache/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})/[0-9]{1,12}\\.json)$'
+          NPATHS=$'^100644 blob [0-9a-f]{40}\tdata/national/(health\\.json|proposals\\.json|requests\\.json|bodies/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})\\.json|cache/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})/[0-9]{1,12}\\.json)$'
           NTOP=$'^040000 tree [0-9a-f]{40}\tdata$'
           national_listing() { git ls-tree -r -z "$1" -- data; }
           national_check() {
@@ -117,7 +146,7 @@ jobs:
             total=$(LC_ALL=C tr -cd '\000' < "$2" | wc -c) || return 1
             why="could not check data/'s names."
             matched=$(LC_ALL=C grep -zacE -- "$NPATHS" "$2") || [ $? = 1 ] || return 1
-            why="data/ must hold only the national collector's regular files (data/national/health.json, proposals.json, bodies/<id>.json, cache/<id>/<event id>.json): $matched of $total entries fit."
+            why="data/ must hold only the national collector's regular files (data/national/health.json, proposals.json, requests.json, bodies/<id>.json, cache/<id>/<event id>.json): $matched of $total entries fit."
             [[ "$total" =~ ^[0-9]+$ && "$matched" =~ ^[0-9]+$ ]] && [ "$total" -ge 1 ] && [ "$matched" = "$total" ]; }
           # ---- end of the national-data tree helper ----
           # N: the national-data head, read once. No such branch (exit 2 of ls-remote) is the state before U3-0: a
@@ -240,6 +269,9 @@ jobs:
           git -C "$root" fetch -q --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$N"
           git -C "$root" checkout -q --detach FETCH_HEAD
           if [ "$(git -C "$root" rev-parse HEAD)" != "$N" ]; then echo "::error::the national checkout is not the gate's N. Nothing is collected."; exit 1; fi
+          # us13-counts/push-stray-file: requests.json is the counts job's file, never the collector's, so it never
+          # rides in the collect artifact (push takes it from the counts job or from N's git objects).
+          rm -f -- "$root/data/national/requests.json"
           echo "national/ is national-data $N."
 
       # The CLI's stdout and stderr go straight to the log (never into a file, a summary or an artifact), with
@@ -283,10 +315,169 @@ jobs:
           retention-days: 2
           if-no-files-found: error
 
+  # Public request counts (ADR 0016; architecture 13.3, 13.4, 13.7, 13.8; task D-US13). Once a week: the 16:23 UTC
+  # line on the count day the gate prints (Wednesday, site time), or a dispatch by gn0sh (actor and triggering actor)
+  # with request_counts or counts_accept_drop; first attempt only (a re-run never counts: dispatch instead), main
+  # only, after a ready gate. The other daily runs skip it and push carries N's requests.json forward
+  # (us13-counts/membership-oracle: a weekly refresh). Only push and report need it.
+  # The only job in this file that names an environment (request-counts: deployment branch main only, type branch)
+  # or reads a secret (BUTTONDOWN_COUNTS_KEY, a Buttondown key with Subscribers: Read and every other category None,
+  # in the count step's env only). contents: read; no token persisted; no pip install, no cache and no downloaded
+  # artifact in this job (protect-main checks this shape and pins the file). Brian creates the environment and the
+  # key once (docs/tasks/daylight-national.md, asks 4); until then the count step exits 2 and report says so.
+  # Time: listing pages plus one GET per confirmed subscriber at most 2 a second: under a minute at 100 subscribers,
+  # 8 to 9 minutes at the plan's 1,000 cap (architecture 13.4); the count step has 13 minutes, the job 20.
+  counts:
+    needs: gate
+    if: >-
+      needs.gate.outputs.ready == 'yes' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+      && ((github.event_name == 'schedule' && github.event.schedule == '23 16 * * *' && needs.gate.outputs.countday == 'yes')
+      || (github.event_name == 'workflow_dispatch' && (inputs.request_counts || inputs.counts_accept_drop)
+      && github.actor == 'gn0sh' && github.triggering_actor == 'gn0sh'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: request-counts
+    outputs:
+      outcome: ${{ steps.count.outputs.outcome }}   # fixed words: written, window, held, key, buttondown, error
+    permissions:
+      contents: read         # check out the code; no token is persisted and no step is given one
+    steps:
+      - name: Set up Python (standard library only, no pip step, no cache)
+        timeout-minutes: 1
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Check out this run's commit
+        timeout-minutes: 1
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          path: code
+          persist-credentials: false
+
+      # N's data/national/requests.json, the last published counts (public, attested, checked by the gate), read from
+      # git objects into a new folder outside the checkout: it is only ever a --previous argument, never on sys.path.
+      # Fetched by sha with no credentials (the repository is public), so it is exactly the tree the gate checked.
+      - name: Read the previous request counts from the gate's national-data head (N)
+        id: previous
+        timeout-minutes: 2
+        env:
+          N: ${{ needs.gate.outputs.sha }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || [ "$(git -C "$GITHUB_WORKSPACE/code" rev-parse HEAD)" != "$SHA" ]; then
+            echo "::error::the checkout is not this run's commit. Nothing is counted."; exit 1
+          fi
+          if ! [[ "$N" =~ ^[0-9a-f]{40}$ ]]; then echo "::error::the gate gave no national-data head. Nothing is counted."; exit 1; fi
+          root=$(mktemp -d "$RUNNER_TEMP/counts-n.XXXXXXXXXX")
+          git init -q "$root"
+          git -C "$root" fetch -q --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$N"
+          if [ "$(git -C "$root" rev-parse FETCH_HEAD)" != "$N" ]; then echo "::error::the fetched national-data head is not the gate's N. Nothing is counted."; exit 1; fi
+          entry=$(git -C "$root" ls-tree "$N" -- data/national/requests.json)
+          if [ -z "$entry" ]; then
+            echo "N ($N) holds no requests.json: the first count, nothing to compare with."
+            echo "file=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! [[ "$entry" =~ ^100644\ blob\ [0-9a-f]{40}$'\t'data/national/requests\.json$ ]]; then
+            echo "::error::N's data/national/requests.json is not a regular file. Nothing is counted."; exit 1
+          fi
+          prev=$(mktemp -d "$RUNNER_TEMP/counts-previous.XXXXXXXXXX")
+          git -C "$root" cat-file blob "$N:data/national/requests.json" > "$prev/requests.json"
+          echo "N ($N) holds requests.json: the count is compared with it."
+          echo "file=$prev/requests.json" >> "$GITHUB_OUTPUT"
+
+      # The only step with the key. us13-counts/invocation-path: the note job's launch, python -I -S -X
+      # pycache_prefix=<new empty folder> -c, with the checkout root alone added to sys.path (-I drops the current
+      # folder, the PYTHON* variables and the user site, -S site-packages and .pth files, pycache_prefix any .pyc beside
+      # the sources); the previous file's folder is never on sys.path. us13-counts/log-injection: every value comes in
+      # through env (the dispatch input included), the module prints only validated ids and fixed text, and workflow
+      # commands are stopped around its output (a random token); it runs without GITHUB_OUTPUT, GITHUB_ENV,
+      # GITHUB_PATH, GITHUB_STATE or GITHUB_STEP_SUMMARY. Its output goes straight to the log, never into a file.
+      # us13-counts/zero-out-guard: it always gets exactly one of --previous N's file or --no-previous (N holds none);
+      # the module exits 1 on neither, so the drop guard is never off by a missing argument.
+      # I-counts (architecture 13.14 row 8): --requested is always this run's own checkout's requested.yml (the
+      # reviewed list on main), never N, national-data or an artifact; protect-main checks the launch lines pass it.
+      # Exit codes (architecture 13.4): 0 written; 4 note window (a notice, not a failure); 3 held, 2 key missing,
+      # refused or too broad, 5 Buttondown error, anything else an error: the step fails, nothing is uploaded, and push
+      # carries N's file forward.
+      - name: Count the requests (read-only key)
+        id: count
+        timeout-minutes: 13
+        env:
+          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}
+          COUNTS_ACCEPT_DROP: ${{ inputs.counts_accept_drop }}
+          PREV: ${{ steps.previous.outputs.file }}
+        run: |
+          set -uo pipefail
+          ROOT="$GITHUB_WORKSPACE/code"
+          OUT="$RUNNER_TEMP/request-counts"
+          fail() { echo "::error::$1 Nothing is counted."; echo "outcome=error" >> "$GITHUB_OUTPUT"; exit 1; }
+          if [ -e "$OUT" ] || [ -L "$OUT" ]; then fail "the counts folder already exists."; fi
+          mkdir "$OUT" || fail "could not make the counts folder."
+          case "$PREV" in
+            "") ;;
+            *) [[ "$PREV" =~ ^"$RUNNER_TEMP"/counts-previous\.[A-Za-z0-9]{10}/requests\.json$ ]] \
+                 || fail "the previous counts file is not where the previous step puts it." ;;
+          esac
+          pc=$(mktemp -d) || fail "could not make the pycache folder."
+          token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+          if ! [[ "$token" =~ ^[0-9a-f]{32}$ ]]; then fail "no token to stop workflow commands."; fi
+          echo "::stop-commands::$token"
+          if [ -n "$PREV" ]; then
+            env -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE -u GITHUB_STEP_SUMMARY \
+              python -I -S -X pycache_prefix="$pc" -c 'import sys; sys.path.insert(0, sys.argv[1]); from tools.national.request_counts import main; sys.exit(main(sys.argv[2:]))' "$ROOT" --out "$OUT" --requested "$ROOT/config/national/requested.yml" --previous "$PREV"
+          else
+            env -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE -u GITHUB_STEP_SUMMARY \
+              python -I -S -X pycache_prefix="$pc" -c 'import sys; sys.path.insert(0, sys.argv[1]); from tools.national.request_counts import main; sys.exit(main(sys.argv[2:]))' "$ROOT" --out "$OUT" --requested "$ROOT/config/national/requested.yml" --no-previous
+          fi
+          rc=$?
+          echo "::$token::"
+          case "$rc" in
+            0) outcome=written ;;
+            4) outcome=window ;;
+            3) outcome=held ;;
+            2) outcome=key ;;
+            5) outcome=buttondown ;;
+            *) outcome=error ;;
+          esac
+          if [ "$outcome" = written ]; then
+            n=$(find "$OUT" -mindepth 1 | wc -l)
+            if [ "$n" != 1 ] || [ ! -f "$OUT/requests.json" ] || [ -L "$OUT/requests.json" ]; then
+              echo "::error::the counts folder does not hold exactly requests.json. Nothing is uploaded."; outcome=error
+            fi
+          fi
+          echo "outcome=$outcome" >> "$GITHUB_OUTPUT"
+          case "$outcome" in
+            written) echo "Request counts written; push publishes them on national-data." ;;
+            window) echo "::notice::Request counts not taken: the morning note's window (00:00 to 10:00 site time). The last counts stay." ;;
+            held) echo "::error::Request counts held (exit 3): nothing written, the last counts stay. A list purge or people unsubscribing themselves can cause this; see the national update issue." ;;
+            key) echo "::error::Request counts failed (exit 2): the key is missing, refused or broader than Subscribers: Read. The last counts stay." ;;
+            buttondown) echo "::error::Request counts failed (exit 5): Buttondown answered with an error or asked to slow down. The last counts stay." ;;
+            *) echo "::error::Request counts failed (exit $rc). The last counts stay." ;;
+          esac
+          case "$outcome" in written|window) exit 0 ;; *) exit 1 ;; esac
+
+      - name: Upload the request counts
+        if: steps.count.outputs.outcome == 'written'
+        timeout-minutes: 2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: request-counts
+          path: ${{ runner.temp }}/request-counts/requests.json
+          retention-days: 1
+          if-no-files-found: error
+
   push:
-    needs: [gate, collect]
-    # main only; collect is main only and needs a ready gate, so this never runs on another branch or before U3-0
-    if: needs.gate.outputs.ready == 'yes' && github.ref == 'refs/heads/main'
+    needs: [gate, collect, counts]
+    # main only, after a successful collect (collect is main only and needs a ready gate, so this never runs on another
+    # branch or before U3-0). !cancelled(), not the implied success(): a skipped, failed or held counts never stops the
+    # national push (architecture 13.7); push then carries N's requests.json forward.
+    if: >-
+      !cancelled() && needs.gate.outputs.ready == 'yes' && github.ref == 'refs/heads/main'
+      && needs.collect.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -311,11 +502,18 @@ jobs:
 
       # The artifact came from the job that reads outside answers: treat it as input. Only regular files at the
       # collector's paths, none over 20 MB, health.json and proposals.json present. Committed only, never run or parsed.
+      # us13-counts/push-stray-file: collect deletes N's requests.json after its checkout, so the artifact never holds
+      # one. As a backstop, whatever it holds there anyway (a file, a folder or a link) is deleted with an error line:
+      # requests.json comes only from the counts job or from N, in the next steps.
       - name: Validate the national data
         timeout-minutes: 1
         run: |
           set -eu
           dir="$RUNNER_TEMP/national-data"
+          if [ -e "$dir/requests.json" ] || [ -L "$dir/requests.json" ]; then
+            rm -rf -- "$dir/requests.json"
+            echo "::error::unexpected: the collect artifact held a requests.json (collect deletes N's copy); it was deleted (only the counts job writes it)."
+          fi
           id='(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})'
           ok="^(health\\.json|proposals\\.json|bodies/$id\\.json|cache/$id/[0-9]{1,12}\\.json)\$"
           bad=0
@@ -337,6 +535,58 @@ jobs:
           done
           [ "$bad" = 0 ]
 
+      # This run's counts, only when the counts job wrote them (exit 0, outcome written). Never when counts was
+      # skipped, failed, held or in the note's window: then the next step carries N's file forward.
+      - name: Download the request counts
+        if: needs.counts.result == 'success' && needs.counts.outputs.outcome == 'written'
+        timeout-minutes: 2
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: request-counts
+          path: ${{ runner.temp }}/request-counts
+
+      # data/national/requests.json (architecture 13.7, 13.8; counts are never zeroed): this run's counts file when
+      # counts wrote one (exactly one regular file, requests.json, at most 256 KB: architecture 13.5), else N's
+      # file unchanged, read from git objects (when N holds one). Parses nothing: the builder validates it.
+      - name: Put the request counts in the national data
+        timeout-minutes: 1
+        env:
+          N: ${{ needs.gate.outputs.sha }}
+          COUNTS: ${{ needs.counts.result }}
+          OUTCOME: ${{ needs.counts.outputs.outcome }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/national-data"
+          new="$RUNNER_TEMP/request-counts"
+          dest="$dir/requests.json"
+          if [ -e "$dest" ] || [ -L "$dest" ]; then echo "::error::requests.json is already in the national data. Nothing pushed."; exit 1; fi
+          if [ "$COUNTS" = success ] && [ "$OUTCOME" = written ]; then
+            n=$(find "$new" -mindepth 1 | wc -l)
+            if [ "$n" != 1 ] || [ ! -f "$new/requests.json" ] || [ -L "$new/requests.json" ]; then
+              echo "::error::the request counts artifact does not hold exactly one regular file, requests.json. Nothing pushed."; exit 1
+            fi
+            if [ -n "$(find "$new/requests.json" -size +262144c)" ]; then
+              echo "::error::the request counts file is over 256 KB. Nothing pushed."; exit 1
+            fi
+            cp -- "$new/requests.json" "$dest"
+            echo "requests.json: this run's counts."
+            exit 0
+          fi
+          case "$COUNTS" in success|failure|cancelled|skipped) ;; *) COUNTS=unknown ;; esac
+          if ! [[ "$N" =~ ^[0-9a-f]{40}$ ]] || [ "$(git rev-parse HEAD)" != "$N" ]; then
+            echo "::error::the checkout is not the national-data head the gate checked. Nothing pushed."; exit 1
+          fi
+          entry=$(git ls-tree "$N" -- data/national/requests.json)
+          if [ -z "$entry" ]; then
+            echo "requests.json: none on N and none counted (counts: $COUNTS); none written."
+            exit 0
+          fi
+          if ! [[ "$entry" =~ ^100644\ blob\ [0-9a-f]{40}$'\t'data/national/requests\.json$ ]]; then
+            echo "::error::N's data/national/requests.json is not a regular file. Nothing pushed."; exit 1
+          fi
+          git cat-file blob "$N:data/national/requests.json" > "$dest"
+          echo "requests.json: N's file carried forward unchanged (counts: $COUNTS)."
+
       # One commit on N with the refreshed data/national/, checked with the gate's own tree helper. The listing it
       # writes is the attestation's subject: the same bytes the daily deploy rebuilds from the pushed commit.
       - name: Commit the national data on national-data
@@ -349,12 +599,13 @@ jobs:
           # ---- national-data tree helper: the same text in national-update.yml (gate, push) and daily-update.yml (a test keeps the copies equal) ----
           # I-ndata (ADR 0013 decision 6, architecture 3.7): the tree is data/ only, and data/ holds only the national
           # collector's files, each a regular file (mode 100644) at one of its paths: data/national/health.json,
-          # data/national/proposals.json, data/national/bodies/<body id>.json, data/national/cache/<body id>/<event
-          # id>.json; at least one. Passes only by counting entries that fit (matched == total >= 1), compared as bytes
-          # (LC_ALL=C, grep -a) over NUL-separated records, so a name holding a newline stays one record and fails.
+          # data/national/proposals.json, data/national/requests.json (the counts job's, ADR 0016),
+          # data/national/bodies/<body id>.json, data/national/cache/<body id>/<event id>.json; at least one. Passes
+          # only by counting entries that fit (matched == total >= 1), compared as bytes (LC_ALL=C, grep -a) over
+          # NUL-separated records, so a name holding a newline stays one record and fails.
           # Tree objects only: works on a blob:none partial clone. national_listing writes the bytes the push job
           # attests and the daily deploy verifies. national_check sets $why when it returns 1.
-          NPATHS=$'^100644 blob [0-9a-f]{40}\tdata/national/(health\\.json|proposals\\.json|bodies/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})\\.json|cache/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})/[0-9]{1,12}\\.json)$'
+          NPATHS=$'^100644 blob [0-9a-f]{40}\tdata/national/(health\\.json|proposals\\.json|requests\\.json|bodies/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})\\.json|cache/(place-[0-9]{7}|county-[0-9]{5}|cousub-[0-9]{10}|(sdu|sds|sde)-[0-9]{7})/[0-9]{1,12}\\.json)$'
           NTOP=$'^040000 tree [0-9a-f]{40}\tdata$'
           national_listing() { git ls-tree -r -z "$1" -- data; }
           national_check() {
@@ -370,7 +621,7 @@ jobs:
             total=$(LC_ALL=C tr -cd '\000' < "$2" | wc -c) || return 1
             why="could not check data/'s names."
             matched=$(LC_ALL=C grep -zacE -- "$NPATHS" "$2") || [ $? = 1 ] || return 1
-            why="data/ must hold only the national collector's regular files (data/national/health.json, proposals.json, bodies/<id>.json, cache/<id>/<event id>.json): $matched of $total entries fit."
+            why="data/ must hold only the national collector's regular files (data/national/health.json, proposals.json, requests.json, bodies/<id>.json, cache/<id>/<event id>.json): $matched of $total entries fit."
             [[ "$total" =~ ^[0-9]+$ && "$matched" =~ ^[0-9]+$ ]] && [ "$total" -ge 1 ] && [ "$matched" = "$total" ]; }
           # ---- end of the national-data tree helper ----
           if ! [[ "$N" =~ ^[0-9a-f]{40}$ ]] || [ "$(git rev-parse HEAD)" != "$N" ]; then
@@ -417,12 +668,15 @@ jobs:
           git push origin "HEAD:refs/heads/national-data"
 
   report:
-    needs: [gate, collect, push]
-    # main only; a failed or cancelled job (a run killed by its timeout included), or a flagged run (exit 3)
+    needs: [gate, collect, counts, push]
+    # main only; a failed or cancelled job (a run killed by its timeout included), or a flagged run (exit 3). A held
+    # count (exit 3), a key problem (2) and a Buttondown error (5) fail the counts job, so they are reported too; the
+    # note window (4) is a notice and counts' success (architecture 13.7).
     if: >-
       always() && github.ref == 'refs/heads/main'
       && (needs.gate.result == 'failure' || needs.gate.result == 'cancelled'
       || needs.collect.result == 'failure' || needs.collect.result == 'cancelled'
+      || needs.counts.result == 'failure' || needs.counts.result == 'cancelled'
       || needs.push.result == 'failure' || needs.push.result == 'cancelled'
       || needs.collect.outputs.flagged == 'yes')
     runs-on: ubuntu-24.04
@@ -442,6 +696,8 @@ jobs:
           COLLECT: ${{ needs.collect.result }}
           PUSH: ${{ needs.push.result }}
           FLAGGED: ${{ needs.collect.outputs.flagged }}
+          COUNTS: ${{ needs.counts.result }}
+          OUTCOME: ${{ needs.counts.outputs.outcome }}
         run: |
           set -eu
           word() { case "$1" in success|failure|cancelled|skipped) echo "$1" ;; *) echo unknown ;; esac; }
@@ -455,6 +711,33 @@ jobs:
             echo ""
             echo "A failed collect or push changes nothing on national-data; a flagged run still pushed its outputs. The"
             echo "Clarksville site is not affected: the daily deploy shows national governments as stale until a good run."
+            if [ "$COUNTS" = failure ] || [ "$COUNTS" = cancelled ]; then
+              # architecture 13.7, 13.8: fixed text per outcome word (checked); the last counts always stay
+              case "${OUTCOME:-}" in held|key|buttondown|error) ;; *) OUTCOME=unknown ;; esac
+              echo ""
+              echo "counts: $(word "$COUNTS"); request counts: $OUTCOME. national-data keeps the last request counts: the"
+              echo "What we cover page keeps them and their date (counts are never zeroed)."
+              echo ""
+              case "$OUTCOME" in
+                held)
+                  # us13-counts/hold-wording (security review 2026-12-02, finding 8)
+                  echo "Request counts held (exit 3): the new total fell to none or under half the last one, or the"
+                  echo "request tags or the last file looked wrong. Not always a fault: a list purge or people unsubscribing"
+                  echo "themselves can cause a drop. If the drop is real, accept it with one dispatch (gn0sh only):"
+                  echo "open $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/national-update.yml, click Run"
+                  echo "workflow, tick counts_accept_drop, click Run workflow. Or on the PC:"
+                  echo "gh workflow run national-update.yml --repo $GITHUB_REPOSITORY --ref main -f counts_accept_drop=true"
+                  echo "A hold for any other reason stays held with counts_accept_drop; the run's log says which." ;;
+                key)
+                  echo "Request counts failed (exit 2): the key BUTTONDOWN_COUNTS_KEY in environment request-counts is"
+                  echo "missing, refused by Buttondown, or broader than Subscribers: Read (it must not read newsletters)." ;;
+                buttondown)
+                  echo "Request counts failed (exit 5): Buttondown answered with an error or asked to slow down. The next"
+                  echo "count day tries again." ;;
+                *)
+                  echo "Request counts failed: see the run's log. The next count day tries again." ;;
+              esac
+            fi
           } > "$body"
           open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --app github-actions --search "\"$NATIONAL_TITLE\" in:title" --json number,title --jq "map(select(.title == \"$NATIONAL_TITLE\")) | .[0].number // empty")
           if [ -z "$open" ]; then

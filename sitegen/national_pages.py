@@ -42,6 +42,7 @@ adapter reads them) never stops the build. `run` has three phases:
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 from dataclasses import dataclass, field
@@ -53,6 +54,8 @@ from zoneinfo import ZoneInfo
 
 import yaml
 from markupsafe import Markup, escape
+
+from tools.national import counting       # FLOOR and the requests.json reader (13.6; stdlib only)
 
 from . import config, localdates, morning_page, views
 from . import national as nat
@@ -80,9 +83,12 @@ LINK_KEYS = ("election_url", "census_url")
 
 # Page label keys: a group and a name, or a state's USPS code, or a time zone name.
 PAGE_LABEL_KEY_RE = re.compile(
-    r"^((digest|menu|front|method|crumb|index|lookup|form|count|covered|requested|how|body)\.[a-z0-9][a-z0-9-]*"
+    r"^((digest|menu|front|method|crumb|index|lookup|form|count|share|covered|requested|how|body)\.[a-z0-9][a-z0-9-]*"
     r"|state\.[A-Z]{2}|tz\.[A-Za-z_]+(/[A-Za-z_+-]+){0,2})$")
-SCRIPT_GROUPS = ("lookup.", "form.", "count.")      # embedded in digest/index.html for national.js (F2)
+SCRIPT_GROUPS = ("lookup.", "form.", "count.", "share.")   # embedded in digest/index.html for national.js (F2)
+# A Most requested row's status word (architecture 13.6): the lookup card's own words
+STATUS_LABELS = {"covered": "lookup.status-covered", "cant-cover": "lookup.status-cant",
+                 "not-covered-yet": "lookup.status-not-yet"}
 # Topic labels on a coming-up page (AC4.7; spec: "in M1 the morning note's lists"). Each pair is a morning note list
 # (morning.LIST_KEYS) and the item type of config/site.yml `item_types` that decides it from an item's verbatim number
 # and text (views.item_types: the one published word list, About page "How item types are decided", the same for
@@ -103,10 +109,15 @@ REQUIRED_PAGE_LABELS = (
     "covered.title", "covered.h1", "covered.count", "covered.count-one", "covered.how", "covered.lookup",
     "covered.h-covered", "covered.h-cant", "covered.row-link", "covered.checked", "covered.official",
     "covered.empty-cant", "covered.closing",
+    # US13 (design addendum A2): Most requested and Added because you asked; the rows' status words are the lookup's
+    "covered.h-most", "covered.most-what", "covered.most-note", "covered.most-asof", "covered.most-row-count",
+    "covered.most-none-file", "covered.most-none", "covered.h-added", "covered.added-what", "covered.added-opened",
+    "covered.added-none", "lookup.status-covered", "lookup.status-not-yet", "lookup.status-cant",
     "requested.title", "requested.h1", "requested.body", "requested.cant", "requested.back",
     "index.how-link", "covered.how-link",
     "how.title", "how.h1", "how.address", "how.device-intro", "how.key-list", "how.key-requested",
-    "how.key-counted", "how.device-after", "how.requests", "how.requests-2", "how.count", "how.count-2", "how.visits", "how.back",
+    "how.key-counted", "how.device-after", "how.requests", "how.requests-2", "how.requests-3", "how.count",
+    "how.count-2", "how.visits", "how.back",
     "body.title", "body.eyebrow", "body.coming-up", "body.official-record", "body.newest", "body.no-records",
     "body.no-time", "body.tz", "body.as-posted", "body.agenda", "body.agenda-for",
     "body.not-posted", "body.incomplete", "body.withheld", "body.cut", "body.item-page", "body.no-meetings",
@@ -119,6 +130,9 @@ REQUIRED_PAGE_LABELS = (
 
 LINK_RE = re.compile(r"\[([^\[\]]+)\]")
 FIELD_RE = re.compile(r"\{([a-z]+)\}")
+# The data-triggered labels and the one field each must hold (check_load): filled only once counts (13.6) or an
+# opened month exist, so their shape is checked at load rather than first on a build with data.
+LABEL_FIELDS = {"covered.most-asof": "date", "covered.added-opened": "month", "covered.most-row-count": "n"}
 
 # The three fragments added to existing pages (7a (b), (c); design 9a): fixed text but for the page's own `root` prefix.
 MENU_ANCHOR = "    </ul>\n  </nav>\n</footer>"
@@ -176,14 +190,16 @@ def _warn(gov: Mapping, state: str, exc: BaseException) -> None:
 # --- the switch -----------------------------------------------------------------------------------------------------
 
 def enabled(cfg: Mapping | None = None) -> bool:
-    """config/site.yml `national: {enabled: true|false}`. Absent: off. Anything but a true/false `enabled` (or another
-    key) stops the build, so a typo never turns the pages on or off silently."""
+    """config/site.yml `national: {enabled: true|false}` (and the optional `share_url`, below). Absent: off. Anything
+    but a true/false `enabled` (or another key) stops the build, so a typo never turns the pages on or off silently."""
     cfg = config.SITE if cfg is None else cfg
     block = cfg.get("national")
     if block is None:
         return False
-    if not isinstance(block, dict) or set(block) != {"enabled"} or not isinstance(block["enabled"], bool):
-        raise NationalBuildError("config/site.yml national: must be {enabled: true} or {enabled: false}")
+    if not isinstance(block, dict) or "enabled" not in block or not set(block) <= {"enabled", "share_url"} \
+            or not isinstance(block["enabled"], bool):
+        raise NationalBuildError("config/site.yml national: must be {enabled: true} or {enabled: false}"
+                                 " (and optionally share_url)")
     return block["enabled"]
 
 
@@ -199,7 +215,9 @@ def static_ignore(on: bool):
 
 def load_page_labels(path: Path = PAGE_LABELS_PATH) -> dict[str, str]:
     """page-labels.yml -> {key: text}; refuses an unknown key form, empty text, control or bidi characters, more than
-    one link mark, a field name the builder does not fill, or a missing required key."""
+    one link mark or unbalanced brackets, or a missing required key. Field names are not checked here: check_load
+    checks the data-triggered labels' fields (LABEL_FIELDS), and any other label's unfilled field stops the build
+    where it is rendered (_fill)."""
     path = Path(path)
     try:
         doc = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -249,6 +267,34 @@ def load_links(path: Path = LINKS_PATH) -> dict[str, str | None]:
             raise NationalBuildError(f"{path}: links: {k}: must be an https URL")
         out[k] = v
     return out
+
+
+# The share button's address (architecture 13.5, 13.9): only these hosts, and only an address the script's own
+# SHARE_RE (site/static/national.js) accepts: lowercase host, a folder path of [a-z0-9-] parts, no query or fragment.
+SHARE_HOSTS = frozenset({"daylight.gnoshcodes.com", "daylightdigest.org"})
+SHARE_RE = re.compile(r"https://[a-z0-9.-]+/([a-z0-9-]+/)*")
+
+
+def share_url(site: Mapping | None = None) -> str | None:
+    """The address the card's "Tell your neighbors" button shares: config/site.yml `national.share_url` of `site` (the
+    site config; default config.SITE), e.g. https://daylight.gnoshcodes.com/digest/ now and https://daylightdigest.org/
+    once its forwarding passes the 13.9 checks (task O-US13). None when the key is left out (the script then draws no
+    share button). A value that is not an https address on SHARE_HOSTS of SHARE_RE's shape (lowercase host, a folder
+    path of [a-z0-9-] parts ending in "/", no user, port, query or fragment: every address the build embeds is one
+    national.js accepts) stops the build, so a typo never drops or redirects the button silently. Built from config,
+    never from the page's own location, so nothing a reader's address bar holds can ride along."""
+    block = (site if site is not None else config.SITE).get("national")
+    if not isinstance(block, dict) or "share_url" not in block:
+        return None
+    url = block["share_url"]
+    ok = isinstance(url, str) and SHARE_RE.fullmatch(url) and allowed_url(url) == url
+    if ok:
+        u = urlsplit(url)
+        ok = u.hostname in SHARE_HOSTS and u.port is None and u.netloc == u.hostname
+    if not ok:
+        raise NationalBuildError("config/site.yml national.share_url: must be an https address on "
+                                 + " or ".join(sorted(SHARE_HOSTS)) + " ending in \"/\", with no query or fragment")
+    return url
 
 
 def _fill(text: str, values: Mapping[str, object]) -> str:
@@ -572,6 +618,104 @@ def official_of(gov: Mapping) -> str | None:
                        (gov.get("legistar") or {}).get("client")) or None
 
 
+# --- Most requested and Added because you asked (architecture 13.6; US13, AC13.4-13.10; ADR 0016) -------------------
+
+REQUESTS_FILE = "requests.json"           # under the national root (RECORDS_NATIONAL_DATA), beside bodies/
+# The fixed words of a requests.json annotation (13.6: one ::warning:: with a fixed word, never the file's bytes)
+REQ_MISSING, REQ_NOT_FILE, REQ_TOO_LARGE, REQ_INVALID, REQ_UNREADABLE = (
+    "missing", "not-a-file", "too-large", "invalid", "unreadable")
+# The marker every printed count carries (`data-requests="<n>"`): the site check digest/request-floor reads it, and no
+# page but digest/covered.html may hold it.
+COUNT_ATTR = "data-requests"
+
+
+def _req_warn(word: str) -> None:
+    print(f"{WARNING}{REQUESTS_FILE}: {word}", flush=True)
+
+
+def read_requests(root: Path | None, today: date | None = None) -> counting.RequestCounts | None:
+    """The weekly counts (`requests.json` under the national root, 13.5), read with `counting.parse_requests` (the
+    rule the counts job holds its previous file to), or None. D2's posture: never raises on the file. No root (no
+    national-data checkout): None, silent. Otherwise a missing file, a link or anything not a regular file, over
+    `counting.MAX_FILE`, unreadable, or any break of the file's rules (a `taken` after `today` included) gives None
+    and one `::warning::` line with a fixed word. A count under the floor is dropped by the parser (defence in
+    depth), never an error."""
+    if root is None:
+        return None
+    try:
+        path = Path(root) / REQUESTS_FILE
+        if not os.path.lexists(path):
+            _req_warn(REQ_MISSING)
+            return None
+        if path.is_symlink() or not path.is_file():
+            _req_warn(REQ_NOT_FILE)
+            return None
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        with os.fdopen(fd, "rb") as f:
+            raw = f.read(counting.MAX_FILE + 1)
+    except Exception:       # noqa: BLE001  never raises on the file
+        _req_warn(REQ_UNREADABLE)
+        return None
+    if len(raw) > counting.MAX_FILE:
+        _req_warn(REQ_TOO_LARGE)
+        return None
+    got = counting.parse_requests(raw, today.isoformat() if today is not None else None)
+    if got is None:
+        _req_warn(REQ_INVALID)
+    return got
+
+
+def most_requested(requested, counts: counting.RequestCounts | None, directory: nat.Directory,
+                   page_labels: Mapping[str, str]) -> list[dict]:
+    """The Most requested rows. One row per
+    `requested.yml` id whose `n = max(count[id], count[a] for each `also` id a of its directory entry)` is at least
+    `counting.FLOOR`: max, never a sum (a person tagged under a re-coded and the current id would otherwise count
+    twice; it may undercount, never overcount). The floor is applied here again, whatever the file held. Order: n
+    descending, then the state's name, then the name (AC13.4). Every row has the same fields (AC13.10): id, name,
+    state (its page label), status (`covered`, `cant-cover` or `not-covered-yet`), the coming-up page of a covered
+    entry, and n. An id that is neither a reviewed id nor an `also` id of one is dropped silently: not shown, not
+    counted, not logged (I-counts, 13.14: a public build log must not move with an unreviewed id)."""
+    if counts is None:
+        return []
+    entry = {g["gov"]: g for g in directory.govs}
+    rows = []
+    for r in requested:
+        g = entry.get(r.id)
+        ids = [r.id, *(g["also"] if g else ())]
+        n = max((counts.counts.get(i, 0) for i in ids), default=0)
+        if type(n) is not int or n < counting.FLOOR:
+            continue
+        status = g["status"] if g else "not-covered-yet"
+        rows.append({"id": r.id, "name": r.name, "state": _state_label(page_labels, r.state), "status": status,
+                     "page": nat.gov_page(g) if status == "covered" else None, "n": n})
+    rows.sort(key=lambda x: (-x["n"], x["state"].casefold(), x["name"].casefold(), x["id"]))
+    return rows
+
+
+def added_after_requests(directory: nat.Directory, flags: nat.GovFlags, labels: Mapping[str, str],
+                         page_labels: Mapping[str, str]) -> list[dict]:
+    """The "Added because you asked" rows (AC13.9): each covered entry with `opened_after_requests` (YYYY-MM), newest
+    month first, then the state's name, then the board name. A row holds the month and never a count or a day."""
+    rows = [{"board": g["body_name"], "state": _state_label(page_labels, g["state"]),
+             "slot": labels[f"slot.{nat.slot_of(g['gov'], flags)}"], "page": nat.gov_page(g),
+             "month": g["opened_after_requests"],
+             "month_words": _month_words(g["opened_after_requests"] + "-01")}
+            for g in directory.govs if g["status"] == "covered" and g.get("opened_after_requests")]
+    rows.sort(key=lambda x: (x["state"].casefold(), x["board"].casefold()))
+    rows.sort(key=lambda x: x["month"], reverse=True)
+    return rows
+
+
+def label_time(text: str, field_name: str, iso: str, words: str) -> Markup:
+    """A label with one field filled by a <time datetime="iso">words</time> (design A6); the rest escaped. The label
+    has no link mark."""
+    token = "{" + field_name + "}"
+    before, sep, after = text.partition(token)
+    if not sep:
+        raise NationalBuildError(f"label {text!r}: no {token}")
+    return escape(before) + Markup('<time datetime="{}">{}</time>').format(iso, words) + escape(after)
+
+
 def item_topics(number: str | None, text: str) -> list[str]:
     """The topic label keys (`body.topic-<list>`, TOPICS order) of one shown item, from its verbatim number and text
     by the item type rule (views.item_types), the same rule for every body (AC4.7)."""
@@ -793,10 +937,14 @@ def build_national(out_dir: Path, env, site: dict, directory: nat.Directory, fla
                    bind_counts: dict[str, BindCounts] | None = None,
                    links: Mapping[str, str | None] | None = None,
                    states: dict[str, str] | None = None,
-                   stale_out: dict[str, bool] | None = None) -> list[str]:
+                   stale_out: dict[str, bool] | None = None,
+                   requested=(), requests: counting.RequestCounts | None = None,
+                   most_rows: list[dict] | None = None) -> list[str]:
     """Writes the digest pages (module docstring) and returns their site paths, the HTML pages first. `counter`: the
     build's analytics settings (analytics.settings()) or None; `site`: the build's site context. `links`: load_links()
-    (None: no outside link, both settings null).
+    (None: no outside link, both settings null). `requested`: the reviewed Most requested rows (`nat.load_requested`);
+    `requests`: `read_requests()` (None: no counts, "Counts are not available yet."); `most_rows`: the caller's
+    `most_requested(requested, requests, ...)` rows, so the data phase computes them once (None: computed here).
 
     Architecture 11.1 row 15: every feed passes `national_guards.bind_feed(feed, entry)` with its covered directory
     entry first, and the .json and .html are written only from that bound object (a feed for no covered entry is not
@@ -854,7 +1002,7 @@ def build_national(out_dir: Path, env, site: dict, directory: nat.Directory, fla
                 "requested": "requested.html",
                 "form_action": note.get("form_action") if form_origin else None,
                 "privacy_url": note.get("privacy_url") if form_origin else None,
-                "morning": morning,
+                "morning": morning, "share_url": share_url(site["cfg"]),
                 **{k: allowed_url((links or {}).get(k)) or None for k in LINK_KEYS}}
     strings = {k: v for k, v in L.items() if k.startswith(SCRIPT_GROUPS)}
     written[INDEX] = pages.html(
@@ -881,9 +1029,22 @@ def build_national(out_dir: Path, env, site: dict, directory: nat.Directory, fla
                 "official_label": labels.get(f"official.{g.get('official_label')}") or L["covered.official"]})
         return groups
     n_cov = len(covered)
+    # Most requested and Added because you asked (13.6): same fields for every government (AC13.10)
+    if most_rows is None:
+        most_rows = most_requested(requested, requests, directory, L)
+    most = None
+    if requests is not None:
+        most = {"asof": label_time(L["covered.most-asof"], "date", requests.taken, localdates.words(requests.taken)),
+                "rows": [dict(r, eyebrow=label_text(L["body.eyebrow"], state=r["state"],
+                                                    slot=L[STATUS_LABELS[r["status"]]]),
+                              count=label_text(L["covered.most-row-count"], n=r["n"])) for r in most_rows]}
+    added = [dict(r, eyebrow=label_text(L["body.eyebrow"], state=r["state"], slot=r["slot"]),
+                  opened=label_time(L["covered.added-opened"], "month", r["month"], r["month_words"]))
+             for r in added_after_requests(directory, flags, labels, L)]
     written[COVERED] = pages.html(
         "digest/covered.html.j2", COVERED, label_text(L["covered.title"]), crumbs=pages.crumbs("crumb.home"),
-        covered=by_state("covered"), cant=by_state("cant-cover"), n_covered=n_cov, share=None)
+        covered=by_state("covered"), cant=by_state("cant-cover"), n_covered=n_cov, share=None, most=most,
+        added=added)
 
     written[REQUESTED] = pages.html("digest/requested.html.j2", REQUESTED, label_text(L["requested.title"]),
                                     crumbs=pages.crumbs("crumb.home"), report=False)
@@ -914,6 +1075,7 @@ class Loaded:
     labels: dict[str, str]
     page_labels: dict[str, str]
     links: dict[str, str | None]
+    requested: tuple[nat.RequestedPlace, ...] = ()      # config/national/requested.yml (13.5)
 
 
 def zone_of(gov: Mapping) -> str:
@@ -924,7 +1086,7 @@ def zone_of(gov: Mapping) -> str:
 
 
 def check_load(directory: nat.Directory, flags: nat.GovFlags, labels: Mapping[str, str],
-               page_labels: Mapping[str, str]) -> None:
+               page_labels: Mapping[str, str], requested=()) -> None:
     """The load phase's cross-checks (architecture 12 "Allowed raises"): every config fact a page or feed of any
     government needs, decided from reviewed files before any national input is read, so a defect fails the PR's own
     checks and is never first triggered by data. Raises NationalBuildError (or the adapter's FeedError, the copy
@@ -933,8 +1095,17 @@ def check_load(directory: nat.Directory, flags: nat.GovFlags, labels: Mapping[st
     - every covered entry has a safe page path (`gov_page`) and a feed source: a collected platform's entry passes
       `national_copy.check_entry` (R5: client and host_ok; B-ISO-1), a daylight entry the adapter's route checks
       (`national_clarksville.route_checks`; B-ISO-5), and any other platform has none;
-    - every covered entry's zone (`zone_of`) has a `tz.<zone>` page label (12.1 row 13, N3; B-ISO-4)."""
+    - every covered entry's zone (`zone_of`) has a `tz.<zone>` page label (12.1 row 13, N3; B-ISO-4);
+    - every reviewed Most requested row's state has a `state.<st>` page label (13.6: its row prints the state's
+      name), so a counts file can never be the first thing to need one;
+    - each US13 label filled only once counts or an opened month exist (LABEL_FIELDS) holds exactly its one field,
+      so an edit that drops or adds a field fails here, not on the first build with data."""
     ncl.route_checks(directory)
+    for key, want in LABEL_FIELDS.items():
+        if FIELD_RE.findall(page_labels.get(key, "")) != [want]:
+            raise NationalBuildError(f"{PAGE_LABELS_PATH.name}: labels: {key}: must hold exactly the field {{{want}}}")
+    for r in requested:
+        _state_label(page_labels, r.state)
     for g in directory.govs:
         _state_label(page_labels, g["state"])
         slot = f"slot.{nat.slot_of(g['gov'], flags)}"
@@ -958,10 +1129,11 @@ def load_phase(folder: Path = nat.NATIONAL_DIR) -> Loaded:
         directory, flags, labels = nat.load_all(folder)
         page_labels = load_page_labels(Path(folder) / "page-labels.yml")
         links = load_links(Path(folder) / "links.yml")
-        check_load(directory, flags, labels, page_labels)
+        requested = nat.load_requested(Path(folder) / "requested.yml", directory)
+        check_load(directory, flags, labels, page_labels, requested)
     except (nat.NationalConfigError, ncl.FeedError, ncopy.CopyError) as exc:
         raise NationalBuildError(str(exc)) from exc
-    return Loaded(directory, flags, labels, page_labels, links)
+    return Loaded(directory, flags, labels, page_labels, links, requested)
 
 
 @dataclass
@@ -991,7 +1163,7 @@ def _data_phase(out_dir: Path, env, site: dict, loaded: Loaded, *, councils, cou
                 built_day: date, built_at: datetime, counter: dict | None, fixture: bool,
                 national_root: Path | None, no_data: bool = False) -> NationalRun:
     """Make the feeds (tier 1 per government) and write the digest/ files. `no_data`: the tier-2 rebuild, every
-    covered entry `stale_feed` (no national root, no Clarksville inputs: reviewed files only)."""
+    covered entry `stale_feed` (no national root, no Clarksville inputs: reviewed files only, so no request counts)."""
     d = loaded.directory
     counts: dict[str, GuardCounts] = {}
     copied: dict[str, ncopy.CopyCounts] = {}
@@ -1009,9 +1181,13 @@ def _data_phase(out_dir: Path, env, site: dict, loaded: Loaded, *, councils, cou
         print(f"sitegen: national: {gid}: national-data {c.summary()}", flush=True)
     binds: dict[str, BindCounts] = {}
     stale: dict[str, bool] = {}
+    requests = None if no_data else read_requests(national_root, built_day)
+    listed = most_requested(loaded.requested, requests, d, loaded.page_labels)
+    print(f"sitegen: national: most-requested: {len(listed)} listed", flush=True)
     written = build_national(out_dir, env, site, d, loaded.flags, loaded.labels, loaded.page_labels, feeds,
                              built_at=built_at, counter=counter, bind_counts=binds, links=loaded.links, states=states,
-                             stale_out=stale)
+                             stale_out=stale, requested=loaded.requested, requests=requests,
+                             most_rows=listed)
     for gid, n in sorted(binds.items()):
         if n.withheld_stripped or n.review_mismatch:
             print(f"sitegen: national: {gid}: bind_feed stripped items: {n.summary()}", flush=True)

@@ -13,8 +13,11 @@
 # non_fast_forward and one pull_request rule with 10 approvals and no code-owner review, R2 is off, auto-merge is off,
 # gn0sh is the only writer (no other collaborator or pending invitation with write or more, no App installed on
 # gn0sh's account with contents or administration write that reaches this repository, no deploy key with write:
-# finding F1), and both environments (github-pages, morning-note) allow exactly one custom policy, main, of type
-# branch (F2). Any refused or failed read is NOT OK, never skipped (the review's "settings drift").
+# finding F1), and all three environments (github-pages, morning-note, request-counts) allow exactly one custom
+# policy, main, of type branch (F2). request-counts holds exactly one secret, BUTTONDOWN_COUNTS_KEY, and the repository
+# holds no repository-level Actions secret (ADR 0016; security review us13 Q3: a repository-level copy would reach any
+# job on any branch, past the environment's main-only policy). Any refused or failed read is NOT OK, never skipped
+# (the review's "settings drift").
 # Run it after any settings change and right before MAIN_PR_BASELINE is set; it must print OK.
 # Prints "Main before the rulesets: <sha>" first (main read before any write). Exit 0 OK, 1 refused or NOT OK.
 #
@@ -34,11 +37,22 @@
 #   may hold pull-requests: write or set its permissions inline, and the workflow's own permissions are {}.
 #   -PreCutover: cutover step 4 only, before the cutover merge. Main must then still hold the old step
 #   "Open and merge the data pull request", and the post-cutover checks wait for the next run without it.
+#   In both modes (I-secret-reach, docs/architecture/daylight-national.md 13.15, ADR 0017): main's daily-update.yml is
+#   pinned like national-update.yml below: its blob sha must equal the reviewed one, so no job on main other than
+#   national-update.yml's counts job can reach the counts key. What the pinned file may hold (environments, secrets,
+#   no reusable workflow, printable ASCII only) is checked with a YAML parser by tests/test_secret_reach.py, and a test
+#   keeps the pin equal to git hash-object of this checkout's file. Every PR that edits daily-update.yml moves the pin
+#   here and in the .sh. The shape checks above are heuristics behind the pin.
 # Main's .github/workflows/national-update.yml is read too (ADR 0013 decision 6; main-protect-invariant.md note
 #   2026-11-20), in both modes: the gate step ("Check the national-data head") in job gate and only there, push must
 #   need gate, push must be the only job with attestations: write, contents: write and id-token: write, the only other
-#   write is issues: write in job report, no job may hold pull-requests: write, set its permissions inline, name an
-#   environment or call a reusable workflow, no line may read a secret, and the workflow's own permissions are {}.
+#   write is issues: write in job report, no job may hold pull-requests: write, set its permissions inline or call a
+#   reusable workflow, and the workflow's own permissions are {}. ADR 0016 (architecture 13.7; us13 Q3): exactly one
+#   job, counts, names an environment, request-counts, and exactly one line reads a secret, the count step's
+#   BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }} in job counts; counts needs gate only, holds contents:
+#   read and nothing else, and uses only actions/checkout, actions/setup-python and actions/upload-artifact (no
+#   download-artifact, no cache). I-counts (architecture 13.14): every launch of the counts module passes
+#   --requested "$ROOT/config/national/requested.yml" once, the run's own checkout.
 #   Those shape checks are a heuristic (main-protect/nat-shape-heuristic-bypass): what holds is the pin, its blob sha
 #   must equal the reviewed one (a test keeps the pin equal to git hash-object of this checkout's file), so any change
 #   to national-update.yml is NOT OK here until a reviewed PR updates this script.
@@ -362,8 +376,9 @@ if ($null -eq $keys) { Unread 'the deploy keys' } else {
     if ($keys) { Problem "a deploy key with write: $keys" }
 }
 
-# finding F2: each environment deploys from main only, by a branch-type policy (a tag named main is not main)
-foreach ($envName in @('github-pages', 'morning-note')) {
+# finding F2: each environment deploys from main only, by a branch-type policy (a tag named main is not main);
+# request-counts (ADR 0016) like the other two
+foreach ($envName in @('github-pages', 'morning-note', 'request-counts')) {
     $pol = Lines "repos/$repo/environments/$envName" '.deployment_branch_policy | [(.protected_branches|tostring), (.custom_branch_policies|tostring)] | @tsv'
     if ($null -eq $pol) { Unread "environment $envName" } else {
         Write-Host ("Environment $envName (protected branches, custom policies): " + ((@($pol) -join ';') -replace "`t", ' '))
@@ -375,6 +390,22 @@ foreach ($envName in @('github-pages', 'morning-note')) {
         Write-Host ("Environment $envName policies: " + $(if ($shown) { $shown } else { 'none' }))
         if ($bp.Count -ne 1 -or $bp[0] -cne "main`tbranch") { Problem "environment $envName must allow exactly main, of type branch" }
     }
+}
+# ADR 0016 (us13 Q3): request-counts holds exactly one secret, BUTTONDOWN_COUNTS_KEY (a Buttondown key with Subscribers:
+# Read only), and the repository holds no repository-level Actions secret: one there would reach any job of any
+# workflow on any branch, past every environment's main-only policy (secrets.X reads an environment's X first, then
+# the repository's). Names only: no value can be read.
+$es = Lines "repos/$repo/environments/request-counts/secrets?per_page=100" '.secrets[].name' -Paginate
+if ($null -eq $es) { Unread "environment request-counts's secret names" } else {
+    $esText = (@($es | Sort-Object -CaseSensitive)) -join ','
+    Write-Host ('Environment request-counts secrets: ' + $(if ($esText) { $esText } else { 'none' }))
+    if ($esText -cne 'BUTTONDOWN_COUNTS_KEY') { Problem "environment request-counts must hold exactly one secret, BUTTONDOWN_COUNTS_KEY" }
+}
+$rsec = Lines "repos/$repo/actions/secrets?per_page=100" '.secrets[].name' -Paginate
+if ($null -eq $rsec) { Unread "the repository-level Actions secret names" } else {
+    $rsText = (@($rsec | Sort-Object -CaseSensitive)) -join ','
+    Write-Host ('Repository-level Actions secrets: ' + $(if ($rsText) { $rsText } else { 'none' }))
+    if ($rsText) { Problem "the repository must hold no repository-level Actions secret (each key lives in its environment): $rsText" }
 }
 
 # S1-6 main-protect/pages-source-unchecked: Pages builds only from a workflow (a branch source would publish outside
@@ -396,9 +427,10 @@ if ($Main) {
 }
 # S1-7 main-protect/wf-shape-heuristic: daily-update.yml and national-update.yml are the only workflows on main (any
 # other file there could run with the environments and never meets daily-update's gate). national-update.yml is
-# allowed since 2026-11-20 (main-protect-invariant.md note): it names no environment and reads no secret, and its
-# push job writes national-data only, attested as national-update.yml, which daily-update's gate never accepts for
-# records-data (checked below). The contents API lists a folder in name order; any other order is NOT OK.
+# allowed since 2026-11-20 (main-protect-invariant.md note): it names only the request-counts environment and reads
+# only BUTTONDOWN_COUNTS_KEY, both in job counts (ADR 0016), and its push job writes national-data only, attested as
+# national-update.yml, which daily-update's gate never accepts for records-data (checked below). The contents API
+# lists a folder in name order; any other order is NOT OK.
 $wfs = $null
 for ($i = 1; $i -le $tries; $i++) {   # one read, or with -Main up to 10, 3 s apart, until one works (a sha never changes)
     $wfs = Lines "repos/$repo/contents/.github/workflows?ref=$wref" '.[] | [.name, .type] | @tsv'
@@ -418,24 +450,36 @@ $oldStep = 'Open and merge the data pull request'
 # lists are job names joined by commas. Comment lines and trailing comments are dropped.
 function WfShape($lines, [string]$gs) {   # $gs: the workflow's gate step name
     $r = [ordered]@{ top = ''; gate = @(); attw = @(); contw = @(); prw = @(); inl = @(); oldpr = @(); pn = ''
-        idw = @(); wr = @(); envs = @(); juses = @(); sec = @() }
+        idw = @(); wr = @(); envs = @(); juses = @(); sec = @(); cn = ''; cperm = @(); cuses = @(); ccache = @()
+        claunch = @() }
+    $rq = '"$ROOT" --out "$OUT" --requested "$ROOT/config/national/requested.yml" --'
     $inJobs = $false
     $job = ''
+    $pblk = ''
     foreach ($raw in $lines) {
         $ln = ([string]$raw).TrimEnd("`r")
         if ($ln -cmatch '^[ \t]*#') { continue }
         $ln = ($ln -creplace '[ \t]+#.*$', '') -creplace '[ \t]+$', ''
         if ($ln -cmatch '^[^ \t]') { $inJobs = ($ln -cmatch '^jobs:$') }
         if ($ln -cmatch '^permissions:') { $r.top = $ln }
-        if ($ln -cmatch '(^|[^A-Za-z0-9_])secrets([^A-Za-z0-9_]|$)') { if ($inJobs -and $job) { $r.sec += $job } else { $r.sec += 'top' } }
+        if ($ln -cmatch '(^|[^A-Za-z0-9_])secrets([^A-Za-z0-9_]|$)') {
+            $who = $(if ($inJobs -and $job) { $job } else { 'top' })
+            $what = $(if ($ln -ceq '          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}') { 'BUTTONDOWN_COUNTS_KEY' } else { 'other' })
+            $r.sec += ($who + ':' + $what)
+        }
         if (-not $inJobs) { continue }
-        if ($ln -cmatch '^  ([A-Za-z0-9_-]+):$') { $job = $Matches[1]; continue }
+        if ($ln -cmatch '^  ([A-Za-z0-9_-]+):$') { $job = $Matches[1]; $pblk = ''; continue }
+        if ($ln -cmatch '^    [A-Za-z0-9_-]+:') { $pblk = $(if ($ln -cmatch '^    permissions:$') { $job } else { '' }) }
+        if ($job -ceq 'counts' -and $pblk -ceq 'counts' -and $ln -cmatch '^      [A-Za-z0-9_-]+:') { $r.cperm += ($ln -creplace '[ \t]', '') }
+        if ($job -ceq 'counts' -and $ln -cmatch '^[ \t]+(- )?uses:[ \t]*(.*)$') { $r.cuses += ($Matches[2] -creplace '@.*$', '') }
+        if ($job -ceq 'counts' -and $ln -cmatch '^[ \t]+(- )?cache[A-Za-z0-9_-]*:') { $r.ccache += 'cache' }
+        if ($job -ceq 'counts' -and $ln -cmatch '^    needs:[ \t]*(.*)$') { $r.cn = $Matches[1] }
         if ($ln -cmatch '^[ \t]+attestations:[ \t]*write$') { $r.attw += $job }
         if ($ln -cmatch '^[ \t]+contents:[ \t]*write$') { $r.contw += $job }
         if ($ln -cmatch '^[ \t]+pull-requests:[ \t]*write$') { $r.prw += $job }
         if ($ln -cmatch '^[ \t]+id-token:[ \t]*write$') { $r.idw += $job }
         if ($ln -cmatch '^[ \t]+([A-Za-z0-9_-]+):[ \t]*.?write.?$') { $r.wr += ($job + ':' + $Matches[1]) }
-        if ($ln -cmatch '^    environment:') { $r.envs += $job }
+        if ($ln -cmatch '^    environment:[ \t]*(.*)$') { $r.envs += ($job + ':' + $Matches[1]) }
         if ($ln -cmatch '^    uses:') { $r.juses += $job }
         if ($ln -cmatch '^    permissions:[ \t]*[^ \t]' -and $ln -cnotmatch '^    permissions:[ \t]*[{][}]$') { $r.inl += $job }
         if ($ln -cmatch '^[ \t]+(- )?name:[ \t]*(.*)$') {
@@ -444,8 +488,12 @@ function WfShape($lines, [string]$gs) {   # $gs: the workflow's gate step name
             if ($n -ceq $oldStep) { $r.oldpr += $job }
         }
         if ($job -ceq 'push' -and $ln -cmatch '^    needs:[ \t]*(.*)$') { $r.pn = $Matches[1] }
+        if ($job -ceq 'counts' -and $ln -cmatch 'tools[.]national[.]request_counts import main') {
+            $r.claunch += $(if (([regex]::Matches($ln, '--requested')).Count -eq 1 -and $ln.Contains($rq)) { 'requested' } else { 'no-requested' })
+        }
     }
-    foreach ($k in @('gate', 'attw', 'contw', 'prw', 'inl', 'oldpr', 'idw', 'wr', 'envs', 'juses', 'sec')) { $r[$k] = ($r[$k] -join ',') }
+    foreach ($k in @('gate', 'attw', 'contw', 'prw', 'inl', 'oldpr', 'idw', 'wr', 'envs', 'juses', 'sec', 'cperm', 'cuses', 'ccache')) { $r[$k] = ($r[$k] -join ',') }
+    $r['claunch'] = ($r['claunch'] -join ',')
     return $r
 }
 $wfOk = $false
@@ -489,7 +537,8 @@ if (-not $wfnOk -or $wfn.Count -eq 0) { Unread "main's .github/workflows/nationa
     $nw = WfShape $wfn $natStep
     $ntop = $nw.top; $ng = $nw.gate; $naw = $nw.attw; $ncw = $nw.contw; $nidw = $nw.idw; $npw = $nw.prw
     $nip = $nw.inl; $nwr = $nw.wr; $nenv = $nw.envs; $nju = $nw.juses; $nsec = $nw.sec; $npn = $nw.pn
-    Write-Host "Main's national-update.yml: workflow '$ntop'; gate step in '$ng'; attestations: write in '$naw'; contents: write in '$ncw'; id-token: write in '$nidw'; pull-requests: write in '$npw'; inline job permissions in '$nip'; writes '$nwr'; environments in '$nenv'; reusable workflows in '$nju'; secrets in '$nsec'; push needs '$npn'"
+    $ncn = $nw.cn; $ncp = $nw.cperm; $ncu = $nw.cuses; $ncc = $nw.ccache
+    Write-Host "Main's national-update.yml: workflow '$ntop'; gate step in '$ng'; attestations: write in '$naw'; contents: write in '$ncw'; id-token: write in '$nidw'; pull-requests: write in '$npw'; inline job permissions in '$nip'; writes '$nwr'; environments in '$nenv'; reusable workflows in '$nju'; secrets in '$nsec'; push needs '$npn'; counts needs '$ncn'; counts permissions '$ncp'; counts actions '$ncu'; counts cache '$ncc'"
     if ($ntop -cne 'permissions: {}') { Problem "main's national-update.yml must set permissions: {} at the top (each job then names its own)" }
     if ($ng -cne 'gate') { Problem "main's national-update.yml must run the step '$natStep' in job gate, and only there (ADR 0013 decision 6)" }
     if ($naw -cne 'push') { Problem "in main's national-update.yml only job push may hold attestations: write (its attestations name national-update.yml, never accepted for records-data)" }
@@ -502,15 +551,28 @@ if (-not $wfnOk -or $wfn.Count -eq 0) { Unread "main's .github/workflows/nationa
         if (@('push:contents', 'push:id-token', 'push:attestations', 'report:issues') -cnotcontains $x) { $nbad += $x }
     }
     if ($nbad.Count -gt 0) { Problem ("in main's national-update.yml the only writes may be contents, id-token and attestations in job push and issues in job report, not '" + ($nbad -join ',') + "'") }
-    if ($nenv) { Problem "no job in main's national-update.yml may name an environment (only daily-update's gated jobs deploy or send)" }
+    if ($nenv -cne 'counts:request-counts') { Problem "in main's national-update.yml only job counts may name an environment, and only request-counts, once (ADR 0016; only daily-update's gated jobs deploy or send)" }
     if ($nju) { Problem "no job in main's national-update.yml may call a reusable workflow (a job-level uses:)" }
-    if ($nsec) { Problem "main's national-update.yml may read no secret" }
+    if ($nsec -cne 'counts:BUTTONDOWN_COUNTS_KEY') { Problem "main's national-update.yml may read exactly one secret, once: BUTTONDOWN_COUNTS_KEY, as the count step's BUTTONDOWN_API_KEY in job counts (ADR 0016)" }
     $npnl = ',' + ($npn -creplace '[\[\] ]', '') + ','
     if (-not $npnl.Contains(',gate,')) { Problem "job push in main's national-update.yml must need gate" }
+    if ($ncn -cne 'gate') { Problem "job counts in main's national-update.yml must need gate, and only gate" }
+    if ($ncp -cne 'contents:read') { Problem "job counts in main's national-update.yml must hold contents: read and no other permission" }
+    $ncbad = @()
+    foreach ($x in @($ncu -split ',' | Where-Object { $_ -ne '' })) {
+        if (@('actions/checkout', 'actions/setup-python', 'actions/upload-artifact') -cnotcontains $x) { $ncbad += $x }
+    }
+    if (-not $ncu -or $ncbad.Count -gt 0) { Problem ("job counts in main's national-update.yml may use only actions/checkout, actions/setup-python and actions/upload-artifact (no download-artifact, no cache), not '" + ($ncbad -join ',') + "'") }
+    if ($ncc) { Problem "job counts in main's national-update.yml may use no cache" }
+    # I-counts (architecture 13.14 row 8): every launch of the counts module passes --requested, once, as this run's own
+    # checkout's "$ROOT/config/national/requested.yml" (never N, national-data or an artifact).
+    $ncl = $nw.claunch
+    Write-Host "Main's national-update.yml counts launches: '$ncl'"
+    if (-not $ncl -or (',' + $ncl + ',').Contains(',no-requested,')) { Problem "every launch of tools.national.request_counts in job counts of main's national-update.yml must pass --requested `"`$ROOT/config/national/requested.yml`" once, right after --out `"`$OUT`" (I-counts, architecture 13.14)" }
 }
 # main-protect/nat-shape-heuristic-bypass: the regexes above can be fooled by YAML they do not model (other indents,
 # quoted keys, flow style), so the file itself is pinned: its blob sha on main must be the reviewed one.
-$natBlob = '7ce9473ded75de4dfabb7bac5c29a31655df9e9e'   # git hash-object .github/workflows/national-update.yml (a test keeps them equal)
+$natBlob = 'c68de95d0cb3b8e02e2d922646148d4e880a2a1c'   # git hash-object .github/workflows/national-update.yml (a test keeps them equal)
 $nsha = $null
 for ($i = 1; $i -le $tries; $i++) {
     $nsha = Lines "repos/$repo/contents/.github/workflows/national-update.yml?ref=$wref" '.sha'
@@ -523,9 +585,25 @@ if ($null -eq $nsha) { Unread "main's .github/workflows/national-update.yml blob
     Write-Host "Main's national-update.yml blob: $nshaShown (reviewed: $natBlob)"
     if ($nsha.Count -ne 1 -or $nsha[0] -cne $natBlob) { Problem "main's national-update.yml is not the reviewed one (blob $nshaShown, reviewed $natBlob): a changed national-update.yml needs a reviewed protect-main update (main-protect-invariant.md, I-wf)" }
 }
+# I-secret-reach (architecture 13.15, ADR 0017; us13-counts/secret-reach): daily-update.yml is pinned the same way, in
+# both modes. A line reader can't read YAML as GitHub does (security-us13-d2.md F1-F4: lone CR line breaks, dash-block
+# indents, case), so its secret reach is checked by tests/test_secret_reach.py on the pinned file, never here.
+$dailyBlob = '170037d63e121cfa227abcf65ba76bff0e1651ad'   # git hash-object .github/workflows/daily-update.yml (a test keeps them equal)
+$dsha = $null
+for ($i = 1; $i -le $tries; $i++) {
+    $dsha = Lines "repos/$repo/contents/.github/workflows/daily-update.yml?ref=$wref" '.sha'
+    if ($null -ne $dsha) { break }
+    if ($i -lt $tries) { Start-Sleep -Seconds 3 }
+}
+if ($null -eq $dsha) { Unread "main's .github/workflows/daily-update.yml blob sha" } else {
+    $dshaText = ($dsha -join ',')
+    $dshaShown = $(if ($dshaText) { $dshaText } else { 'none' })
+    Write-Host "Main's daily-update.yml blob: $dshaShown (reviewed: $dailyBlob)"
+    if ($dsha.Count -ne 1 -or $dsha[0] -cne $dailyBlob) { Problem "main's daily-update.yml is not the reviewed one (blob $dshaShown, reviewed $dailyBlob): a changed daily-update.yml needs its pin moved in a reviewed PR (architecture 13.15, ADR 0017); if main has not changed, pull main and run this again" }
+}
 
 if ($script:problems -eq 0) {
-    Write-Host "OK: main is protected (R1'', R-D, R-T as written, R2 off, auto-merge off, $owner the only writer, both environments main only)."
+    Write-Host "OK: main is protected (R1'', R-D, R-T as written, R2 off, auto-merge off, $owner the only writer, all three environments main only, one environment secret for the counts)."
     exit 0
 }
 Write-Host "NOT OK: $($script:problems) problem(s) above. Run this from Brian's PC, signed in as $owner. Send this output to the team."

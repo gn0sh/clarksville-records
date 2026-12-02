@@ -48,7 +48,9 @@ def digest_site(tmp_path_factory, monkeypatch_module):
     real = analytics.settings
     monkeypatch_module.setattr(analytics, "settings", lambda cfg=None, target="pages", fixture=False:
                                real(cfg, target=target, fixture=False))
-    monkeypatch_module.setitem(config.SITE, "national", {"enabled": True})
+    # the shipped block with the switch on: share_url (B-US13-3) must ride along or the card has no share button
+    monkeypatch_module.setitem(config.SITE, "national", {**config.SITE.get("national", {}), "enabled": True,
+                                                         "share_url": "https://daylight.gnoshcodes.com/digest/"})
     build_mod.build(FIXTURE, out, internal=True, seats_path=ROOT / "site" / "fixtures" / "seats.sample.yml",
                     districts_path=ROOT / "site" / "fixtures" / "districts.sample.json", target="pages",
                     today=date(2026, 11, 19))

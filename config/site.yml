@@ -6,8 +6,11 @@ site_place: Clarksville-Montgomery County   # name plate line under the name, on
 site_timezone: America/Chicago   # the zone of the header's date line on every page (static/sky.js)
 # Daylight Digest, the national pages under digest/ (ADR 0013, docs/architecture/daylight-national.md): on since the
 # release task R1 (a production deploy: Brian's OK; runbook docs/ops/digest-switch-on.md). Off, the build is
-# byte-identical to one without the feature; turning it off again is this one line back to false, by a reviewed PR.
-national: {enabled: true}
+# byte-identical to one without the feature; turning it off again is `enabled` back to false, by a reviewed PR.
+# share_url (US13, architecture 13.9): the address the share button gives; https on daylight.gnoshcodes.com or
+# daylightdigest.org only, no query. Switch it to https://daylightdigest.org/ once that forwarding answers a 301 over
+# https (task O-US13).
+national: {enabled: true, share_url: "https://daylight.gnoshcodes.com/digest/"}
 # The collectors' manifests (first_fetched_at by url and sha256). Every fetch day a page prints is the site_timezone
 # day of that instant; a source with no row shows its stored UTC day labelled "(UTC day)" (docs/architecture/local-dates.md).
 fetch_manifests:

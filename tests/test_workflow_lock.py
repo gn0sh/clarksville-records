@@ -45,6 +45,13 @@ ALLOWED_SECRETS = [
      "${{ secrets.MORNING_NOTE_CANARY_IDS }}"),
 ]
 
+# ADR 0016 (architecture 13.7; protect-main pins it too): national-update.yml's one secret, the read-only counts key,
+# in the count step's env only
+NATIONAL_SECRETS = [
+    ("counts", "Count the requests (read-only key)", "env", "BUTTONDOWN_API_KEY",
+     "${{ secrets.BUTTONDOWN_COUNTS_KEY }}"),
+]
+
 
 def _secret_uses(wf) -> list:
     out = []
@@ -727,7 +734,8 @@ def test_no_untrusted_triggers_and_no_echoed_credentials(path):
     banned = {"pull_request_target", "workflow_run", "pull_request", "issue_comment", "issues"}
     assert not set(on) & banned, sorted(set(on) & banned)
     assert not [t for t in on if str(t).startswith(("discussion", "pull_request_review"))], list(on)
-    assert _secret_uses(wf) == (ALLOWED_SECRETS if path.name == "daily-update.yml" else [])
+    assert _secret_uses(wf) == {"daily-update.yml": ALLOWED_SECRETS, "national-update.yml": NATIONAL_SECRETS}.get(
+        path.name, [])
     for line in text.splitlines():
         s = line.strip()
         if s.startswith(("echo", "printf", "run: echo", "run: printf")):

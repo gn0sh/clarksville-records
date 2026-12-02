@@ -32,3 +32,20 @@ then the live deliver logic against the tests' in-memory provider (`qa/fake_prov
 made-up subscribers. No network, no secret. One line per day: `SENT-WOULD n edition(s), m entries`,
 `NOTHING NEW (quiet|backfill|unselectable)` or `FAIL <stage>: <error>`; any FAIL exits 1 and blocks the merge. Other days:
 `--date YYYY-MM-DD` (repeatable); keep the sites and plans to read: `--keep <empty folder>`.
+
+## Workflow pins (I-secret-reach, architecture 13.15, ADR 0017)
+
+`scripts/protect-main.sh` and `scripts/protect-main.ps1` pin the blob sha of both workflow files on `main`
+(`daily_blob` / `$dailyBlob`, `nat_blob` / `$natBlob`). Any pull request that edits
+`.github/workflows/daily-update.yml` or `national-update.yml`, from any thread, moves that file's pin in both twins
+in the same pull request to the output of `git hash-object .github/workflows/<file>`, and pastes:
+
+    python -m pytest -q tests/test_protect_main.py tests/test_secret_reach.py tests/test_workflow_lock.py
+
+`tests/test_secret_reach.py` checks with PyYAML that only `national-update.yml`'s `counts` job can reach the counts
+key. A diff that touches `environment`, `secrets`, a job-level `uses:`, `on:` or `permissions` also goes to security-engineer.
+
+No pre-merge CI runs `tests/test_secret_reach.py`, and the pin only detects after the fact. So for any diff under
+`.github/workflows/`, the code-reviewer or security-engineer runs `python -m pytest -q tests/test_secret_reach.py`
+themselves at the PR head sha (their own run, not the author's pasted output), and `protect-main -Check` runs right
+after the merge (`us13-ci/pin-after-the-fact`).

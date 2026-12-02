@@ -979,3 +979,41 @@ def test_the_run_time_budget_counts_the_round_trip():
         assert "round trip" in text and "about 23" in text
     assert "x 0.2 s = about 11 minutes" not in src and "x 0.2 s = about 11 minutes, inside" not in site
 
+
+
+# ------------------------------------------------------------------------------- US13 counts job (B-US13-1)
+def test_min_interval_slows_the_pace_and_never_speeds_it_up():
+    clock = [100.0]
+    sleeps = []
+    http = FakeHTTP([{"id": f"s{i}", "type": "regular", "metadata": {}} for i in range(2)], page_size=2)
+    c = bd.Buttondown(KEY, opener=http, sleep=sleeps.append, monotonic=lambda: clock[0], min_interval=0.5)
+    c.subscribers()
+    assert len(http.requests) == 3 and sleeps == [pytest.approx(0.5)] * 2
+    for bad in (0, 0.1, bd.MIN_INTERVAL - 0.01, 61, True, "0.5", float("nan")):
+        with pytest.raises(ValueError):
+            bd.Buttondown(KEY, opener=http, min_interval=bad)
+
+
+@pytest.mark.parametrize("path", ["/newsletters", "/emails"])
+@pytest.mark.parametrize("status", [200, 401, 403, 404, 500])
+def test_scope_status_is_one_get_and_never_reads_the_body(status, path):
+    """newsletters_status and emails_status (us13-counts/key-scope-unenforced, security L1)."""
+    class Unreadable(Resp):
+        def read(self, n=-1):
+            raise AssertionError("the body was read")
+    http = FakeHTTP(faults={("GET", path): [Unreadable(status, {"detail": "person1@example.com"})]})
+    c = client(http, read_only=True)
+    assert (c.newsletters_status if path == "/newsletters" else c.emails_status)() == status
+    assert [(m, u) for m, u, *_ in http.requests] == [("GET", f"{BASE}{path}")]
+
+
+@pytest.mark.parametrize("path", ["/newsletters", "/emails"])
+def test_scope_status_obeys_429_and_connection_errors_fail_closed(path):
+    http = FakeHTTP(faults={("GET", path): [Resp(429, {}, headers={"Retry-After": "3"}), OSError("x")]})
+    c = client(http)
+    call = c.newsletters_status if path == "/newsletters" else c.emails_status
+    with pytest.raises(deliver.RateLimited):
+        call()
+    with pytest.raises(deliver.ProviderError) as e:
+        call()
+    assert str(e.value) == f"GET {path}: the connection failed"

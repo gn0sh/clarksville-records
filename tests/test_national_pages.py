@@ -43,7 +43,8 @@ def _build(out: Path, national) -> Path:
         if national == "absent":
             config.SITE.pop("national", None)
         else:
-            config.SITE["national"] = {"enabled": national}
+            # the shipped block with the switch set: share_url (B-US13-3) rides along, as config/site.yml has it
+            config.SITE["national"] = {**(saved if isinstance(saved, dict) else {}), "enabled": national}
         build_mod.build(FIXTURE, out, internal=True, seats_path=FIXTURE_SEATS, districts_path=FIXTURE_DISTRICTS,
                         target="pages", today=date(2026, 11, 19))
     finally:
@@ -79,7 +80,7 @@ def loaded():
 def test_shipped_switch_is_on():
     """Release task R1 (docs/ops/digest-switch-on.md): the shipped config turns the national pages on. Off is still
     tested below (the `sites` builds patch the switch both ways)."""
-    assert config.SITE["national"] == {"enabled": True}
+    assert config.SITE["national"] == {"enabled": True, "share_url": "https://daylight.gnoshcodes.com/digest/"}
     assert npg.enabled() is True
 
 
@@ -518,6 +519,56 @@ def test_entry_page_embeds_the_page_directory_and_strings(sites, loaded, page_la
     assert {k: cfg[k] for k in npg.LINK_KEYS} == npg.load_links()
     form = re.search(r'<form class="addr-form" id="digest-form" hidden>(.*?)</form>', html, re.S).group(1)
     assert " name=" not in form and "action=" not in form
+    # "Tell your neighbors" shares the Digest page's plain address from config, never the page's own location
+    assert cfg["share_url"] == npg.share_url() == config.SITE["national"]["share_url"]
+
+
+def nshare(url):
+    return {"national": {"enabled": True, "share_url": url}}
+
+
+def test_share_url_is_the_configured_address_or_none():
+    """The share address is config/site.yml national.share_url (B-US13-3, architecture 13.9): absolute https on an
+    allowed host (SHARE_HOSTS), no query, fragment, user or port. Left out: None and the script draws no share button.
+    Anything else stops the build (code review 5c25333, us13-share/host-allowlist)."""
+    assert npg.share_url(nshare("https://daylight.gnoshcodes.com/digest/")) == "https://daylight.gnoshcodes.com/digest/"
+    assert npg.share_url(nshare("https://daylightdigest.org/")) == "https://daylightdigest.org/"
+    assert npg.share_url({}) is None and npg.share_url({"national": {"enabled": True}}) is None
+    for foreign in ("https://example.org/", "https://example.org/records/", "https://daylight.gnoshcodes.com.evil.test/",
+                    "https://evil-daylightdigest.org/", "https://sub.daylightdigest.org/"):
+        with pytest.raises(npg.NationalBuildError):
+            npg.share_url(nshare(foreign))
+    for bad in (None, "", "https://daylight.gnoshcodes.com", "http://daylight.gnoshcodes.com/",
+                "https://daylight.gnoshcodes.com/?x=1/", "https://daylight.gnoshcodes.com/#a/",
+                "https://u:p@daylight.gnoshcodes.com/", "https://daylight.gnoshcodes.com:8443/", 5):
+        with pytest.raises(npg.NationalBuildError):
+            npg.share_url(nshare(bad))
+
+
+def test_share_url_matches_the_script_rule():
+    """Every address share_url returns is one national.js SHARE_RE accepts, and the Python rule is the script's
+    (us13-share/py-js-rule-drift): an uppercase host or a `_` or `.` in the path is refused by both."""
+    js = re.search(r'var SHARE_RE = /(.+)/;', (ROOT / "site" / "static" / "national.js").read_text(encoding="utf-8"))
+    assert js and js.group(1).replace("\\/", "/") == "^" + npg.SHARE_RE.pattern + "$"
+    for bad in ("https://Daylight.gnoshcodes.com/", "https://daylight.gnoshcodes.com/a_b/",
+                "https://daylight.gnoshcodes.com/a.b/", "https://daylight.gnoshcodes.com/A/"):
+        with pytest.raises(npg.NationalBuildError):
+            npg.share_url(nshare(bad))
+    assert npg.SHARE_RE.fullmatch(npg.share_url())
+
+
+def test_build_embeds_the_share_url_of_the_site_it_is_given(tmp_path):
+    """build_national reads the share address from the `site` it is given (its cfg), not config.SITE
+    (us13-share/site-param)."""
+    site = _SITE_CTX()
+    site["cfg"] = {**site["cfg"], "national": {"enabled": True, "share_url": "https://daylightdigest.org/"}}
+    out = tmp_path / "site"
+    out.mkdir()
+    npg.run(out, build_mod.make_env(), site, councils={"city": ({}, [])}, county_agendas=None,
+            built_day=date(2026, 11, 19), counter=None, fixture=True)
+    html = (out / "digest" / "index.html").read_text(encoding="utf-8")
+    cfg = json.loads(re.search(r'<script type="application/json" id="digest-config">(.*?)</script>', html, re.S).group(1))
+    assert cfg["share_url"] == "https://daylightdigest.org/"
 
 
 def test_links_file_keys_are_optional_and_checked(tmp_path):
@@ -657,6 +708,20 @@ def test_how_page_exists_only_with_the_switch_on_and_lists_the_three_keys(sites)
     assert "Visits to Daylight Digest pages" not in html
     for rel in ("digest/index.html", "digest/covered.html"):
         assert 'href="how.html"' in sites["on"][rel].decode(), rel
+
+
+def test_disclosure_labels_are_on_their_pages(sites, page_labels):
+    """us13-counts/disclosure-copy: the 5-request threshold is said on the How it works page (how.requests-3) and
+    shipped to the form script (form.counts); neither promises coverage."""
+    how = sites["on"]["digest/how.html"].decode()
+    assert "Once a government has 5 or more requests and we have checked its name" in how
+    assert "Smaller numbers are never shown" in how and "Requests are not checked" in how
+    assert 'href="covered.html">What we cover</a>' in how
+    index = sites["on"]["digest/index.html"].decode()
+    assert "Once a government has 5 or more requests and we have checked its name" in index   # embedded for national.js
+    for k in ("form.counts", "how.requests-3"):
+        assert not re.search(r"\b(will|promise|guarantee)\b", page_labels[k], re.I), k
+        assert "confirmed" not in page_labels[k], k          # us13-counts/disclosure-copy (L3): exactly true
 
 
 def test_how_page_describes_the_counter_only_while_it_is_on(loaded, page_labels, tmp_path):
@@ -960,6 +1025,30 @@ def test_a_covered_entry_without_a_feed_source_is_refused_at_load(loaded, page_l
     assert states == {COUNCIL_ID: npg.BUILT, COUNTY_ID: npg.ADAPTER_ERROR}
     assert feeds[COUNTY_ID] == npg.ncopy.stale_feed(odd.get(COUNTY_ID))
     npg.check_load(directory, flags, labels, page_labels)          # the shipped directory passes
+
+
+@pytest.mark.parametrize("key,text", [
+    ("covered.most-asof", "Counts as of today."),                   # the field dropped
+    ("covered.most-asof", "Counts as of {date} ({month})."),        # a field added
+    ("covered.most-asof", "Counts as of {day}."),                   # the wrong field
+    ("covered.added-opened", "Opened recently"),
+    ("covered.added-opened", "Opened {month} {date}"),
+    ("covered.added-opened", "Opened {month} and {month}"),         # the one field twice
+    ("covered.most-row-count", "many requests"),
+    ("covered.most-row-count", "{n} requests as of {date}"),
+    ("covered.most-row-count", "{count} requests"),
+])
+def test_a_data_triggered_label_with_the_wrong_fields_fails_at_load(loaded, page_labels, key, text):
+    """us13-page/label-fields-at-load: a page-labels edit that drops, adds or renames the one field of a label filled
+    only once counts or an opened month exist fails in the load phase, not first on a build with data."""
+    directory, flags, labels = loaded
+    with pytest.raises(npg.NationalBuildError, match=re.escape(key)):
+        npg.check_load(directory, flags, labels, dict(page_labels, **{key: text}))
+
+
+def test_the_shipped_data_triggered_labels_hold_their_one_field(page_labels):
+    for key, field_name in npg.LABEL_FIELDS.items():
+        assert npg.FIELD_RE.findall(page_labels[key]) == [field_name], key
 
 
 SALEM_LEGISTAR = {"gov": "place-4164900", "body_name": "Salem City Council", "state": "OR", "status": "covered",
@@ -1364,7 +1453,8 @@ WARM_COPY = {
     "index.step-2": "City or town, county, township and school district, each marked covered, not covered yet or "
                     "can't cover.",
     "index.step-3-h": "See what's coming up.",
-    "index.step-3": "Their next meetings and agendas, in their own words, linked to the official document where we cover them.",
+    "index.step-3": "Their next meetings and agendas, in their own words, linked to the official document where "
+                    "we cover them.",
     "index.why-h": "Why look?",
     "index.why-1": "Meetings like these are where streets, schools and local taxes get decided. The "
                    "agendas are public records, and most meetings are open to anyone who walks in.",

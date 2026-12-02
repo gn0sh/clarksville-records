@@ -41,7 +41,9 @@ official record only, what their own governments will take up next, and tells th
   M5 is not part of it.
 - No votes for any body outside Clarksville and Montgomery County unless checked against that body's minutes.
 - No AI-written text about named officials, anywhere. No AI text in M1 at all.
-- No scores, rankings, commentary, endorsements, campaign links, comments or user accounts.
+- No scores, rankings of officials or of any government's performance, commentary, endorsements, campaign links,
+  comments or user accounts. Exception (Brian, 2026-12-01): governments may be ordered by public request count on the
+  "Most requested" list (US13); R2 neutrality still applies.
 - No lists of named officials, no officials' personal contacts, no bulk scraping of contacts.
 - No state or federal bodies (Census returns congressional and state districts; we ignore them).
 - No special districts (water, fire, transit): the Census geocoder does not return them.
@@ -202,9 +204,11 @@ As a resident whose body isn't covered, I want to ask for it and be told if it o
   we'll email you once. Your request also tells us people want it." Neither promises a date. A form that mixes both
   kinds shows both labels.
 - AC5.3 A requester gets only the confirmation email and, if the body opens, one "it's open" email sent after Brian
-  OKs that send. They never get the morning note or the weekly note unless they sign up for it.
+  OKs that send. They never get the morning note or the weekly note unless they sign up for it. That one email ends
+  with one share sentence, e.g. "Know someone nearby who'd want this? Send them daylightdigest.org." (plain address,
+  no tracking). Still exactly one email.
 - AC5.4 The team can see confirmed requests per body (an internal report, kept out of the repo, with no emails in
-  it). Counts are not shown publicly (open question 5).
+  it). Public counts are limited to the US13 "Most requested" list (5 or more confirmed requests; open question 5).
 - AC5.5 A person can request any number of bodies; a repeat request for the same body adds no second count.
 - AC5.6 M1 includes a one-tap anonymous "just count me" counter beside the email request, for people who won't give an
   email (the focus group's skeptic and retiree would not). It sends only the body ID (no address, email or device ID),
@@ -284,7 +288,43 @@ whether to use it.
 - AC12.3 The page lists Can't cover bodies with reason and official agenda link, and says in one line how a body
   gets added (requests, then "our owner approves", never a person's name), with no promised dates.
 
+### US13. Spread the word (amendment, Brian's decisions of 2026-12-01; ships as one batch)
+(Numbered US13 because US7 is the weekly email.) As a resident who wants my area covered, I want to tell neighbors and
+see where demand stands, so that more people ask and we can carry my area. Brian: "we go where the demand is"; never a
+promise of coverage for any number of requests, and no dates.
+- AC13.1 Not covered yet and Can't cover cards show a "Tell your neighbors" button only after the person has
+  requested by email or tapped "just count me" for that body (on this device; it stays on later visits while the request is remembered). Before that it is not in the page.
+- AC13.2 Tapping it opens the device share sheet (Web Share API) where the browser has one, otherwise copies the link
+  to the clipboard and shows the fixed line "Link copied." Both paths work with no account and no cookie.
+- AC13.3 The shared link is the plain Digest address from `national.share_url` only (today
+  `https://daylight.gnoshcodes.com/digest/`; `https://daylightdigest.org/` once its forwarding passes the 13.9 checks,
+  task O-US13): no query string, tracking parameter, body ID or person ID (check the shared URL and the network log).
+  The share text is one fixed label (`share.text`) with no promise and no date; it fills in only the body's public
+  Census name from the card, which the person chose to share (manager decision 2026-12-02; `share.text-plain` is the
+  fallback when no name is available). Share taps are not counted or logged anywhere.
+- AC13.4 The What we cover page has a "Most requested" list: governments ordered by confirmed email requests, highest
+  first, ties by state then name (the one allowed ordering by request count; see Non-goals). Each row shows the
+  government, its status and the count as a number.
+- AC13.5 A government appears on the list only at 5 or more confirmed email requests. Below 5 no count or row exists
+  in the page, the JSON or the page source (a count of 1 or 2 in a small place can point at a person).
+- AC13.6 "Just count me" taps are not in the public number and not shown on the page (A21).
+- AC13.7 The list carries the fixed line "A spot on this list is not a promise. Some places we can't read, and we
+  promise no dates." and "Counts as of <date>", the date they were taken. The page never calls requesters verified
+  or real people; counts are advisory (anyone can tag a known email; security finding 2).
+- AC13.8 Counts reach the site with no email address, and nothing but body ID and count leaves the request system.
+  The architect picks the mechanism and where the Buttondown key lives; today it is used only on Brian's PC
+  (`tools/national/request_report.py`) and by the sender in the morning-note Actions environment. Clarksville's
+  morning-note sending is unchanged (US8).
+- AC13.9 What we cover also has an "Added because you asked" list: each government opened after requests, with the
+  month it opened (no day, no count, no promise). It is empty-state honest: "None yet." until one opens.
+- AC13.10 Neutrality (R2): rows use the same layout and fields for every government; no scores, no commentary, no
+  ranking of officials or performance. Marketing stays off until the January 2027 formal launch, then starts near
+  Clarksville and goes national only after the first government opened because people asked (not on this page).
+
 ## Milestones
+- **Amendment batch (US13, AC5.3 share line):** Share button, Most requested, Added because you asked and the
+  "it's open" share sentence ship together in one batched deploy before the January 2027 launch. Brian's OK is
+  required (hard stop 1).
 - **M1: demand capture and a thin slice on real data, no new collection.** "What we cover" (US12) and address lookup
   (US1) → body list with honest statuses (US2), Clarksville City Council and Montgomery County Commission Covered
   (already collected, real) and CMCSS Can't cover → "Request it" by email, plus the anonymous "just count me"
@@ -377,6 +417,11 @@ about officials); public request counts; special districts; Spanish; Android.
   trims a Census NAME itself: a unit whose `BASENAME` is missing, holds no letter ("5" for "District 5") or is not
   part of its NAME gets `lookup.greet-none`; a county is named in full by its NAME. The name is drawn in the page
   only, never in a URL, title, cookie or storage.
+- A21. US13 (Brian's decisions, 2026-12-01). Anonymous "just count me" taps are repeatable and unverifiable (A14), so
+  they stay out of the public number and are not shown at all (recommended; reversible later as a separate, labeled
+  column). The 5-request floor is the PM's privacy default; confirmed email requests are advisory, not verified
+  people. The Share button's "requested or counted" state is kept in the page only (no cookie or storage beyond
+  the visit) unless the designer shows a need. Share text wording comes from the ux-designer as one fixed label.
 
 ## Open questions (recommended answers are the defaults)
 1. Front door: does the national address page replace Clarksville's front page? **Default: no. New page, linked from
@@ -386,7 +431,8 @@ about officials); public request counts; special districts; Spanish; Android.
 3. Weekly send day? **Default: Monday, early morning Central time.**
 4. When does a body open, or get the letter? **Default: on a supported platform, 3 or more confirmed requests, then
    Brian's typed OK.**
-5. Show request counts publicly? **Default: no, internal only.**
+5. Show request counts publicly? **ANSWERED 2026-12-01 (Brian, 10:17 PM CT): yes.** A public "Most requested"
+   list with counts (US13), at 5 or more confirmed requests per government.
 6. Email when nothing is coming up? **Default: send it with the "No meetings posted" line, so silence never looks
    like a fault.**
 7. Wave 1 batch size after Salem? **Default: up to 10 Legistar bodies, chosen by requests, in one OK card.**

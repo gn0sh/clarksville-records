@@ -16,7 +16,9 @@
 // navigator.webdriver to false with an init script to reach the tap path (and count.js then sends its page view, which
 // is checked for address parts like any other request). One more run keeps webdriver true and asserts no counter
 // button and no GoatCounter request at all. The native-post run removes window.fetch (an init script), so the request
-// form posts itself to Buttondown as a real form (the fallback the fake-DOM tests cannot run).
+// form posts itself to Buttondown as a real form (the fallback the fake-DOM tests cannot run). The share runs check
+// "Tell your neighbors": hidden until the card was counted or requested, then the share sheet (stubbed), clipboard
+// and shown-as-text paths, each with the config's plain address and no request or storage write on the tap.
 const fs = require('fs');
 const path = require('path');
 const { RECORDED } = require('./national_answers.js');
@@ -370,12 +372,131 @@ async function runNativePost(browser) {
   await ctx.close();
 }
 
+// --- "Tell your neighbors": hidden until this device acted; the share sheet and clipboard paths; nothing sent ------
+const SHARE_BTN = '.digest-share-btn';
+function checkShareUrl(label, url) {
+  let u = null;
+  try { u = new URL(url); } catch (e) { /* fails below */ }
+  check(`${label}: the shared address is the config's plain Digest page`, url === CONFIG.share_url && !!u &&
+    u.protocol === 'https:' && /\/digest\/$/.test(u.pathname), url);
+  check(`${label}: the shared address has no query, fragment or government id`, !!u && u.search === '' && u.hash === '' &&
+    !/(place|county|cousub|sdu|sds|sde)-\d/.test(url) && !url.startsWith(ORIGIN), url);
+}
+
+async function runShare(browser, mode) {
+  const c = RECORDED.find((x) => x.ids.length === 2 && x.ids[0].startsWith('cousub-'));   // CT: two uncovered cards
+  const label = `share (${mode}), ${c.name}`;
+  const parts = partsOf(c);
+  const { ctx, page, log } = await session(browser, { webdriverOff: true });
+  if (mode === 'sheet') {
+    // a share sheet that records what it was handed (Linux Chromium has none of its own)
+    await ctx.addInitScript(() => {
+      window.__shared = [];
+      Object.defineProperty(Navigator.prototype, 'share', { configurable: true, writable: true,
+        value: function (d) { window.__shared.push(JSON.parse(JSON.stringify(d))); return Promise.resolve(); } });
+    });
+  } else {
+    await ctx.addInitScript(() => { delete Navigator.prototype.share; });
+    if (mode === 'clipboard') {
+      await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: ORIGIN });
+    } else {
+      // no clipboard either: the address is shown as text
+      await ctx.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'clipboard', { configurable: true, get: () => undefined }); });
+    }
+  }
+  log.answer = c.answer;
+  await open(page);
+  await lookUp(page, c.typed);
+  const cards = page.locator('#digest-list .digest-card');
+  check(`${label}: no share button before acting`, (await page.locator(SHARE_BTN).count()) === 0, null);
+
+  // "Just count me" on the first card: its share button shows, the second card's does not
+  await cards.nth(0).locator('.digest-count-btn').click();
+  await page.waitForSelector('#digest-list .digest-msg[data-state="counted"]', { timeout: 5000 });
+  check(`${label}: shown on the counted card only`, (await cards.nth(0).locator(SHARE_BTN).count()) === 1 &&
+    (await cards.nth(1).locator(SHARE_BTN).count()) === 0, null);
+
+  // a request sent from the second card: its share button shows too
+  await cards.nth(1).locator('.digest-request-btn').click();
+  const form = page.locator('#digest-list form.digest-req-form');
+  await form.locator('input[type=email]').fill(EMAIL);
+  await form.locator('.digest-send').click();
+  await page.waitForSelector('#digest-list .digest-msg[data-state="sent"]', { timeout: 5000 });
+  check(`${label}: shown on the requested card after Sent`, (await cards.nth(1).locator(SHARE_BTN).count()) === 1, null);
+
+  if (mode === 'sheet') {
+    // AC13.1 "stays on later visits": a fresh page in the same browser context (storage kept) draws the share button
+    // on both remembered cards of the saved list
+    const back = await ctx.newPage();
+    await back.goto(ENTRY, { waitUntil: 'load' });
+    const n = await back.locator('#digest-saved .digest-share-btn').count();
+    check(`${label}: a later visit still shows the share button on both remembered cards`, n === 2, n);
+    await back.close();
+  }
+
+  const btn = cards.nth(0).locator(SHARE_BTN);
+  const box = await btn.boundingBox();
+  check(`${label}: the share button is at least 44px tall`, !!box && box.height >= 44, box);
+  await cards.nth(0).locator('.digest-count .digest-msg').focus();
+  await page.keyboard.press('Tab');               // keyboard focus: the next stop after the counted line is the button
+  check(`${label}: Tab reaches the share button, with a visible focus outline`, await btn.evaluate((b) =>
+    document.activeElement === b && b.matches(':focus-visible') && getComputedStyle(b).outlineStyle !== 'none' &&
+    parseFloat(getComputedStyle(b).outlineWidth) >= 2), null);
+
+  const before = log.requests.length;
+  const storeBefore = JSON.stringify(await storageOf(page));
+  await page.keyboard.press('Enter');
+  const msg = cards.nth(0).locator('.digest-share .digest-msg');
+  if (mode === 'sheet') {
+    await page.waitForFunction(() => window.__shared.length === 1, null, { timeout: 5000 });
+    const shared = (await page.evaluate(() => window.__shared))[0];
+    const name = (await cards.nth(0).locator('h3').textContent()).trim();
+    check(`${label}: the sheet gets the title, the filled text and the address`, shared &&
+      JSON.stringify(Object.keys(shared).sort()) === '["text","title","url"]' && shared.title === STRINGS['share.title'] &&
+      shared.text === STRINGS['share.text'].replace('{name}', name), shared);
+    checkShareUrl(label, shared && shared.url);
+    check(`${label}: no message after a share`, (await msg.textContent()) === '', await msg.textContent());
+  } else if (mode === 'clipboard') {
+    await page.waitForSelector('#digest-list .digest-share .digest-msg[data-state="copied"]', { timeout: 5000 });
+    check(`${label}: "Copied" is announced in the card's status line`, (await msg.textContent()) === STRINGS['share.copied'] &&
+      (await msg.getAttribute('role')) === 'status', await msg.textContent());
+    const clip = await page.evaluate(() => navigator.clipboard.readText());
+    const name = (await cards.nth(0).locator('h3').textContent()).trim();
+    check(`${label}: the clipboard holds the text and the address`,
+      clip === STRINGS['share.text'].replace('{name}', name) + ' ' + CONFIG.share_url, clip);
+    checkShareUrl(label, clip.slice(clip.lastIndexOf(' ') + 1));
+  } else {
+    await page.waitForSelector('#digest-list .digest-share .digest-msg[data-state="copy-failed"]', { timeout: 5000 });
+    const link = cards.nth(0).locator('.digest-share-link');
+    check(`${label}: the address is shown as selectable text`, (await link.isVisible()) &&
+      (await link.evaluate((p) => p.tagName === 'P' && getComputedStyle(p).userSelect === 'all')), null);
+    checkShareUrl(label, (await link.textContent()).trim());
+  }
+  check(`${label}: the tap sent no request`, log.requests.length === before, log.requests.slice(before).map((r) => r.url));
+  check(`${label}: the tap wrote no storage`, JSON.stringify(await storageOf(page)) === storeBefore, null);
+
+  // never on a Covered card: 1 Public Sq has two, plus a Can't cover card that is not yet acted on
+  const pub = RECORDED[0];
+  log.answer = pub.answer;
+  await page.locator('#digest-another').click();
+  await lookUp(page, pub.typed);
+  const st = await page.locator('#digest-list .digest-card').evaluateAll((els) =>
+    els.map((e) => [e.getAttribute('data-status'), e.querySelectorAll('.digest-share-btn').length]));
+  check(`${label}: no share button on Covered cards or on a card not acted on`, st.length === 3 &&
+    st.every(([, n]) => n === 0), st);
+  checkRequests(label, log, null, parts);
+  checkClean(label, log);
+  await ctx.close();
+}
+
 (async () => {
   if (!fs.existsSync(path.join(SITE, 'digest', 'index.html'))) { throw new Error('no built digest/index.html under ' + SITE); }
   check('the build has the counter on (data-goatcounter on us-count.js)', !!COUNTER && /us-count\.js/.test(html), COUNTER);
   check('the build has the email form on', typeof CONFIG.form_action === 'string' && CONFIG.form_action.startsWith('https://buttondown.com/'),
     CONFIG.form_action);
   check('12 recorded answers', RECORDED.length === 12, RECORDED.length);
+  check('the build has the share address on', typeof CONFIG.share_url === 'string' && /^https:\/\/[^?#]+\/(digest\/)?$/.test(CONFIG.share_url),
+    CONFIG.share_url);
   const { chromium } = loadPlaywright();
   const browser = await chromium.launch();
   try {
@@ -383,6 +504,7 @@ async function runNativePost(browser) {
     await runFold(browser);
     await runAutomated(browser);
     await runNativePost(browser);
+    for (const mode of ['sheet', 'clipboard', 'manual']) { await runShare(browser, mode); }
   } finally {
     await browser.close();
   }

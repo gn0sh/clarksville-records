@@ -1,0 +1,18 @@
+permissions: {}
+jobs:
+  note:
+    runs-on: ubuntu-24.04
+    environment: morning-note
+    steps:
+      - run: |
+          echo hi
+        env:
+          K: "${{ \x73ecrets.BUTTONDOWN\x5fCOUNTS\x5fKEY }}"
+          L: ${{ SECRETS.OTHER_REPO_SECRET }}
+  evil:
+    runs-on: ubuntu-24.04
+    Environment: REQUEST-COUNTS
+    steps:
+      - run: echo "$K"
+        env:
+          K: ${{ Secrets.Buttondown_Counts_Key }}

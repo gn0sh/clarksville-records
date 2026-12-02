@@ -45,6 +45,7 @@ existing pages changes (see 7a for what "byte-identical" means with the switch o
 | Counter script | `site/static/us-count.js` (digest pages only) | The anonymous "Just count me" event; exposes `window.DaylightCount` | M1 |
 | Header variant | `site/templates/_header.html.j2` (one switch) + `qa/site_checks.py` (two checks) | The digest plate and date line; scoped checks (7a) | M1 |
 | Request report | `tools/national/request_report.py` | Counts `req-<id>` tags from Buttondown's API; runs on Brian's PC with his key, never in Actions | M1 |
+| Request counts | `tools/national/request_counts.py`, job `counts` in `national-update.yml` (environment `request-counts`) | Daily: confirmed `req-` counts at 5 or more, ids and counts only, to `national-data` `data/national/requests.json` (section 13) | US13 |
 | Clarksville adapter | inside `sitegen/national.py` | Clarksville council and county commission meetings -> the feed shape | M1 |
 | Tenant rule | `collector/fetch.py` | Per-tenant block state on shared hosts | M2 |
 | National collector | `collector/national/` (`run.py`, `legistar_upcoming.py`) | Read covered Legistar bodies within a budget; write feeds, health, proposals | M2 |
@@ -1535,3 +1536,505 @@ writes are attested and gated, and a failed push would undercount; rejected whil
 dispatch. A GitHub environment with Brian as required reviewer on the collect job: caps every route including
 re-runs, but every scheduled run would then wait for his click twice a day; rejected. Dropping `workflow_dispatch`:
 removes routes 4-8, but leaves no way to recover a missed run short of waiting 12 hours; kept, capped to gn0sh.
+
+## 13. US13 batch: public request counts, "Added because you asked", the share link (amendment 2026-12-02)
+
+software-architect, 2026-12-02, from spec US13 (AC13.1-AC13.10, A21) and US5. Decision record: ADR 0016
+(`docs/adr/0016-public-request-counts.md`). Tasks: `docs/tasks/daylight-national.md` "US13 batch". Design only.
+
+### 13.1 Facts this design rests on (verified how)
+| Fact | How verified |
+|---|---|
+| `GET /v1/subscribers` answers `tags: []` for every row; tags are read per subscriber by id | project memory; `sender/buttondown.py` docstring (`sender/listing-tags-empty`, live account 2026-11-29); `subscribers()` already reads each id |
+| The adapter has `read_only=True` (every method but GET refused before any request), paces at 5/s, caps at 1,000 subscribers, obeys 429 | `sender/buttondown.py` header, `MIN_INTERVAL`, `MAX_SUBSCRIBERS` |
+| The key today: Brian's PC (`request_report.py`) and the `note` job of `daily-update.yml` (environment `morning-note`, main only) | `daily-update.yml` header lines 37-41, job `note` |
+| `national-update.yml` may name no environment and read no secret, and its blob sha is pinned | `scripts/protect-main.sh` lines 27-34, 400 |
+| `.github/workflows/` on main must hold exactly the two files (a third workflow file is NOT OK) | `scripts/protect-main.sh` lines 316-325 |
+| No person writes `records-data` (I-in); an unattested tree is refused (I-prov) | ADR 0011 decisions 2a, 3 |
+| `national-data` exists (seed 3eba78a); the daily build reads the newest commit attested by `national-update.yml` on main, softly (D2 never refuses) | `git ls-remote`; `daily-update.yml` header; `sitegen/national_copy.py` |
+| A job whose `needs` hold a skipped or failed job is skipped unless its `if` calls a status function | GitHub docs; `daily-update.yml` deploy comment. **Unverified** for ancestors further up; the design does not depend on it |
+| Buttondown offers granular API keys (per category Read/Write/None, e.g. Subscribers: Read only), since 2026-01-24 | Buttondown changelog (public page, read 2026-12-02). A scoped key read `/tags` (200) and was refused `/newsletters` (403) on the free plan (2026-11-16, `docs/platform-facts.md:272`): **verified** on Brian's plan |
+| `request_report.py` ignores every `req-` id not in `directory.yml`, and a Not covered yet government has no directory entry | `request_report.py` `known`; section 3.2. So the internal report omits most requests (13.11) |
+| `daylightdigest.org` forwarding is a Brian step not yet done | `docs/ops/digest-switch-on.md` section 7 |
+
+### 13.2 Options for getting counts from Buttondown to What we cover (AC13.4-13.8)
+| | a) Count in `daily-update.yml`, `morning-note` environment, file on `records-data` | b) Count in `national-update.yml`, new environment `request-counts`, read-only key, file on `national-data` (**chosen**) | c) Brian's PC weekly script committing the counts | d) Count inside the `note` job (it reads every subscriber already) |
+|---|---|---|---|---|
+| Key exposure | The send-capable key in a second job, on up to 5 runs a day | A second key that can only read subscribers (no send, no tag or metadata write), one job, once a week | None new | None new |
+| Clarksville risk | The counts job becomes an ancestor of update, push, deploy and note: a skip or failure can skip the deploy and the morning note (13.1 row 8). Avoiding that needs a cross-run artifact channel | None: national output reaches Clarksville only through D2, which never refuses (section 12) | None | Counting code in the send job: a bug there can fail the note |
+| Path to the site | `records-data` via update and push (attested) | `national-data` via the national push (attested by `national-update.yml` on main), read by D2 | Breaks I-in/I-prov on either data branch; the only legal path is a PR to `config/` on main: a Brian merge every week | The note runs after push and deploy: needs a second writer job or a cross-run channel |
+| Brian steps | None | One time: make the key, the environment and its secret, run `protect-main.ps1 -Check` (ADR 0016 ask) | Every week: run, then merge | None |
+| Rule changes | Workflow only | protect-main rule for `national-update.yml` and its pin; tree helper paths | ADR 0011 change | Send path (ADR 0015 locks) |
+
+**Chosen: b.** It is the only option that keeps the key job off the Clarksville and morning-note path, reuses an
+attested, soft-read data branch built for national output, and narrows the key's power instead of copying it.
+Fallback if granular keys are not on Brian's plan: b with a copy of the full key in `request-counts` and
+`read_only=True` enforced in code (a stated widening; security-engineer rules, 13.12 q2). Option a is the second
+fallback; c and d are rejected.
+
+### 13.3 Counts job (`national-update.yml` job `counts`; devops-engineer)
+- `needs: gate`. `if`: `github.ref == 'refs/heads/main' && needs.gate.outputs.ready == 'yes' && github.run_attempt
+  == '1'` and either `github.event.schedule == '23 16 * * *'` on the **weekly count day only** (Wednesday in site
+  time, America/Chicago, as built by D-US13: the `if` also tests `needs.gate.outputs.countday`, which the gate prints,
+  so the other 13 runs a week skip `counts` and push carries the file forward; the run has arrived 21:43 to 02:57 UTC,
+  outside the note's window. Site time, not UTC, because those arrivals cross midnight UTC but stay on the scheduled
+  day in Chicago (15:43 to 21:57), so exactly one scheduled run a week counts) or a `workflow_dispatch` with the new boolean input `request_counts`
+  or `counts_accept_drop` true (so accepting a held drop is one tick) and `github.actor` and `github.triggering_actor`
+  both `gn0sh`. Only `push` and `report` need it (13.7).
+- `environment: request-counts` (deployment branch `main` only, type branch); `permissions: {contents: read}`;
+  `timeout-minutes: 20`; checkout of `github.sha` with `persist-credentials: false`; a sparse checkout of the gate's
+  `N` for the previous `data/national/requests.json` (public, attested, read only). **No pip install, no cache**: the
+  module is stdlib only (a test imports it under `python -I -S`).
+- One step holds the key: `env: BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}`, never in a `run:`
+  expression. It runs the module the note job's way (us13-counts/invocation-path; interface as built in 13.4):
+  `python -I -S -X pycache_prefix=<new empty folder> -c 'import sys; sys.path.insert(0, sys.argv[1]); from
+  tools.national.request_counts import main; sys.exit(main(sys.argv[2:]))' <checkout root> --out <dir>
+  --requested <checkout root>/config/national/requested.yml (--previous <N's file> | --no-previous)` (the reviewed
+  list comes from this run's main checkout of `github.sha`, never from `N`, `national-data` or an artifact; I-counts,
+  13.14): `--no-previous` only when `N` holds no `data/national/requests.json`
+  (us13-counts/zero-out-guard; a test pins that every launch passes exactly one), with `COUNTS_ACCEPT_DROP: ${{ inputs.counts_accept_drop }}` in the step's `env:`.
+- Upload: artifact `request-counts` with only `requests.json`, `retention-days: 1`, and only on exit 0.
+
+### 13.4 `tools/national/request_counts.py` (backend-engineer; contract)
+`main(argv, env, opener) -> int`. Uses `sender.buttondown.Buttondown(key, read_only=True, opener=opener)` and the
+counting logic shared with `request_report.py` (moved to `tools/national/counting.py`: stdlib only, no `sitegen`
+import). In order:
+1. **Site-time guard:** exit 4 ("note window") when site time (`America/Chicago`, pinned to `config/site.yml`
+   `site_timezone` by a test) is in `[00:00, 10:00)`, the note's arm window through `latest_send`, so the read never
+   shares Buttondown's 600/minute limit with a send (bounds pinned to `morning_note` by a test).
+0. **Key-scope check (us13-counts/key-scope-unenforced; L1 widened 2026-12-02):** before reading any subscriber,
+   `GET /v1/newsletters` **and** `GET /v1/emails` must each answer 403 (the scoped key is refused there); a 5xx at
+   either exits 5 (an outage, not a scope); 401 exits 2 "refused"; any other answer exits 2 "key too broad"; either
+   way nothing else is read. A third separately scoped category is **unverified**: `docs/platform-facts.md` records
+   only `/tags` 200 (scope of that key not recorded, so not usable as a probe) and `/newsletters` 403; that Emails is
+   gated apart from Newsletters is itself unverified until V-US13's UI check and the Q-US13 live dispatch.
+0b. **Reviewed list (I-counts, 13.14):** read the ids of `--requested` (the checkout's `requested.yml`) with
+   `counting.reviewed_ids` before any request; a missing, linked or non-regular file, or one not in canonical form,
+   exits 1 with nothing read.
+2. Read every regular subscriber (`type == "regular"`) by id through the adapter (addresses dropped at its
+   boundary, as today). The site-time guard is checked again before each read by id (us13-counts/note-window):
+   reaching `00:00` mid-read exits 4 with nothing written. Pacing: a new constructor argument `min_interval` (default unchanged), 0.5 s here: at most
+   2 requests a second, leaving 480/minute for anything else on the account.
+3. Per subscriber, the set of `req-<id>` ids that match the id regex **and** the layer's exact GEOID length (a stdlib
+   copy of `national_guards.id_layer`'s rule; a test keeps them equal). Any other `req-` tag is only counted as
+   "ignored" (a number). **Tag cap (us13-counts/tag-stuffing; Brian's report only since B-US13-6, see 13.14 part B):** a subscriber whose valid `req-` ids name more than
+   20 distinct governments (an `also` id is its entry's government in the report) is counted as ignored for all of
+   them; more than 5,000 distinct ids in total exits 3 (held), nothing written. The
+   previous file is read with the builder's rules (13.12 q4): invalid exits 3. One count per subscriber per id (AC5.5). No directory lookup in this job (YAML would need
+   PyYAML in the key job); aliases are merged at build time (13.6).
+4. **Reviewed and floor before anything is written:** keep only ids in the reviewed set (0b) with `n >= 5`
+   (`FLOOR`, pinned to the builder's by a test). The previous file is filtered to the same reviewed set before steps
+   5 and 6, so a removed row neither holds the run nor prints.
+5. **Zero-out guard:** if the previous file holds at least one id and the new set is empty, or the new sum is under
+   half the previous sum, write nothing and exit 3 ("held: drop"), unless the dispatch input `counts_accept_drop` is
+   true (gn0sh only). Last counts and their date stay.
+6. Write `requests.json` (13.5). Print only `request counts: <k> governments at 5 or more; taken <date>` (no ignored
+   count: the job's log is public, us13-counts/membership-oracle, 13.13; Brian's `request_report.py` prints it), one `new <id> <n>` line per id absent from the previous file, and one `jump <id> <prev> -> <n>` line per
+   id that rose by at least `max(5, prev)`. Every id and count printed is reviewed and at or above the floor (exactly
+   the public file's values; `k` counts reviewed ids only) and passed validation (us13-counts/log-injection: nothing unvalidated is ever printed; one catch-all with
+   fixed text and no traceback; the workflow step wraps output in `::stop-commands::` and takes inputs through `env:`).
+- **Interface as built (B-US13-1, 2026-12-02; code review fixes the same day).** `main(argv, env, opener, *,
+  now=None, sleep=None, clock=None)`; `now` (a fixed time), `clock` (a callable, read at the start and before each
+  read by id) and `sleep` are for tests. Arguments: `--out DIR` (required; an existing folder, `DIR/requests.json`
+  is created on exit 0 only and never overwritten: written to a temporary file in the same folder, linked into place
+  with `os.link`, the temporary file removed; on any failure neither is left behind) and exactly one of
+  `--previous FILE` (when `N` holds the file; a given path that is missing, a link or not a regular file exits 3,
+  like an invalid file) or `--no-previous` (when `N` holds none); neither or both exits 1
+  (us13-counts/zero-out-guard). `--help` prints the usage and exits 1 (exit 0 always means a written file). Environment:
+  `BUTTONDOWN_API_KEY`; `COUNTS_ACCEPT_DROP` exactly `true` accepts a held drop, `false` or empty does not,
+  anything else exits 1. Bad arguments exit 1 (never argparse's 2). Errors and holds are one fixed line on
+  stderr; the summary, `drop accepted (counts_accept_drop)`, `new` and `jump` lines are on stdout, exit 0 only.
+  The file is `tools/national/counting.py` `dump_requests` (sorted ids, compact JSON, one final newline); the
+  builder reads it with `counting.parse_requests`, the rule the previous file is held to.
+  `python -I -S -c "import tools.national.request_counts"` needs the root on `sys.path` (`-I` drops the current
+  folder), as in the launch line above; the test runs it that way.
+- **As built (B-US13-5, 2026-12-02).** `--requested FILE` is required (absent is exit 1 "bad arguments"); read
+  after the key check and before the previous file and any request; missing, a link, not a regular file or not in
+  canonical form exits 1 with the fixed line `error: --requested is not a regular requested.yml in canonical form`.
+  Canonical form (`counting.parse_reviewed`, which `load_requested` also runs on the same text and then requires the
+  ids to equal its rows'): blank lines and full-line comments anywhere; `schema: daylight-requested/1`; then
+  `places: []` or `places:` followed by rows, each an unquoted `  - id: <id>` line (a trailing comment allowed) then
+  `    name|state|checked|checked_url: <value>` lines whose value is not quoted, a block scalar, an anchor, an alias,
+  a tag or flow style; no tab, no lone CR, no Unicode line separator, no BOM; no duplicate id. The key-scope probes
+  run in the order `/newsletters` then `/emails` (`Buttondown.emails_status()`, status only, body unread).
+  `dump_requests(taken, counts, *, reviewed)` and `changes(previous, new, *, reviewed)` take the set as a required
+  keyword and raise ValueError (fixed text, no id) on any id outside it.
+- Exit codes: 0 written; 2 key missing, refused or too broad; 3 held; 4 note window; 5 Buttondown error (a 5xx at
+  `/newsletters` included), 429 beyond the
+  adapter's three waits, or more than `MAX_SUBSCRIBERS`; 1 anything else. Fixed error text (the adapter's method,
+  path template and status class), never a body, id or address.
+- **API pacing:** listing pages plus one GET per confirmed subscriber: about 100 requests, under a minute, at the free
+  plan's 100 subscribers; about 1,010 requests, 8 to 9 minutes, at the 1,000 cap. The 20 minute timeout holds that.
+  Once a week, so under 1/4,000 of a week's limit.
+
+### 13.5 Data contracts
+`data/national/requests.json` on `national-data` (schema `daylight-requests/1`, under 256 KB, at most 5,000 ids):
+```json
+{"schema": "daylight-requests/1", "taken": "2026-12-09", "floor": 5,
+ "counts": {"place-4164900": 7, "sdu-4703030": 5}}
+```
+Nothing else: no email, no subscriber id, no total of subscribers, no time of day (AC13.8). `taken` is the site date
+of the read. **Only reviewed ids** (a row in `requested.yml` on the run's main checkout) at or above the floor are
+here (I-counts, 13.14; security M1 fix a, 2026-12-02). An id waiting for review is never in the file.
+
+`config/national/requested.yml` (new, curated, reviewed by PR like the directory):
+```yaml
+schema: daylight-requested/1
+places:
+  - id: place-4164900
+    name: Salem city, Oregon      # the Census NAME for this GEOID, as checked
+    state: OR                     # must match the GEOID's state code
+    checked: 2026-12-10
+    checked_url: https://tigerweb.geo.census.gov/...   # https, host on a census.gov allowlist
+```
+Build checks (refuse to build): unknown key; bad id or GEOID length; `state` not the id's state; an `also` id (use the
+entry's own id); a duplicate; `name` failing `clean_text` or over 120 characters; `checked_url` failing `allowed_url`
+with the Census host allowlist. An id here may also be a directory entry. As built (B-US13-3): `checked` after
+the build day is refused too; the allowlist is `national_guards.CENSUS_HOSTS` (`allowed_url(url, "census")`);
+a `name` must be exactly what `clean_text` returns (no control or bidi characters, single spaces, no edge space).
+
+`config/national/directory.yml` gains one optional key, on `covered` entries only: `opened_after_requests: "2027-02"`
+(YYYY-MM). Refused on `cant-cover`, in another format, or after the build's month. It is part of `norm_entry`, so on a
+`shown` entry the same PR updates its `SHOWN_REVIEWED` row (section 11; the opening PR changes the entry anyway).
+
+`config/site.yml` `national.share_url` (13.9): one https URL, no query, no fragment, host in
+`{daylight.gnoshcodes.com, daylightdigest.org}`; embedded in `#digest-config` for `national.js`.
+
+### 13.6 Builder (`sitegen/national_pages.py`, What we cover; backend-engineer)
+- `read_requests(root) -> RequestCounts | None` beside `national_copy` (same root, `RECORDS_NATIONAL_DATA`, only while
+  `national.enabled`). D2's posture: never raises on the file. Missing, refused, over size, unparsable
+  (`collector.safe_json`), wrong schema, a bad `taken`, a non-integer count or an id failing the id rule gives `None`
+  and one `::warning::` with a fixed word. A count under 5 is dropped again (defence in depth).
+- Rows: for each `requested.yml` id, `n = max(count[id], count[a] for each alias a of id)` (max, never sum: a person
+  tagged under a re-coded and the current id would otherwise count twice; may undercount, never overcounts). Listed
+  only at `n >= 5`. Status: the directory's (`covered`, `cant-cover`) or Not covered yet. Order: `n` descending, then
+  state name, then `name` (AC13.4). Every row has the same fields: name, state, status label, count (AC13.10).
+- Ids in the file that are not in `requested.yml` (a row removed since the count) are dropped and not counted; the
+  build prints only `most-requested: <k> listed` (the old `<p> waiting for review` number is removed: a public build
+  log must not move with an unreviewed id, I-counts).
+- Empty states (wording from the ux-designer, in `page-labels.yml`): no file or `None` -> "Counts are not available
+  yet."; a file with no reviewed row at 5 or more -> "No government has 5 or more requests yet." The AC13.7 note and
+  "Counts as of <taken>" print whenever a file was read. A `taken` older than 14 days still prints with its date
+  (honest, never zeroed).
+- "Added because you asked" (AC13.9): each `covered` entry with `opened_after_requests`, newest month first, then
+  state name, then board name; the month as "February 2027"; no count, no day. None -> "None yet." An entry that
+  later turns `cant-cover` leaves the list (the key is refused there).
+- Site check `digest/request-floor` (`qa/site_checks.py`, `digest/covered.html`): every count printed is an integer
+  of 5 or more and every listed id is in `requested.yml`; no count appears on any other page.
+- **As built (B-US13-4, 2026-12-02).** `read_requests(root, today) -> counting.RequestCounts | None` (today: the
+  build day; a `taken` after it is refused). No root (`RECORDS_NATIONAL_DATA` unset, and the tier-2 rebuild) is None
+  with no warning; with a root, the one line is `::warning::National pages: requests.json: <word>`, word one of
+  `missing`, `not-a-file`, `too-large`, `invalid`, `unreadable`. The file is read in the data phase (tier 2 covers
+  it); `requested.yml` is loaded in the load phase (a bad row stops the build), and a row's `state` must have a
+  `state.<st>` page label (checked there; today only `state.TN` exists, so the PR adding the first row elsewhere adds
+  its label). Row markup the site check reads: `<li data-gov="<id>">` and
+  `<span class="digest-count" data-requests="<n>">` (no other page may hold `data-requests`; the check also refuses
+  any file holding `daylight-requests/1`, i.e. a copied counts file). Dates print in the site's one form
+  (`localdates.words`, "November 16, 2026"), not the design's "9 December 2026" example; the "state · status" and
+  "state · slot" lines reuse `body.eyebrow`. `FLOOR` is imported from `tools/national/counting.py`;
+  the site check restates it as `REQUEST_FLOOR` (a test keeps them equal).
+
+### 13.7 Workflow and protect-main edits (devops-engineer, one PR, fresh security review)
+- `push`: `needs: [gate, collect, counts]`; its `if` gains `!cancelled() && needs.collect.result == 'success'`, so a
+  skipped or failed counts never stops the national push. If `needs.counts.result == 'success'` it downloads
+  `request-counts` and writes `data/national/requests.json`; otherwise it carries `N`'s file forward unchanged
+  (`git show N:data/national/requests.json`, when present), whatever the collect artifact holds. It still parses
+  nothing; its file check gains the path.
+- The national-data tree helper (`NPATHS`; three copies, a test keeps them equal, `daily-update.yml`'s included) and
+  push's `ok` regex gain `requests\.json`. The seed digest is unchanged.
+- `report`: also reports `counts` failure, exit 3 and exit 5 (fixed text "request counts failed" / "request counts
+  held"; job results only). Exit 4 maps to a notice, not a failure.
+- `scripts/protect-main.sh` and `.ps1`: `national-update.yml` may name exactly one environment, `request-counts`, in
+  exactly job `counts`, and read exactly one secret, `BUTTONDOWN_COUNTS_KEY`, there; no other job may name an
+  environment or read a secret. `request-counts` is checked like the other two environments (custom policy, exactly
+  `main`, type branch). The blob-sha pin moves to the new file in the same PR.
+- `daily-update.yml` (I-secret-reach, 13.15, task D-US13-3): pinned by blob sha like `national-update.yml`; its
+  secret-reach property is checked in the test suite with a real YAML parser, not by `protect-main`'s line scanner.
+
+### 13.8 Failure behaviour (counts are never zeroed)
+| Case | What happens |
+|---|---|
+| Counts skipped (other line), failed, timed out, held (3), note window (4), Buttondown error (5) | Push carries the previous `requests.json` forward; the page keeps the last counts and their "as of" date. `report` opens or comments its issue for 1, 2, 3 and 5. |
+| Key missing or revoked | Exit 2, report issue; last counts stay. |
+| National push fails | D2 reads the newest attested commit; last counts stay. |
+| No attested commit, or the file unreadable | "Counts are not available yet." with no rows (never a zero). Clarksville unaffected. |
+| A drop of more than half (people unsubscribed, a purge, or a self-unsubscribe wave) | Held until gn0sh dispatches with `counts_accept_drop`. Not "expected never": a list purge or self-unsubscribes can trigger it (us13-counts/hold-wording). The report issue says so and gives a one-click dispatch link for `counts_accept_drop`. |
+
+### 13.9 Share link target (AC13.3; the button is built separately in `site/static/national.js`)
+The spec says `daylightdigest.org`; its forwarding is not live (step 7 of `docs/ops/digest-switch-on.md`) and HTTPS
+on Porkbun forwarding is unverified. **Use `https://daylight.gnoshcodes.com/digest/` now** (live; the page the domain
+will forward to), from `national.share_url`. **Switch** to `https://daylightdigest.org/` in that one config line once
+`curl -sI` of `https://daylightdigest.org/` and `https://www.daylightdigest.org/` both answer a 301 to
+`https://daylight.gnoshcodes.com/digest/` with a valid certificate, and the domain is in `gnosh-uptime`'s
+`monitor.config.json`. The AC5.3 "it's open" email sentence (M3) follows the same rule. A spec deviation for the PM to
+record (proposed A22).
+
+### 13.10 Abuse (security finding 2: counts are advisory)
+Picked:
+1. **Review before first appearance.** A government shows on Most requested, in `requests.json` or in any log only
+   once it has a reviewed `requested.yml` row (name and state checked against the Census). This also supplies the
+   name for Not covered yet governments, which have no directory entry. Cost: one PR per new place, not per count
+   update, merged with Brian's usual typed line. **Order (I-counts):** Brian's local `request_report.py` marks an id
+   "waiting for review" (5 or more, no row) -> Brian passes those ids to the team -> a row PR (no count in its text) ->
+   merge to main -> the next count on main (the weekly run, or a gn0sh dispatch with `request_counts`) writes it ->
+   push -> the daily build shows it. A row is added only for an id at 5 or more in Brian's report, or one that is
+   already a directory entry, never "ahead of time" (a row for an id under 5 would publish a sub-floor signal).
+2. **The AC13.7 fixed note**; the page never says "verified" or "people".
+3. **Zero-out guard and `jump` lines** (13.4): no silent emptying; sudden rises are visible to the team.
+4. **Regular subscribers only** (`type == "regular"`), one per id per subscriber; junk ids are a number only.
+   **Correction (security review, us13-counts/membership-oracle):** the earlier claim that tags are "confirmed
+   (double opt-in) only" was false. A `req-` tag added later to an existing subscriber gets no confirmation email
+   (`docs/platform-facts.md:305-306`), so a count is requests received from regular subscribers, not confirmed
+   requests. See 13.13 (membership oracle, accepted risk).
+5. Finding 11's Buttondown firewall check stays open (Q2), unchanged here.
+6. **Tag-stuffing cap** (13.4 step 3; Brian's report only since B-US13-6, 13.13 P4): a subscriber whose valid `req-` ids name more than 20 distinct governments
+   counts for none of them.
+Rejected: a per-day cap on displayed growth (the shown number would stop being the count: against AC13.4 and the
+honesty rules); a per-subscriber tag cap (AC5.5 allows any number, and it does not stop many mailboxes naming one
+place); hiding counts above a ceiling (same honesty problem).
+
+### 13.11 Gap found: the internal report omits Not covered yet requests
+`request_report.py` drops every `req-` id not in `directory.yml` (finding 11), and a Not covered yet government has no
+directory entry, so Brian's report shows requests only for directory bodies. Open question 4's opening rule ("3 or
+more confirmed requests") cannot be applied from it. Fix (task US13-B2): also count ids that pass the id rule but are
+not in the directory, in a second section "not in the directory"; the junk-id number stays.
+
+### 13.12 Security trade-offs for security-engineer
+1. A second Buttondown key, Subscribers: Read only. If the counts job is compromised it can still read every address
+   and tag; it cannot send, tag or change anything. Acceptable for a weekly job that runs reviewed code from main,
+   installs nothing and holds no repository write?
+2. Fallback if Brian's plan has no granular keys: the full key copied into `request-counts`, with `read_only=True`
+   in code only. Accept; or option a (key stays in `morning-note` but the job joins the Clarksville path); or no public
+   counts until a scoped key exists?
+3. `national-update.yml` loses "no environment, no secret". Is the 13.7 protect-main rule (exactly one job, one
+   environment, one secret) plus the pin enough?
+4. The key job reads the previous file from `N` (public, attested) through `safe_json` with a size cap. Any concern
+   with that input in a job holding a key?
+5. `requests.json` on the public branch lists unreviewed ids at 5 or more. Acceptable (above the floor), or write only
+   reviewed ids (needs the review list in a form the stdlib job can read, e.g. JSON)?
+6. The `new`/`jump` log lines print ids and counts at or above the floor in a public Actions log. Same question as 5.
+
+**Decided (security review 2026-12-02, `docs/reviews/security-us13-request-counts-design.md`):**
+1. Accept the read-only key, with the 13.4 step 0 check (GET `/v1/newsletters` must be 403, else exit 2).
+2. No public counts until a scoped key exists; the scoped key already works on the free plan (`docs/platform-facts.md:272`), so the full-key fallback is dropped.
+3. protect-main adds shape checks: the counts job needs `gate`; `permissions: contents: read` only; no `download-artifact`, no cache; exactly one environment secret `BUTTONDOWN_COUNTS_KEY`; no repo-level secrets.
+4. Validate the previous file with the builder's rules; invalid exits 3 (held).
+5. ~~Accept unreviewed ids at 5 or more in the public file~~ **Superseded (code security review M1, 2026-12-02):**
+   the file holds reviewed ids only (13.5, I-counts 13.14); the stdlib job reads `requested.yml` by a strict id-line
+   reader, so no JSON copy is needed.
+6. Accept the `new`/`jump` log lines, with the validated-print rule (13.4 step 6), **for reviewed ids only** (M1).
+
+### 13.13 Membership oracle after fix (a) (us13-counts/membership-oracle; rewritten 2026-12-02 after the code security review M1; P4-P8 added 2026-12-02 after the delta review)
+**The attack.** The public form adds a `req-` tag to an address with no confirmation email when the address is
+already subscribed (`docs/platform-facts.md:305-306`), and the job counts only regular (confirmed) subscribers. So
+"submit victim's address with `req-X`, watch X's count" tests whether the victim is subscribed. The earlier
+rationale here (weekly refresh blurs the probe among other sign-ups) was wrong whenever the attacker picks X: with 4
+throwaway confirmed mailboxes on an obscure X, X reaches 5 only if the victim's tag counted, and before the fix any
+X at 5 was published in `requests.json` and the `new X 5` log line, reviewed or not.
+
+**What fix (a) closes.** An id reaches `requests.json`, the counts log or the build log only with a reviewed row
+(I-counts, 13.14). An attacker-chosen X without a row produces no public signal whatever its count, so the
+automatic, attacker-timed oracle is gone.
+
+**What an attacker can still learn**, and why:
+| Path | Signal left | Judgment |
+|---|---|---|
+| P1. Probe an X that already has a row | X's exact count moves by one at the next weekly count | **Accepted** (Brian chose exact counts). X has 5 or more real requests, so the probe's step sits among real sign-ups and unsubscribes in the same week; one bit per address per week, at a published place the attacker does not control. Medium confidence that real churn blurs it on busy places; on a quiet place the step is clean. |
+| P2. Push an obscure X to 5 (4 throwaways + victim) and wait for a row PR | The public `requested.yml` PR for X | **Open pending V-US13.** The review step is a person, but its trigger is still "5 or more in Brian's report", which the attacker controls up to the victim's one tag; no review rule based on the count can tell the victim's tag from the throwaways'. It costs 4 confirmed mailboxes per probe, takes weeks, and works only if the team picks that obscure X. |
+| P3. Anything below 5, unreviewed ids, the ignored or capped number | None: they stay on Brian's PC (I-counts) | Closed. |
+| P4. Cap-decrement (delta review 2026-12-02, `security-us13-b5-delta.md`): submit the victim's address with 21 valid ids, pushing them over the 20-government cap, so every reviewed place they asked for drops by 1 next week | Which reviewed places the victim requested (and their real requests suppressed); attacker-timed, no throwaway mailbox needed | **Closed by B-US13-6 (option a).** The job counts each regular subscriber once per reviewed id with no cap; the cap stays in Brian's report only. Rule (I-counts B1): adding tags never lowers a written count. Any cap that drops a subscriber's ids breaks B1, so no cap variant (reviewed-only cap, "first 20") is kept in the job. |
+| P5. 5,000-id hold on all ids (delta review Low) | Public exit 3 "held" line: one bit about unreviewed tags | **Closed by B-US13-6.** The job tallies reviewed ids only, so the hold becomes "requested.yml has more than 5,000 rows": exit 1 before any request, a property of the reviewed file only (I-counts B2). |
+| P6. Cap-decrement inside Brian's report | Report only: a victim pushed over 20 drops out of the report's counts, so an unreviewed id at exactly 5 may lose its "waiting for review" mark | **Accepted** (judgment, medium confidence). No automatic public signal: the only public effect is a row PR not opened, which a person decides and which the attacker cannot tell from "not reviewed yet"; it makes P2 less informative, not more. The cap stays there because it keeps a stuffer from flooding the waiting list (20 ids per mailbox). |
+| P7. Volume limits of the adapter (16 MB per answer, 1,000 listed subscribers, 2,000 pages) | Exit 5, fixed text, last counts carried forward | **Accepted, the one stated exception to I-counts B2.** Reached only by flooding (about 16 MB of tag names on one subscriber, or 1,000+ form sign-ups); depends on volume, not on which ids, provided Buttondown's listing also returns the unconfirmed stub the form creates for a new address (V-US13 (5); otherwise a 16 MB tag flood could tell a confirmed victim from a new one, judged very unlikely in practice); reveals no id and no count; lowers nothing (counts are never zeroed, 13.8). Availability, not disclosure. |
+| P8. Inflate with own mailboxes, then leave | Drop guard holds (exit 3) until Brian accepts | **Accepted** (as before). Driven only by the attacker's own subscribers on reviewed ids (allowed by B2); freezes counts, never lowers them. With no cap one mailbox reaches every reviewed id, so doubling the sum takes about sum/R mailboxes (R = rows) instead of sum/20. |
+
+**Stuffing bound after B-US13-6.** Per reviewed id per weekly count: at most +1 per regular subscriber the attacker
+controls (each needs a confirmed mailbox): unchanged from the capped design. What widens is breadth: one mailbox can
+raise every reviewed id (up to R rows, at most 5,000) instead of at most 20. Only reviewed ids are affected, counts
+are advisory (13.10, AC13.7 note), and a rise of max(5, previous) or more prints a `jump` line. Unreviewed ids are
+not counted by the job at all; in Brian's report the cap still limits each mailbox to 20.
+
+**Alternative (b), steelmanned and rejected:** keep the job's cap and record P4 as a residual. For it: no code
+change, the cap limits stuffing breadth, and if V-US13 (1) finds the form does not tag existing subscribers, P4 is
+dead anyway. Against it, decisive: P4 is stronger than P1/P2 (attacker-timed, zero throwaways, reveals every reviewed
+place the victim asked for at once, and suppresses real requests, an integrity loss); the breadth the cap buys is
+small next to the unchanged per-id bound; 13.10 already rejected a per-subscriber cap under AC5.5; (a) is a small
+change in two functions. Decision: (a), task B-US13-6.
+
+**V-US13 addition (4):** after the form is submitted for an existing confirmed address, its `type` must still be
+`regular`. If the form can turn a subscriber `unactivated`, an attacker lowers every count the victim contributes to
+(a P4 without the cap); then record it here as P9 and escalate (no fix inside our code: Buttondown sets `type`).
+
+**Decision rule for V-US13 (owner: manager, with security-engineer):**
+- If the form does **not** add a `req-` tag to an existing subscriber: P1 and P2 learn nothing; close the finding.
+- If it adds the tag and **answers differently** for an existing and a new address: the form is already the oracle,
+  with no counts at all; P1 and P2 add nothing new; accept and close.
+- If it adds the tag and answers **the same**: P2 remains. Recommended: accept it as a recorded risk (what leaks is
+  one bit, "this address gets Daylight Digest", per 4 confirmed throwaways and weeks of waiting, and only if we
+  review that obscure place). No count-based review rule closes it; closing it would need Buttondown to confirm tags
+  on existing subscribers, which we do not control. The weekly refresh (13.3) stays: it still blurs P1.
+
+### 13.14 Invariant I-counts: what request data may leave Brian's PC or the counts job (us13-counts/*)
+Stated before the B-US13-5 fix (loop rule: the family has been hit in design security, two code reviews and code
+security). **I-counts:** request data (a `req-` id, a count, or any number derived from them) leaves Brian's PC or
+the counts job's process only (1) in `data/national/requests.json` on `national-data` and the counts job's Actions
+log, and then only for ids that have a row in `config/national/requested.yml` as read from that run's own checkout
+of `main` (`github.sha`), each with its exact count of 5 or more, plus how many such ids and the date; (2) on What we
+cover and in the build log, as a subset of (1); (3) as a `requested.yml` row added by a reviewed PR, naming no
+count, only for an id at 5 or more in Brian's local report or already in the directory. Nothing else leaves: no
+count under 5, no unreviewed id, no ignored, capped or total number, no email, no subscriber id. The only other
+public lines are the job's fixed error and hold texts, which carry no id and no count. Everything else is printed
+only by Brian's local tools, on his screen.
+
+**I-counts, part B (restated 2026-12-02, second loop-rule pass after the delta review's cap-decrement and
+5000-hold).** Part A above says what may leave; part B says what it may depend on, so a rule that leaks or suppresses
+through a side effect is also forbidden. Every public output of the counts job and the build (file bytes, log lines,
+exit code, `outcome` word, hold and error text) is a function only of: `requested.yml` at `github.sha` (R, the
+reviewed ids); for each id r in R, the set of `type == "regular"` subscribers holding the tag `req-r`; the previous
+file kept to R; the clock; the key-scope answers; and Buttondown's availability. Hence:
+- **B1 monotone, per id:** a subscriber's contribution to r is 1 if it is regular and holds `req-r`, else 0, whatever
+  else it holds. Adding any tag to any subscriber never lowers any written count and changes no other id's count; no
+  per-subscriber rule (cap, ratio, "first n") couples one id to another in the job.
+- **B2 blind to unreviewed data:** outputs, exit codes and holds included, are identical whatever unreviewed or
+  invalid `req-` tags exist on any subscriber, and however many. The only exception is P7 (13.13): the adapter's
+  fixed volume limits, which fail closed with fixed text, carry the last counts forward and reveal no id or count.
+- **B3 private rules stay private:** any rule that may lower or reveal a count through other ids (the 20-government
+  cap, `ignored`, `capped`, `others`, the waiting mark) runs only in Brian's report, on his screen (P6 accepted).
+Part B supersedes 13.4 step 3's cap and 5,000-id hold and 13.10 item 6 for the job; there they now describe Brian's
+report only.
+
+**Consumers of the tag cap (`MAX_IDS_PER_SUBSCRIBER`) and the 5,000-id hold (`MAX_IDS`), and what each must do
+after B-US13-6** (grep of tools/national, sitegen, qa, tests, workflows at 37ef321):
+| Where | Today | After B-US13-6 |
+|---|---|---|
+| `tools/national/counting.py:10-18` module text | cap described for both tools | Says the cap and `ignored` are the report's (`tally`); the job uses `count_reviewed`, no cap (B1) |
+| `counting.py:40` `MAX_IDS_PER_SUBSCRIBER = 20` | used by `tally` | Unchanged value; comment "Brian's report only" |
+| `counting.py:41` `MAX_IDS = 5_000` | job hold on all distinct ids | Comment: most ids in `requests.json` and most rows the job accepts in `requested.yml` |
+| `counting.py:127-163` `Tally`, `tally()` | caps, counts every valid id | Unchanged behaviour; docstring "report only"; the job must not call it (test) |
+| `counting.py` new `count_reviewed(rows, reviewed) -> Counter` | none | Regular subscribers only; for each distinct tag name `req-r` with r in `reviewed`, +1 to r; no cap, no `ignored`, no other key; keys are a subset of `reviewed` |
+| `counting.py:186-213` `parse_requests` (at most `MAX_IDS`) | reads the public file | Unchanged |
+| `counting.py:216-231` `dump_requests` (at most `MAX_IDS`, reviewed only) | write guard | Unchanged |
+| `tools/national/request_counts.py:26-41` module text | step 3 cap and "more than 5,000 distinct ids exits 3" | Step 3: `count_reviewed`, no cap; exit 1 when `--requested` has more than 5,000 rows; exit 3 only for drop or an invalid previous file |
+| `request_counts.py:205-208` reviewed read | reads R | Then `len(R) > MAX_IDS` exits 1 `error: --requested has more than 5000 rows`, before any request |
+| `request_counts.py:222-225` tally, hold, filter | `tally(rows)`, hold on `len(t.counts)`, filter | `new = at_floor(count_reviewed(rows, reviewed))`; no hold here; the previous-file filter (:226) stays |
+| `tools/national/request_report.py:14-15, :42, :53-59, :64, :69-73` | cap, `ignored`, waiting mark | Unchanged behaviour (B3); docstring notes a reviewed id's published count can exceed the report's (the job has no cap) |
+| `sitegen/national_pages.py:636-662` `read_requests`, `:668-692` `most_requested` | `parse_requests` limit, floor | Unchanged (they see only the job's file) |
+| `sitegen/national.py` `load_requested`, `qa/site_checks.py` `digest/request-floor` | no cap, no hold | Unchanged |
+| `.github/workflows/national-update.yml:403-405, :441, :456` | exit 3 "held" text (drop, purges) | Unchanged: exit 3 is now only drop or invalid previous; exit 1 maps to `error` |
+| `tests/test_request_counts.py:225-261` | `tally` rules, cap 20/21 | Kept (the report's `tally`); add the job tests in B-US13-6 |
+| `tests/test_request_counts.py:264-279` `ids_spread`, `test_more_than_5000_distinct_ids_is_held...` | 5,001 ids exits 3 | Replaced: 5,001 unreviewed ids gives output identical to none; 5,001 rows exits 1 with no request |
+| `tests/test_request_counts.py:616` | `dump_requests` at 5,000 ids | Unchanged |
+| `tests/test_request_report.py:76, :80-85` | report cap, `also` as one government | Unchanged |
+| `docs/tasks/daylight-national.md` security fold-in `us13-counts/tag-stuffing` (B-US13-1) | cap and hold in the job | Superseded by B-US13-6 for the job |
+
+| # | Producer / consumer | Role | How it upholds I-counts after B-US13-5 / D-US13-2 |
+|---|---|---|---|
+| 1 | `site/static/national.js` request form | produces `req-<id>` tags (to Buttondown only) | Posts the email and tags to Buttondown; no count; keeps requested ids on the device only. Unchanged. |
+| 2 | Buttondown (store) | holds every tag | Outside our code; read only with Brian's key (PC) or the counts key (job). V-US13 records how its form treats an existing address. |
+| 3 | `tools/national/counting.py` | tally, floor, change lines, file bytes | New `reviewed_ids(path)`: strict stdlib reader of `requested.yml` id lines. `dump_requests` and `changes` take the reviewed set and raise (dump) on any id outside it, so an unreviewed id cannot be written or printed even by a caller's slip. B-US13-6: the job's `count_reviewed` counts reviewed ids only, no cap (B1, B2); `tally` with its cap is the report's only (B3). |
+| 4 | `tools/national/request_counts.py` (counts job) | the only writer of counts | Reads `--requested` before any request (13.4 step 0b); filters new and previous counts to reviewed ids before floor, drop guard, `new`/`jump` and write; summary `k` is reviewed ids only. Key scope: 403 on `/newsletters` and `/emails` (L1). B-US13-6: counts with `count_reviewed` (no cap); the 5,000 check is on `requested.yml` rows (exit 1, before any request), never on tags. |
+| 5 | `tools/national/request_report.py` (Brian's PC) | the only place unreviewed ids, sub-5 counts and the ignored number appear | Prints them on screen, writes no file. Marks each id at 5 or more with no row "waiting for review"; Brian passes only those ids to the team. |
+| 6 | `tools/national/tag_probe.py` (Brian's PC, one-off) | reads one team address's tag names | No counts; screen only. Unchanged. |
+| 7 | `national-update.yml` `gate` | names `N` | Passes `N`'s sha only; reads no counts. Unchanged. |
+| 8 | `national-update.yml` `counts` | runs #4 | Checks out `github.sha` on main; passes `--requested "$ROOT/config/national/requested.yml"` (the checkout, never `N`, `national-data` or an artifact: no `download-artifact` in the job, protect-main enforces); its log is #4's stdout inside `::stop-commands::` plus fixed outcome lines; uploads only `requests.json`, only on exit 0. |
+| 9 | `national-update.yml` `push` | publishes the file | Writes the counts artifact or carries `N`'s file forward; deletes any collect-artifact copy first. A carried-forward file was written under I-counts: `national-data` (3eba78a, checked by `git ls-tree` 2026-12-02) holds no `requests.json` yet, and B-US13-5 must merge before ask 4 (the key), so no pre-fix file can exist. |
+| 10 | `national-update.yml` `report` | issue text | Job results and fixed text only. Unchanged. |
+| 11 | `national-data` branch (public) | stores the file | Holds only #8's output or its carried-forward copy. |
+| 12 | `sitegen/national_pages.py` `read_requests`, `most_requested` | shows rows | Shows `requested.yml` ids at 5 or more; drops any other id silently; build log is `most-requested: <k> listed` only (the waiting number is removed). |
+| 13 | `sitegen/national.py` `load_requested` | reviewed list for the build | Also refuses a file whose canonical `  - id: <id>` lines differ from its rows (so #3's reader and this loader always agree), and a row whose directory entry has non-empty `also` (the job cannot read aliases; today every `also` is `[]`; a re-coded id needs an amendment). |
+| 14 | `daily-update.yml` build and Actions log | builds the page | Prints only #12's line. Its `note` job reads tags but uses only `note-` tags and prints no `req-` text (no `req-` in `sender/`). |
+| 15 | `qa/site_checks.py` `digest/request-floor` | checks built pages | Every `data-requests` is 5 or more, every `data-gov` is in `requested.yml`, no other page holds a count. Unchanged. |
+| 16 | `config/national/page-labels.yml` `form.counts`, `how.requests-3` | disclosure copy | Reworded (B-US13-5) so it is exactly true: a name and count show once there are 5 or more requests **and we have checked the name**; drop "confirmed" (13.10 item 4). |
+| 17 | `config/national/requested.yml` and its PRs | the reviewed list | Rows only for ids at 5 or more in #5, or directory entries (13.10 item 1); PR text, commits and issues name no count. Header comment no longer points to `new` log lines. |
+| 18 | Actions logs of both workflows | public | Hold only #8's and #14's lines. |
+| 19 | Team docs, threads, issues, `docs/status.md` | team record | May name an unreviewed id only as a row PR (#17); never a count under 5 or the ignored number. |
+| 20 | GoatCounter `count-<id>` events | separate "Just count me" tally | Never merged with request counts (`how.count-2`); outside this invariant. |
+
+### 13.15 Invariant I-secret-reach: only national-update.yml's counts job can reach the counts key (us13-counts/secret-reach)
+Stated before D-US13-3 (loop rule: the family was hit by the code security review, L2 in
+`docs/reviews/security-us13-implementation.md`, then by the D-US13-2 review, F1-F4 in
+`docs/reviews/security-us13-d2.md`). Scope: the workflow files on `main` (I-wf: exactly `daily-update.yml` and
+`national-update.yml`, `docs/architecture/main-protect-invariant.md`), read the way GitHub reads them.
+
+**I-secret-reach.** For each workflow file W on `main`, as GitHub's YAML parser and expression engine read it:
+- **S1 environments.** No job names the environment `request-counts` (in any spelling: any case, a YAML escape, a
+  quoted or flow form, an expression), except `national-update.yml` job `counts`, once, as plain
+  `environment: request-counts`. `daily-update.yml` names only `github-pages` (job `deploy`) and `morning-note` (job
+  `note`), exactly those spellings.
+- **S2 secrets.** The identifier `secrets` (any case, anywhere: a key such as `secrets: inherit`, `secrets.X`,
+  `secrets['X']`, `toJSON(secrets)`) appears only as a whole value of the exact form `${{ secrets.NAME }}`, NAME in
+  W's list: `daily-update.yml` `BUTTONDOWN_API_KEY` and `MORNING_NOTE_CANARY_IDS`; `national-update.yml`
+  `BUTTONDOWN_COUNTS_KEY`, once, in job `counts`. `BUTTONDOWN_COUNTS_KEY` and `request-counts` (any case) appear in
+  no other key or value of either file.
+- **S3 reusable workflows.** No job calls a reusable workflow (job-level `uses:`), in either file. Defence in
+  depth, not a path of its own: a called workflow's job may name `environment: request-counts`, but GitHub still
+  requires the caller to pass an environment secret to the called workflow (`secrets:` or `secrets: inherit`);
+  otherwise the secret resolves empty, and S2 already catches any such passing. S3 stays because a called job would
+  still get a request-counts deployment and the environment's variables. `national-update.yml` already holds this
+  (I-wf property 4); `daily-update.yml` was never checked for it. Confirmed by security-engineer in
+  `docs/reviews/security-us13-d3.md`.
+- **S4 triggers.** The top-level `on:` is a block mapping whose keys are exactly `{schedule, workflow_dispatch}`, in
+  both files (`daily-update.yml` and `national-update.yml` each use exactly these two today). Any other event
+  (`pull_request_target`, `issue_comment`, `pull_request`, `push`, `workflow_run`) or a string, list or flow form of
+  `on` would let someone other than Brian or the clock start a job that holds a key. The key is plain `on` (PyYAML
+  node level keeps it as text, not the boolean `True`), once, any other spelling (quoted, other case) FAILS. Added
+  after the D-US13-3 security review (`us13-counts/secret-reach-triggers`); the check is `tests/test_secret_reach.py`.
+- **Fail closed on any reading the checker cannot make exactly as GitHub does.** The bytes are printable ASCII
+  (0x20-0x7E) and LF only: no CR at all, no tab, no byte at or above 0x80 (so no lone CR, U+0085, U+2028, U+2029 or
+  BOM, which YAML 1.1 and 1.2 parsers split differently, F1/F4). The document holds no anchor, alias, tag, merge key
+  `<<`, directive or second document, and no key twice in one mapping (parsers differ on each). Anything else is
+  FAIL, never "skip".
+
+Not in scope: permissions and the gate (I-wf, I-prov); the `morning-note` key's own reach (only
+`daily-update.yml` names that environment, as designed).
+
+**Pin it or parse it (decided: pin, and check the property in CI with a real parser).**
+- *Parse it (steelman).* `protect-main` checks the property on the live file on `main`, not on a copy someone
+  reviewed; no other thread has to touch `protect-main`. `daily-update.yml` changed 10 times since 2026-11-01
+  (morning note, clock, switch-on), owned by other threads; a pin adds two lines to each such PR and, if forgotten,
+  makes Brian's next `-Check` (and the `v1pp-probe` guard, ask 4 step c) say NOT OK. F1-F4's fixes are known and
+  small (byte allowlist, `bi = ind + 2`, case-insensitive match, `.ps1` splits on LF only).
+- *Pin it (steelman).* The awk and PowerShell scanners are two hand-written YAML subsets that must agree with each
+  other and with GitHub's parser; the family has been hit twice and the class is open-ended. Writing this section
+  found a third hole of a new kind (S3: `daily-update.yml`'s allowlist never looked at job-level `uses:`), and flow
+  maps, quoted keys (`"environment":`) and anchors are untested shapes. `national-update.yml` already relies on a pin
+  for exactly this reason (`main-protect/nat-shape-heuristic-bypass`), with tests that keep both twins' pin equal to
+  `git hash-object` of the checkout's file. A pin compare is one string compare, identical in both twins, and reads
+  no YAML on Brian's PC (which has PowerShell 5.1 and no Python we can rely on).
+- *Why pin wins.* The pin turns "main's file has the property" into two checks that are each exact: (1) on Brian's
+  PC, main's blob sha equals the pinned one (identity, both twins, no parsing); (2) in the test suite, the pinned
+  file, which the same test ties to the checkout's bytes, passes I-secret-reach under PyYAML (already a test
+  dependency) plus the byte and token rules above. A real YAML parser in CI replaces two hand parsers on the PC. The
+  coupling cost is loud, not silent: a PR that edits `daily-update.yml` without moving the pin fails its own preflight
+  (pin-equality test), and two such PRs conflict on the pin line, which forces the rebase we want. The cost of "parse
+  it", a third hit after merge with the key live, is worse than two extra lines per workflow PR.
+- *What happens to the scanners.* For `daily-update.yml` the allowlist outputs (`denv`, `dsec`, `esc`, `rc`) and their
+  four NOT OK lines are removed from both twins: a check with known bypasses that the docs call a guard is worse than
+  none. The I-prov shape checks (gate step, `push` needs `gate`, writes) stay as readable heuristics behind the pin,
+  as for `national-update.yml`. Their CR handling still differs between twins (F4), but no pinned file can hold a CR
+  (the byte rule), so the twins agree on every file that can pass.
+
+**Consumers** (at 09709d3; D-US13-3 changes the ones marked *):
+| Consumer | Where | Today | After D-US13-3 |
+|---|---|---|---|
+| `scripts/protect-main.sh` header* | :24-32 (daily, L2 text), :43-45 (pin text) | L2 allowlist described | Describes the daily pin and points here |
+| `protect-main.sh` `wf_awk`* | :361-412 (`esc` :368, `denv` :370-377, `dsec` :378-379, `rc` :384, END :405-412) | allowlist scanner | Those outputs removed; the rest unchanged (national uses `sec`, `envs`, `juses`) |
+| `protect-main.sh` daily block* | :413-451 (secret-reach :419-436) | `drc` and three allowlist NOT OK lines | Removed; shape checks stay |
+| `protect-main.sh` pins* | :494-500 | `nat_blob` only | Adds `daily_blob=<sha>` and its read/compare, same form and messages as the national pin |
+| `scripts/protect-main.ps1` header* | :34-42, :53-55 | as `.sh` | as `.sh` |
+| `protect-main.ps1` `WfShape`* | :448-516 (fields :451, `esc` :465, `denv` :467-475, `dsec` :478-481, `rc` :485, :511-513) | as `.sh` | as `.sh` |
+| `protect-main.ps1` daily block* | :517-556 (secret-reach :527-542; reader :518 is `gh api` captured as lines, F4) | as `.sh` | as `.sh` |
+| `protect-main.ps1` pins* | :606-620 | `$natBlob` only | Adds `$dailyBlob`, same form |
+| `tests/test_protect_main.py`* | :1145-1278 workflow group (POST_WF, PRE_WF, CRLF, this checkout's workflow, `.ps1` parity) | serve synthetic workflows and expect OK | OK paths serve the real `daily-update.yml`; synthetic-shape tests expect their shape line and the pin NOT OK |
+| `tests/test_protect_main.py`* | :1280-1326 request-counts group, :1328-1457 L2 allowlist group | text and allowlist cases | Replaced by pin NOT OK cases (each hostile file, F1-F4 repros) and the new CI test file |
+| `tests/test_protect_main.py`* | :1836-1891 national pin group | national only | Same tests for the daily pin; the stub already answers `.sha` truthfully (`_blob`) |
+| New `tests/test_secret_reach.py`* | none | none | I-secret-reach on both checkout files under PyYAML plus byte and token rules; fixtures for each hostile shape |
+| `tests/test_workflow_lock.py` | :48 counts-key lock, CI lock of the branch file | unchanged | unchanged |
+| `scripts/v1pp-probe.{sh,ps1}` step 0 | `.sh`:98-99 | runs `protect-main --check` | Unchanged code; NOT OK if Brian's checkout is behind `main` (message says to pull) |
+| `scripts/cutover-data-off-main.{sh,ps1}` steps 4-5 | `.sh`:198-199, :810-851 | `--pre-cutover`, then `--check --main` | Unchanged code. The cutover is merged (8d69778) and will not re-run; a re-run would need a pin move first. Rollback does not call `protect-main`; after a rollback `-Check` says NOT OK on the daily pin until a reviewed PR moves it (fail closed, intended) |
+| `docs/ops/morning-note.md` 4 item 6/6a (:453, :474) | runbook | "prints OK" | Unchanged text; the pin message itself names the fix |
+| `docs/tasks/daylight-national.md` ask 4 step c | Brian's `-Check` | "should print OK" | Unchanged; D-US13-3 merges before ask 4 |
+| `docs/architecture/main-protect-invariant.md` I-wf | :113-163 | national pinned | Amendment 2026-12-02 (b): both files pinned |
+| **The `daily-update.yml` change process** (other threads: Clarksville daily, morning note, clock) | every PR that edits the file | edit the workflow only | Same PR moves `daily_blob` (`.sh`) and `$dailyBlob` (`.ps1`) to `git hash-object .github/workflows/daily-update.yml`; preflight shows the pin and `test_secret_reach.py` passing. Code review checks the pin move; a diff that touches `environment`, `secrets`, job-level `uses:` or `permissions` also gets security-engineer (playbook: CI diffs touching secrets). For any diff under `.github/workflows/`, the code-reviewer or security-engineer runs `python -m pytest -q tests/test_secret_reach.py` themselves at the PR head sha (not pasted output), and `protect-main -Check` runs right after the merge (no pre-merge CI runs I-secret-reach; the pin is detective only: `us13-ci/pin-after-the-fact`) |
+
+Decision record: ADR 0017. Task: D-US13-3 (`docs/tasks/daylight-national.md`).

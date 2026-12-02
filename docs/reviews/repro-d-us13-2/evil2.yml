@@ -1,0 +1,7 @@
+permissions: {}
+jobs:
+  note:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          echo hi    environment: "request\x2dcounts"    env:      K: "${{ \x73ecrets.BUTTONDOWN\x5fCOUNTS\x5fKEY }}"
