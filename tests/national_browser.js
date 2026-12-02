@@ -424,6 +424,16 @@ async function runShare(browser, mode) {
   await page.waitForSelector('#digest-list .digest-msg[data-state="sent"]', { timeout: 5000 });
   check(`${label}: shown on the requested card after Sent`, (await cards.nth(1).locator(SHARE_BTN).count()) === 1, null);
 
+  if (mode === 'sheet') {
+    // AC13.1 "stays on later visits": a fresh page in the same browser context (storage kept) draws the share button
+    // on both remembered cards of the saved list
+    const back = await ctx.newPage();
+    await back.goto(ENTRY, { waitUntil: 'load' });
+    const n = await back.locator('#digest-saved .digest-share-btn').count();
+    check(`${label}: a later visit still shows the share button on both remembered cards`, n === 2, n);
+    await back.close();
+  }
+
   const btn = cards.nth(0).locator(SHARE_BTN);
   const box = await btn.boundingBox();
   check(`${label}: the share button is at least 44px tall`, !!box && box.height >= 44, box);
