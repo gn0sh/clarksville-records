@@ -1,5 +1,7 @@
-"""tools/national/request_counts.py and tools/national/counting.py (task B-US13-1; architecture daylight-national
-13.4 and 13.5, ADR 0016; security review docs/reviews/security-us13-request-counts-design.md #2, #3, #6, Q4).
+"""tools/national/request_counts.py and tools/national/counting.py (tasks B-US13-1 and B-US13-5; architecture
+daylight-national 13.4, 13.5 and 13.14 (I-counts), ADR 0016; security reviews
+docs/reviews/security-us13-request-counts-design.md #2, #3, #6, Q4 and docs/reviews/security-us13-implementation.md
+M1 fix a, L1).
 
 No network: the Buttondown adapter gets the FakeHTTP opener of the adapter's own tests, and any socket use fails.
 The key is a made-up string; no test reaches Buttondown."""
@@ -58,10 +60,30 @@ def people(spec):
     return out
 
 
-def fake(rows=(), newsletters=403, **kw):
+def fake(rows=(), newsletters=403, emails=403, **kw):
     faults = kw.pop("faults", {})
     faults.setdefault(("GET", "/newsletters"), [Resp(newsletters, {"detail": "person1@example.com"})])
+    faults.setdefault(("GET", "/emails"), [Resp(emails, {"detail": "person1@example.com"})])
     return FakeHTTP(rows, faults=faults, page_size=kw.pop("page_size", 50), **kw)
+
+
+REVIEWED = (P1, P2, P3, C1, S1)
+
+
+def requested_text(ids) -> str:
+    """requested.yml in canonical form with one row per id (the values are never read by the counts job)."""
+    lines = ["# Most requested", "schema: daylight-requested/1", "places:" if ids else "places: []"]
+    for gid in ids:
+        lines += [f"  - id: {gid}", "    name: Somewhere", "    state: TN", "    checked: 2026-12-01",
+                  "    checked_url: https://www.census.gov/x"]
+    return "\n".join(lines) + "\n"
+
+
+def requested_file(tmp_path, ids=REVIEWED, text=None):
+    p = tmp_path / "req" / "requested.yml"
+    p.parent.mkdir(exist_ok=True)
+    p.write_text(requested_text(ids) if text is None else text, encoding="utf-8", newline="")
+    return p
 
 
 def prev_file(tmp_path, counts, taken="2026-12-02", **extra):
@@ -72,10 +94,11 @@ def prev_file(tmp_path, counts, taken="2026-12-02", **extra):
     return p
 
 
-def run(http, capsys, tmp_path, previous=None, env=None, now=AT, extra=()):
+def run(http, capsys, tmp_path, previous=None, env=None, now=AT, extra=(), reviewed=REVIEWED):
     out = tmp_path / "out"
     out.mkdir(exist_ok=True)
-    argv = ["--out", str(out), *(["--previous", str(previous)] if previous else ["--no-previous"]), *extra]
+    argv = ["--out", str(out), *(["--previous", str(previous)] if previous else ["--no-previous"]),
+            "--requested", str(requested_file(tmp_path, reviewed)), *extra]
     sleeps = []
     code = rc.main(argv, env={rc.KEY_ENV: KEY} if env is None else env, opener=http, now=now, sleep=sleeps.append)
     cap = capsys.readouterr()
@@ -84,13 +107,13 @@ def run(http, capsys, tmp_path, previous=None, env=None, now=AT, extra=()):
 
 
 # ------------------------------------------------------------------------------------------------ only GETs
-def test_a_run_makes_only_gets_newsletters_first_then_the_subscribers(capsys, tmp_path):
+def test_a_run_makes_only_gets_newsletters_and_emails_first_then_the_subscribers(capsys, tmp_path):
     http = fake(people([(5, [f"req-{P1}"])]))
     code, out, err, doc = run(http, capsys, tmp_path)
     assert code == 0, err
     assert {m for m, *_ in http.requests} == {"GET"}
-    assert urlpath(http.requests[0][1]) == "/v1/newsletters"
-    assert all(urlpath(u).startswith("/v1/subscribers") for _m, u, *_ in http.requests[1:])
+    assert [urlpath(u) for _m, u, *_ in http.requests[:2]] == ["/v1/newsletters", "/v1/emails"]
+    assert all(urlpath(u).startswith("/v1/subscribers") for _m, u, *_ in http.requests[2:])
     assert all(h["authorization"] == f"Token {KEY}" for _m, _u, h, *_ in http.requests)
     assert doc == {"schema": "daylight-requests/1", "taken": TODAY, "floor": 5, "counts": {P1: 5}}
 
@@ -126,11 +149,11 @@ def test_the_counts_job_paces_at_two_requests_a_second(monkeypatch, capsys, tmp_
     http = fake(people([(3, [f"req-{P1}"])]), page_size=2)
     real = rc.Buttondown
     monkeypatch.setattr(rc, "Buttondown", lambda *a, **k: real(*a, **{**k, "monotonic": lambda: clock[0]}))
-    code = rc.main(["--out", str(tmp_path), "--no-previous"], env={rc.KEY_ENV: KEY}, opener=http, now=AT,
-                   sleep=sleeps.append)
+    code = rc.main(["--out", str(tmp_path), "--no-previous", "--requested", str(requested_file(tmp_path))],
+                   env={rc.KEY_ENV: KEY}, opener=http, now=AT, sleep=sleeps.append)
     capsys.readouterr()
     assert code == 0
-    assert len(http.requests) == 6 and sleeps == [pytest.approx(0.5)] * 5
+    assert len(http.requests) == 7 and sleeps == [pytest.approx(0.5)] * 6
 
 
 # ------------------------------------------------------------------------------------------------ key scope
@@ -141,6 +164,40 @@ def test_a_key_not_refused_at_newsletters_is_too_broad_and_no_subscriber_is_read
     assert code == 2 and doc is None and out == ""
     assert err.startswith("error: key too broad")
     assert [urlpath(u) for _m, u, *_ in http.requests] == ["/v1/newsletters"]
+
+
+@pytest.mark.parametrize("status", [200, 201, 204, 302, 404])
+def test_key_scope_unenforced_emails_not_refused_is_too_broad_newsletters_403_alone_is_not_enough(capsys, tmp_path,
+                                                                                                  status):
+    """us13-counts/key-scope-unenforced (security L1): /newsletters 403 alone is not enough; /emails must be refused
+    too, else exit 2 "key too broad" with no subscriber read."""
+    http = fake(people([(9, [f"req-{P1}"])]), emails=status)
+    code, out, err, doc = run(http, capsys, tmp_path)
+    assert (code, doc, out) == (2, None, "")
+    assert err == "error: key too broad: GET /emails was not refused (want Subscribers: Read only)\n"
+    assert [urlpath(u) for _m, u, *_ in http.requests] == ["/v1/newsletters", "/v1/emails"]
+
+
+@pytest.mark.parametrize("status", [500, 502, 503, 599])
+def test_key_scope_unenforced_a_5xx_at_emails_exits_5_and_reads_no_subscriber(capsys, tmp_path, status):
+    http = fake(people([(9, [f"req-{P1}"])]), emails=status)
+    code, out, err, doc = run(http, capsys, tmp_path)
+    assert (code, doc, out) == (5, None, "") and err == "error: Buttondown error (GET /emails: HTTP 5xx)\n"
+    assert [urlpath(u) for _m, u, *_ in http.requests] == ["/v1/newsletters", "/v1/emails"]
+
+
+def test_key_scope_unenforced_a_401_at_emails_exits_2_refused_and_reads_no_subscriber(capsys, tmp_path):
+    http = fake(people([(9, [f"req-{P1}"])]), emails=401)
+    code, out, err, doc = run(http, capsys, tmp_path)
+    assert (code, doc, out) == (2, None, "") and err == "error: Buttondown refused the key\n"
+    assert [urlpath(u) for _m, u, *_ in http.requests] == ["/v1/newsletters", "/v1/emails"]
+
+
+def test_key_scope_unenforced_a_failed_connection_at_emails_exits_5_with_fixed_text(capsys, tmp_path):
+    http = fake(people([(9, [f"req-{P1}"])]), faults={("GET", "/emails"): [OSError("reset person1@example.com")]})
+    code, out, err, doc = run(http, capsys, tmp_path)
+    assert (code, doc, out) == (5, None, "") and err == "error: Buttondown error (GET /emails)\n"
+    assert not any(urlpath(u).startswith("/v1/subscribers") for _m, u, *_ in http.requests)
 
 
 @pytest.mark.parametrize("status", [500, 502, 503, 599])
@@ -237,9 +294,9 @@ def test_floor_is_5_and_the_file_never_holds_a_count_under_it():
     assert counting.FLOOR == 5
     assert counting.at_floor(Counter({P1: 5, P2: 4, C1: 0})) == {P1: 5}
     with pytest.raises(ValueError):
-        counting.dump_requests(TODAY, {P1: 4})
+        counting.dump_requests(TODAY, {P1: 4}, reviewed=REVIEWED)
     with pytest.raises(ValueError):
-        counting.dump_requests(TODAY, {"place-1": 9})
+        counting.dump_requests(TODAY, {"place-1": 9}, reviewed=REVIEWED + ("place-1",))
 
 
 # ------------------------------------------------------------------------------------------------ guards
@@ -299,7 +356,7 @@ def test_exactly_one_of_previous_or_no_previous_else_exit_1_before_any_request(c
     out = tmp_path / "out"
     out.mkdir()
     http = fake([])
-    argv = ["--out", str(out)] + [a.format(prev=prev) for a in args]
+    argv = ["--out", str(out), "--requested", str(requested_file(tmp_path))] + [a.format(prev=prev) for a in args]
     c = rc.main(argv, env={rc.KEY_ENV: KEY}, opener=http, now=AT, sleep=lambda s: None)
     cap = capsys.readouterr()
     assert (c, cap.out, cap.err) == (1, "", "error: bad arguments (see --help)\n")
@@ -324,8 +381,8 @@ def test_the_note_window_is_checked_again_before_each_read_by_id(capsys, tmp_pat
     http = fake(people([(6, [f"req-{P1}"])]))
     out = tmp_path / "out"
     out.mkdir()
-    c = rc.main(["--out", str(out), "--no-previous"], env={rc.KEY_ENV: KEY}, opener=http,
-                clock=lambda: next(times, midnight), sleep=lambda s: None)
+    c = rc.main(["--out", str(out), "--no-previous", "--requested", str(requested_file(tmp_path))],
+                env={rc.KEY_ENV: KEY}, opener=http, clock=lambda: next(times, midnight), sleep=lambda s: None)
     cap = capsys.readouterr()
     assert (c, cap.out) == (4, "") and cap.err.startswith("note window")
     assert os.listdir(out) == []
@@ -526,8 +583,8 @@ def test_the_write_never_replaces_a_file_that_appears_meanwhile(capsys, tmp_path
     monkeypatch.setattr(rc.os, "link", racing_link)
     out = tmp_path / "out"
     out.mkdir()
-    code = rc.main(["--out", str(out), "--no-previous"], env={rc.KEY_ENV: KEY}, opener=fake(people([(5, [f"req-{P1}"])])),
-                   now=AT, sleep=lambda s: None)
+    code = rc.main(["--out", str(out), "--no-previous", "--requested", str(requested_file(tmp_path))],
+                   env={rc.KEY_ENV: KEY}, opener=fake(people([(5, [f"req-{P1}"])])), now=AT, sleep=lambda s: None)
     assert (code, capsys.readouterr().err) == (1, "error: could not create requests.json\n")
     assert os.listdir(out) == ["requests.json"] and (out / "requests.json").read_text() == "keep"
 
@@ -537,8 +594,8 @@ def test_an_existing_output_file_is_never_overwritten(capsys, tmp_path):
     out.mkdir()
     (out / "requests.json").write_text("keep")
     http = fake(people([(5, [f"req-{P1}"])]))
-    c = rc.main(["--out", str(out), "--no-previous"], env={rc.KEY_ENV: KEY}, opener=http, now=AT,
-                sleep=lambda s: None)
+    c = rc.main(["--out", str(out), "--no-previous", "--requested", str(requested_file(tmp_path))],
+                env={rc.KEY_ENV: KEY}, opener=http, now=AT, sleep=lambda s: None)
     assert capsys.readouterr().err == "error: requests.json is already in the --out folder\n"
     assert c == 1 and (out / "requests.json").read_text() == "keep" and http.requests == []
 
@@ -553,10 +610,11 @@ def test_no_output_holds_an_address_or_the_key(capsys, tmp_path):
 
 
 def test_the_written_file_is_exactly_the_contract():
-    raw = counting.dump_requests(TODAY, {C1: 5, P1: 7})
+    raw = counting.dump_requests(TODAY, {C1: 5, P1: 7}, reviewed=REVIEWED)
     assert json.loads(raw) == {"schema": "daylight-requests/1", "taken": TODAY, "floor": 5, "counts": {C1: 5, P1: 7}}
     assert counting.parse_requests(raw, today=TODAY) == counting.RequestCounts(TODAY, {C1: 5, P1: 7})
-    assert len(counting.dump_requests(TODAY, {f"place-{i:07d}": 999_999 for i in range(5000)})) < counting.MAX_FILE
+    many = {f"place-{i:07d}": 999_999 for i in range(5000)}
+    assert len(counting.dump_requests(TODAY, many, reviewed=many)) < counting.MAX_FILE
 
 
 # ------------------------------------------------------------------------------------------------ stdlib only
@@ -578,3 +636,198 @@ def test_counting_and_request_counts_import_no_third_party_module():
         assert mods <= {"__future__", "argparse", "dataclasses", "datetime", "json", "os", "re", "stat", "sys",
                         "collections", "pathlib", "zoneinfo", "collector.safe_json", "sender.buttondown",
                         "sender.deliver", "tools.national", "tools.national.counting", "time"}, mods
+
+
+# ------------------------------------------------------------------------------------------------ I-counts (B-US13-5)
+A, B, C, D = P1, P2, C1, S1          # A and C have a requested.yml row, B and D do not
+
+
+def _spy_writes(monkeypatch):
+    """Every byte request_counts writes through os.fdopen (the temporary file's content)."""
+    seen = []
+    real = os.fdopen
+
+    class Spy:
+        def __init__(self, f):
+            self.f = f
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            self.f.close()
+
+        def write(self, b):
+            seen.append(bytes(b))
+            return self.f.write(b)
+
+        def __getattr__(self, name):
+            return getattr(self.f, name)
+
+    def spy(fd, mode="r", *a, **k):
+        f = real(fd, mode, *a, **k)
+        return Spy(f) if "w" in mode else f
+    monkeypatch.setattr(rc.os, "fdopen", spy)
+    return seen
+
+
+def test_membership_oracle_only_reviewed_ids_reach_the_file_the_log_and_the_temporary_file(capsys, tmp_path,
+                                                                                         monkeypatch):
+    """us13-counts/membership-oracle (security M1 fix a): A (row, 6), B (no row, 9), C (row, 3): the file and stdout
+    hold only A; the summary says 1; no line names B; B is in no output, exception or temporary file."""
+    seen = _spy_writes(monkeypatch)
+    rows = people([(6, [f"req-{A}"]), (9, [f"req-{B}"]), (3, [f"req-{C}"])])
+    code, out, err, doc = run(fake(rows), capsys, tmp_path, reviewed=(A, C))
+    assert code == 0, err
+    assert doc["counts"] == {A: 6}
+    assert out.splitlines() == [f"request counts: 1 governments at 5 or more; taken {TODAY}", f"new {A} 6"]
+    everything = out + err + json.dumps(doc) + b"".join(seen).decode()
+    assert seen and B not in everything and C not in everything and " 9" not in out
+    assert os.listdir(tmp_path / "out") == ["requests.json"]
+
+
+def test_membership_oracle_no_exception_text_names_an_unreviewed_id(capsys, tmp_path, monkeypatch):
+    """A failure after the tally (here the write) still names no id: one fixed line."""
+    monkeypatch.setattr(rc.os, "link", lambda *a: (_ for _ in ()).throw(OSError(f"x {B}")))
+    rows = people([(6, [f"req-{A}"]), (9, [f"req-{B}"])])
+    code, out, err, doc = run(fake(rows), capsys, tmp_path, reviewed=(A,))
+    assert (code, out, doc) == (1, "", None) and B not in err and A not in err
+
+
+def test_membership_oracle_the_previous_file_is_filtered_to_reviewed_ids_before_the_guard_and_the_lines(capsys,
+                                                                                                    tmp_path):
+    """A previous file holding B (no row) and D (a row since removed): filtered first, so neither holds the run
+    (unfiltered, 6 is under half of 9 + 50) nor gets a line."""
+    rows = people([(6, [f"req-{A}"]), (9, [f"req-{B}"]), (50, [f"req-{D}"])])
+    prev = prev_file(tmp_path, {B: 9, D: 50})
+    code, out, err, doc = run(fake(rows), capsys, tmp_path, previous=prev, reviewed=(A, C))
+    assert code == 0, err
+    assert doc["counts"] == {A: 6}
+    assert out.splitlines() == [f"request counts: 1 governments at 5 or more; taken {TODAY}", f"new {A} 6"]
+    assert B not in out + err and D not in out + err and "held" not in err
+
+
+def test_membership_oracle_an_unreviewed_jump_prints_nothing(capsys, tmp_path):
+    rows = people([(6, [f"req-{A}"]), (30, [f"req-{B}"])])
+    code, out, err, doc = run(fake(rows), capsys, tmp_path, previous=prev_file(tmp_path, {A: 6, B: 5}),
+                              reviewed=(A,))
+    assert code == 0, err
+    assert out.splitlines() == [f"request counts: 1 governments at 5 or more; taken {TODAY}"]
+    assert doc["counts"] == {A: 6}
+
+
+def test_membership_oracle_no_reviewed_row_writes_an_empty_file_whatever_the_counts(capsys, tmp_path):
+    code, out, err, doc = run(fake(people([(40, [f"req-{B}"])])), capsys, tmp_path, reviewed=())
+    assert code == 0, err
+    assert doc["counts"] == {} and B not in out and "40" not in out
+
+
+def test_membership_oracle_dump_requests_and_changes_raise_on_an_unreviewed_id():
+    with pytest.raises(ValueError) as e:
+        counting.dump_requests(TODAY, {A: 6, B: 9}, reviewed={A})
+    assert B not in str(e.value)
+    with pytest.raises(ValueError) as e:
+        counting.changes({}, {A: 6, B: 9}, reviewed={A})
+    assert B not in str(e.value)
+    with pytest.raises(ValueError):
+        counting.changes({B: 9}, {A: 6}, reviewed={A})
+    with pytest.raises(TypeError):
+        counting.dump_requests(TODAY, {A: 6})            # the reviewed set is never optional
+    with pytest.raises(TypeError):
+        counting.changes({}, {A: 6})
+    assert counting.changes({}, {A: 6}, reviewed={A}) == [f"new {A} 6"]
+
+
+# --- the strict requested.yml reader (counting.reviewed_ids / parse_reviewed) ------------------------------------
+# Shared with tests/test_requested_config.py, which checks load_requested refuses the same texts.
+REFUSED_TEXTS = {
+    "quoted-id": requested_text([A]).replace(f"  - id: {A}", f'  - id: "{A}"'),
+    "single-quoted-id": requested_text([A]).replace(f"  - id: {A}", f"  - id: '{A}'"),
+    "flow-row": f"schema: daylight-requested/1\nplaces:\n  - {{id: {A}, name: X, state: OR}}\n",
+    "flow-list": f"schema: daylight-requested/1\nplaces: [{{id: {A}}}]\n",
+    "space-before-colon": requested_text([A]).replace(f"  - id: {A}", f"  - id : {A}"),
+    "tab": requested_text([A]).replace("    name: Somewhere", "    name:\tSomewhere"),
+    "tab-indent": requested_text([A]).replace("    name: Somewhere", "\tname: Somewhere"),
+    "other-indent": requested_text([A]).replace(f"  - id: {A}", f"- id: {A}"),
+    "id-not-first": f"schema: daylight-requested/1\nplaces:\n  - name: X\n    id: {A}\n",
+    "second-id": requested_text([A]).replace("    name: Somewhere", f"    id: {C}"),
+    "quoted-value": requested_text([A]).replace("    name: Somewhere", '    name: "Some\n  - id: place-4748000\n x"'),
+    "block-value": requested_text([A]).replace("    name: Somewhere", "    name: |\n      x"),
+    "duplicate-places": requested_text([A]) + "places: []\n",
+    "lone-cr": requested_text([A, C]).replace(f"\n  - id: {C}", f"\r  - id: {C}"),
+    "line-separator": requested_text([A]).replace("    name: Somewhere", "    name: Some   - id: place-4748000"),
+    "bad-id": requested_text(["place-41649"]),
+    "duplicate-id": requested_text([A, A]),
+    "no-schema": "places: []\n",
+    "no-places": "schema: daylight-requested/1\n",
+    "document-marker": "---\n" + requested_text([A]),
+    "anchor": requested_text([A]).replace("    name: Somewhere", "    name: &n Somewhere"),
+}
+ACCEPTED_TEXTS = {
+    "empty": ("schema: daylight-requested/1\nplaces: []\n", ()),
+    "one-row": (requested_text([A]), (A,)),
+    "three-rows": (requested_text([A, C, S1]), (A, C, S1)),
+    "comments-holding-id": ("# id: place-4748000\nschema: daylight-requested/1\n  # - id: county-47125\nplaces:\n"
+                            f"  - id: {A}   # id: place-4748000\n    # id: sdu-4703030\n    name: Somewhere\n"
+                            "    state: TN # id: x\n", (A,)),
+    "crlf": (requested_text([A, C]).replace("\n", "\r\n"), (A, C)),
+}
+
+
+@pytest.mark.parametrize("name", sorted(REFUSED_TEXTS))
+def test_the_reader_refuses_anything_but_canonical_form(name):
+    with pytest.raises(counting.RequestedFormError) as e:
+        counting.parse_reviewed(REFUSED_TEXTS[name])
+    assert "place-" not in str(e.value) and "county-" not in str(e.value)
+
+
+@pytest.mark.parametrize("name", sorted(ACCEPTED_TEXTS))
+def test_the_reader_reads_canonical_form(name):
+    text, ids = ACCEPTED_TEXTS[name]
+    assert counting.parse_reviewed(text) == ids
+
+
+def test_the_reader_reads_the_shipped_file_as_the_builder_does():
+    from sitegen import national as nat
+    got = counting.reviewed_ids(ROOT / "config" / "national" / "requested.yml")
+    assert got == tuple(r.id for r in nat.load_requested(directory=nat.load_all()[0]))
+
+
+@pytest.mark.parametrize("name", ["quoted-id", "flow-row", "space-before-colon", "tab"])
+def test_a_refused_requested_file_exits_1_before_any_request(capsys, tmp_path, name):
+    http = fake(people([(9, [f"req-{A}"])]))
+    p = requested_file(tmp_path, text=REFUSED_TEXTS[name])
+    out = tmp_path / "out"
+    out.mkdir()
+    c = rc.main(["--out", str(out), "--no-previous", "--requested", str(p)], env={rc.KEY_ENV: KEY}, opener=http,
+                now=AT, sleep=lambda s: None)
+    cap = capsys.readouterr()
+    assert (c, cap.out, http.requests, os.listdir(out)) == (1, "", [], [])
+    assert cap.err == "error: --requested is not a regular requested.yml in canonical form\n"
+
+
+def test_a_missing_linked_or_irregular_requested_file_exits_1_with_nothing_read(capsys, tmp_path):
+    good = requested_file(tmp_path)
+    link = tmp_path / "link.yml"
+    link.symlink_to(good)
+    fifo = tmp_path / "fifo.yml"
+    os.mkfifo(fifo)
+    for p in (tmp_path / "nope.yml", link, tmp_path, fifo):
+        http = fake(people([(9, [f"req-{A}"])]))
+        out = tmp_path / "out"
+        out.mkdir(exist_ok=True)
+        c = rc.main(["--out", str(out), "--no-previous", "--requested", str(p)], env={rc.KEY_ENV: KEY},
+                    opener=http, now=AT, sleep=lambda s: None)
+        cap = capsys.readouterr()
+        assert (c, cap.out, http.requests, os.listdir(out)) == (1, "", [], []), p
+        assert str(p) not in cap.err
+
+
+def test_requested_is_required_absent_exits_1_before_any_request(capsys, tmp_path):
+    http = fake(people([(9, [f"req-{A}"])]))
+    out = tmp_path / "out"
+    out.mkdir()
+    c = rc.main(["--out", str(out), "--no-previous"], env={rc.KEY_ENV: KEY}, opener=http, now=AT, sleep=lambda s: None)
+    cap = capsys.readouterr()
+    assert (c, cap.out, cap.err) == (1, "", "error: bad arguments (see --help)\n")
+    assert http.requests == [] and os.listdir(out) == []

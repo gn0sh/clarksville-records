@@ -147,7 +147,7 @@ COUNTS = r"[a-z_]+=[0-9]+(?:, [a-z_]+=[0-9]+)*"
 TYPE = r"[A-Za-z_][A-Za-z0-9_]*"
 LINE_RES = [re.compile(p) for p in (
     # US13 (architecture 13.6): the Most requested counts line and the requests.json annotation, fixed words only
-    r"sitegen: national: most-requested: [0-9]+ listed, [0-9]+ waiting for review",
+    r"sitegen: national: most-requested: [0-9]+ listed",
     r"::warning::National pages: requests\.json: (?:missing|not-a-file|too-large|invalid|unreadable)",
     rf"sitegen: national: (?P<id>\S+): guards changed the feed: {COUNTS}",
     rf"sitegen: national: (?P<id>\S+): national-data (?P<state>[a-z-]+); {COUNTS}; review_mismatch=[0-9]+",

@@ -544,9 +544,10 @@ test('Request it opens one form in that card: heading focused once, email field,
   assert.strictEqual(priv.getAttribute('href'), CFG.privacy_url);
   assert.strictEqual(priv.getAttribute('rel'), 'noopener noreferrer');
   // us13-counts/disclosure-copy: the threshold disclosure sits in the form, with What we cover as its one link
-  const counts = tags(f, 'p').filter((q) => q.textContent.includes('5 or more people'))[0];
+  const counts = tags(f, 'p').filter((q) => q.textContent.includes('5 or more requests and we have checked its name'))[0];
   assert.ok(counts, 'form.counts is shown');
   assert.strictEqual(counts.textContent, STR['form.counts'].replace(/\[([^\]]+)\]/, '$1'));
+  assert.ok(!counts.textContent.includes('confirmed'), 'us13-counts/disclosure-copy (L3): no "confirmed"');
   assert.strictEqual(tags(counts, 'a')[0].getAttribute('href'), 'covered.html');
   // only one form open on the page: opening another card's closes this one
   fire(buttonNamed(p.card('Salem city'), STR['lookup.request'])[0], 'click');

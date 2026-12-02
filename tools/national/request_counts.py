@@ -6,8 +6,11 @@ nothing and launches it the note job's way, with the repository root as the only
 
     python -I -S -X pycache_prefix="$pc" -c 'import sys; sys.path.insert(0, sys.argv[1]);
         from tools.national.request_counts import main; sys.exit(main(sys.argv[2:]))' \\
-        "$ROOT" --out "$OUT" (--previous "$PREV" | --no-previous)
+        "$ROOT" --out "$OUT" --requested "$ROOT/config/national/requested.yml" (--previous "$PREV" | --no-previous)
 
+`--requested FILE` (required; I-counts, architecture 13.14): the run's own checkout of config/national/requested.yml.
+Read with `counting.reviewed_ids` before any request; missing, a link, not a regular file or not in canonical form is
+exit 1 with nothing read. Only ids with a row there ever reach the file or the log (us13-counts/membership-oracle).
 `--out DIR`: an existing folder; `DIR/requests.json` is created there on exit 0 only (never overwritten), through a
 temporary file in the same folder linked into place, so a failure never leaves it behind.
 Exactly one of (us13-counts/zero-out-guard: neither is exit 1, so the drop guard can never be left off by mistake):
@@ -17,22 +20,25 @@ COUNTS_ACCEPT_DROP (environment, the dispatch input `counts_accept_drop`): exact
 "false" or empty does not; anything else is exit 1.
 
 In order: (1) the note window, site time [00:00, 10:00) America/Chicago: exit 4, nothing read (checked again before
-each read by id, us13-counts/note-window: exit 4, nothing written); the key; the previous file, validated with the
-builder's rules (`counting.parse_requests`): invalid exits 3; (0) GET /v1/newsletters must answer 403 (a key scoped
-to subscribers is refused there), a 5xx there exits 5, any other answer exits 2 "key too broad", and no subscriber is
-read; (2) every regular subscriber read by id through the read-only adapter at 2 requests a second; (3) the tally
-(`counting.tally`: one count per subscriber per id, valid ids only, more than 20 governments on one subscriber
-counts for none; more than 5,000 distinct ids exits 3); (4) the floor (5); (5) the zero-out guard: an emptied set
-or a sum under half the previous exits 3 unless COUNTS_ACCEPT_DROP is "true"; (6) the file, then the summary, `new`
-and `jump` lines.
+each read by id, us13-counts/note-window: exit 4, nothing written); the key; (0b) the reviewed ids of --requested;
+the previous file, validated with the builder's rules (`counting.parse_requests`): invalid exits 3; (0) GET
+/v1/newsletters and then GET /v1/emails must each answer 403 (a key scoped to Subscribers: Read is refused there;
+us13-counts/key-scope-unenforced, security L1): 401 exits 2 "refused", a 5xx exits 5, any other answer exits 2 "key
+too broad", and in every case no subscriber is read; (2) every regular subscriber read by id through the read-only
+adapter at 2 requests a second; (3) the tally (`counting.tally`: one count per subscriber per id, valid ids only,
+more than 20 governments on one subscriber counts for none; more than 5,000 distinct ids exits 3), in memory only;
+(4) the new counts and the previous file both kept to the reviewed ids, then the floor (5); (5) the zero-out guard:
+an emptied set or a sum under half the previous exits 3 unless COUNTS_ACCEPT_DROP is "true"; (6) the file, then the
+summary, `new` and `jump` lines, all about reviewed ids only.
 
 Exit codes: 0 written; 1 anything else (bad arguments, --help, the output already there, an unexpected failure); 2 key
 missing, refused or too broad; 3 held (drop, an invalid previous file, too many ids); 4 note window; 5 Buttondown
 error, rate limited beyond the adapter's three waits, or more subscribers than the adapter's cap.
 
-Output (us13-counts/log-injection): only ids that passed the id rule and counts at or above the floor are ever
-printed (the job's log is public, so the number of ignored req- tags is not printed: us13-counts/membership-oracle;
-Brian's request_report.py prints it); every error is one line of fixed text (the adapter's method, path template
+Output (us13-counts/log-injection, I-counts): only reviewed ids that passed the id rule, with counts at or above the
+floor, are ever printed or written (the job's log is public, so no unreviewed id, no count under the floor and no
+ignored, capped or total number is: us13-counts/membership-oracle; Brian's request_report.py prints those on his
+screen); every error is one line of fixed text (the adapter's method, path template
 and status class at most), never a body, a tag, an address or a traceback. No address is read past the adapter's boundary.
 """
 from __future__ import annotations
@@ -59,7 +65,7 @@ MIN_INTERVAL = 0.5                     # seconds between requests: at most 2 a s
 ACCEPT_ENV = "COUNTS_ACCEPT_DROP"
 OUT_NAME = "requests.json"
 _KEY = re.compile(r"[!-~]{16,256}")
-_TEMPLATES = ("/newsletters", "/subscribers", "/subscribers/{id}")
+_TEMPLATES = ("/newsletters", "/emails", "/subscribers", "/subscribers/{id}")
 _HTTP = re.compile(r"HTTP ([1-5])[0-9]{2}")
 
 
@@ -153,6 +159,16 @@ def _write(target: str, raw: bytes) -> None:
         raise _Exit(1, f"error: could not create {OUT_NAME}") from None
 
 
+def _scope(status: int, t: str) -> None:
+    """us13-counts/key-scope-unenforced (L1): a key scoped to Subscribers: Read must be refused (403) at `t`."""
+    if status == 401:
+        raise _Exit(2, "error: Buttondown refused the key")
+    if 500 <= status <= 599:        # an outage, not a scope: never send Brian to rotate a good key
+        raise _Exit(5, f"error: Buttondown error (GET {t}: HTTP 5xx)")
+    if status != 403:
+        raise _Exit(2, f"error: key too broad: GET {t} was not refused (want Subscribers: Read only)")
+
+
 def _site_now(clock) -> datetime:
     return clock().astimezone(ZoneInfo(SITE_TZ))
 
@@ -170,6 +186,8 @@ def _run(argv, env, opener, clock, sleep) -> int:
     prev = ap.add_mutually_exclusive_group(required=True)
     prev.add_argument("--previous", metavar="FILE", help="the last published requests.json")
     prev.add_argument("--no-previous", action="store_true", help="there is no published requests.json yet")
+    ap.add_argument("--requested", required=True, metavar="FILE",
+                    help="the checkout's config/national/requested.yml: only its ids are written or printed")
     args = ap.parse_args(argv)
 
     site_now = _site_now(clock)
@@ -185,27 +203,27 @@ def _run(argv, env, opener, clock, sleep) -> int:
     if not (isinstance(key, str) and _KEY.fullmatch(key)):
         raise _Exit(2, f"error: {KEY_ENV} is missing or not a usable key")
 
+    try:
+        reviewed = frozenset(counting.reviewed_ids(args.requested))
+    except counting.RequestedFormError:
+        raise _Exit(1, "error: --requested is not a regular requested.yml in canonical form") from None
     previous = {} if args.no_previous else _read_previous(args.previous, today)
     target = _check_out(args.out)
 
     client = Buttondown(key, opener=opener, sleep=sleep, read_only=True, min_interval=MIN_INTERVAL)
     try:
-        status = _call(sleep, client.newsletters_status)
-        if status == 401:
-            raise _Exit(2, "error: Buttondown refused the key")
-        if 500 <= status <= 599:        # an outage, not a scope: never send Brian to rotate a good key
-            raise _Exit(5, "error: Buttondown error (GET /newsletters: HTTP 5xx)")
-        if status != 403:
-            raise _Exit(2, "error: key too broad: GET /newsletters was not refused (want Subscribers: Read only)")
+        for where, probe in (("/newsletters", client.newsletters_status), ("/emails", client.emails_status)):
+            _scope(_call(sleep, probe), where)
         rows = _call(sleep, client.subscribers, lambda: _check_window(_site_now(clock)))
     except ProviderError as e:
         code, text = _provider_text(e)
         raise _Exit(code, text) from None
 
-    t = counting.tally(rows)
+    t = counting.tally(rows)            # every id, in memory only: nothing below reads an unreviewed one
     if len(t.counts) > counting.MAX_IDS:
         raise _Exit(3, f"held: more than {counting.MAX_IDS} distinct request ids")
-    new = counting.at_floor(t.counts)
+    new = counting.at_floor({gid: n for gid, n in t.counts.items() if gid in reviewed})
+    previous = {gid: n for gid, n in previous.items() if gid in reviewed}   # a removed row neither holds nor prints
     dropped = counting.held_by_drop(previous, new)
     if dropped and not accept:
         raise _Exit(3, "held: drop (the counts are empty or under half the last ones; purges or self-unsubscribes "
@@ -213,9 +231,9 @@ def _run(argv, env, opener, clock, sleep) -> int:
     lines = [f"request counts: {len(new)} governments at {counting.FLOOR} or more; taken {today}"]
     if dropped:
         lines.append("drop accepted (counts_accept_drop)")
-    lines += counting.changes(previous, new)
+    lines += counting.changes(previous, new, reviewed=reviewed)
     text = "".join(line + "\n" for line in lines)
-    _write(target, counting.dump_requests(today, new))
+    _write(target, counting.dump_requests(today, new, reviewed=reviewed))
     try:
         sys.stdout.write(text)
         sys.stdout.flush()

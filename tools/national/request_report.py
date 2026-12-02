@@ -14,7 +14,10 @@ covered yet government) is counted in a second section, "not in the directory" (
 not a valid id, or an id of a subscriber naming more than 20 governments (us13-counts/tag-stuffing), is ignored and only the
 number ignored is printed (security finding 11, national/form-abuse). The counting is tools/national/counting.py,
 shared with the weekly counts job. The counts are advisory: anyone can tag a known
-email (finding 2). It never prints or writes an email address or the key, reads no GoatCounter, and writes no file.
+email (finding 2). An id at 5 or more with no row in config/national/requested.yml is marked "waiting for review"
+(I-counts, architecture 13.14): this report is the only place such ids appear, so Brian passes only those ids, never
+a count, to the team for a requested.yml row PR. Nothing in the counts job or the build reads this list. It never
+prints or writes an email address or the key, reads no GoatCounter, and writes no file.
 The subscriber list is read through the sender's Buttondown adapter (sender/buttondown.py: https to api.buttondown.com
 only, every page, rows checked against the listing's count, paced, addresses dropped at the boundary). Needs PyYAML
 and Jinja2 (sitegen.national loads the directory), hence the pip step.
@@ -38,6 +41,7 @@ PREFIX = counting.PREFIX
 HEADER = "advisory: anyone can tag a known email"
 IGNORED_LABEL = "ignored req- tags (not a valid id, or more than 20 governments on one subscriber)"
 OTHERS_HEADING = "not in the directory (valid ids with no entry yet):"
+WAITING = "waiting for review"           # an id at FLOOR or more with no requested.yml row (I-counts, 13.14)
 _KEY = re.compile(r"[!-~]{16,256}")
 # works in Windows PowerShell 5.1 and in PowerShell 7, and the typed key is not recorded by a transcript
 KEY_STEP = f"$env:{KEY_ENV} = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString \"Buttondown key\")).Password"
@@ -55,17 +59,21 @@ def count_requests(rows, known: dict[str, str]) -> counting.Tally:
     return counting.tally(rows, known)
 
 
-def _rows(counts, names: dict[str, str]) -> list[str]:
-    return [f"{n:5d}  {gov}  {names.get(gov, '')}".rstrip()
+def _rows(counts, names: dict[str, str], reviewed) -> list[str]:
+    def mark(gov, n):
+        return f"  ({WAITING})" if n >= counting.FLOOR and gov not in reviewed else ""
+    return [f"{n:5d}  {gov}  {names.get(gov, '')}".rstrip() + mark(gov, n)
             for gov, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
 
 
-def render(t: counting.Tally, names: dict[str, str]) -> str:
+def render(t: counting.Tally, names: dict[str, str], reviewed=()) -> str:
+    """The report text. `reviewed`: the requested.yml ids; an id at FLOOR or more not among them is marked."""
+    reviewed = frozenset(reviewed)
     lines = [f"Request report ({HEADER})", f"confirmed subscribers read: {t.subscribers}",
              f"{IGNORED_LABEL}: {t.ignored}"]
-    lines += _rows(t.counts, names) or ["no requests for any government in the directory"]
+    lines += _rows(t.counts, names, reviewed) or ["no requests for any government in the directory"]
     lines.append(OTHERS_HEADING)
-    lines += _rows(t.others, {}) or ["none"]
+    lines += _rows(t.others, {}, reviewed) or ["none"]
     return "\n".join(lines)
 
 
@@ -90,11 +98,12 @@ def main(argv: list[str] | None = None, env=None, opener=None) -> int:
         print(f"error: set {KEY_ENV} to your Buttondown API key", file=sys.stderr)
         return 2
     try:
-        from sitegen.national import NationalConfigError, load_directory
+        from sitegen.national import NationalConfigError, load_directory, load_requested
     except ImportError:
         return _fail("PyYAML or Jinja2 is missing: run python -m pip install -r requirements.txt")
     try:
         directory = load_directory()
+        reviewed = {r.id for r in load_requested(directory=directory)}
     except NationalConfigError as e:      # names the file, the entry and the key; never a subscriber or the key
         return _fail(str(e))
     names = {g["gov"]: g["body_name"] for g in directory.govs}
@@ -110,7 +119,7 @@ def main(argv: list[str] | None = None, env=None, opener=None) -> int:
         return _fail("could not read the subscriber list from Buttondown")
     except (ValueError, OSError, http.client.HTTPException, RecursionError):
         return _fail("could not read the subscriber list from Buttondown")
-    print(render(count_requests(rows, known), names))
+    print(render(count_requests(rows, known), names, reviewed))
     return 0
 
 

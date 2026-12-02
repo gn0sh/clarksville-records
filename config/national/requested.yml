@@ -2,8 +2,12 @@
 # on What we cover's Most requested list only once it has a row here and 5 or more requests in the weekly counts
 # (data/national/requests.json on national-data). Each row is checked against the Census before it is added: `name` is
 # the Census NAME for the GEOID, `state` must match the GEOID's state code, `checked_url` is the census.gov page it was
-# checked on (https; census.gov hosts only). Use the directory entry's own id, never one of its `also` ids. Add rows by
-# a reviewed PR, batched; the counts job's `new` and `jump` log lines say which ids are waiting. The build refuses any
-# bad row (sitegen/national.py load_requested).
+# checked on (https; census.gov hosts only). Use the directory entry's own id, never one of its `also` ids, and never
+# an entry that has `also` ids. Add rows by a reviewed PR, batched, naming no count: the ids waiting for a row are the
+# ones Brian's local report (tools/national/request_report.py) marks "waiting for review"; nothing public lists them.
+# Canonical form (the weekly counts job reads the ids with tools/national/counting.py parse_reviewed, and the build
+# refuses a file it would read differently): `places: []` when empty; otherwise `places:` and, per row, an unquoted
+# `  - id: <id>` line (two spaces) then `    name:`, `    state:`, `    checked:`, `    checked_url:` lines with
+# unquoted values; no tabs, no flow style. The build refuses any bad row (sitegen/national.py load_requested).
 schema: daylight-requested/1
 places: []

@@ -16,11 +16,18 @@ Counting rules (AC5.5; 13.10):
   `also` ids are one government, so aliases never push a real subscriber over the cap;
 - with `known` (the report: every directory id and `also` id mapped to its entry's id) a known id counts under its
   entry; a valid id not in the directory goes to `others` (13.11), and the cap applies to both together.
+
+Invariant I-counts (architecture 13.14): only reviewed ids (a row in config/national/requested.yml) at FLOOR or more
+ever leave the counts job. `reviewed_ids` is the job's strict reader of that file (the builder's `load_requested`
+runs the same `parse_reviewed` on the same text and refuses any file where the two disagree); `dump_requests` and
+`changes` take the reviewed set and raise on any id outside it, so a caller's slip cannot write or print one.
 """
 from __future__ import annotations
 
 import json
+import os
 import re
+import stat
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
@@ -40,6 +47,18 @@ GEOID_DIGITS = {"place": 7, "county": 5, "cousub": 10, "sdu": 7, "sds": 7, "sde"
 ID_RE = re.compile(r"^(place|county|cousub|sdu|sds|sde)-([0-9]{5,10})$")
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
+# requested.yml in canonical form (I-counts; 13.4 step 0b). The only lines allowed, in this order, besides blank lines
+# and full-line comments: `schema: daylight-requested/1`, then `places: []` or `places:` followed by rows, each row
+# one `  - id: <id>` line (two spaces, unquoted; a trailing comment allowed) and then `    <key>: <plain value>` lines.
+# A value is never quoted, a block scalar, an anchor, an alias, a tag or flow style, so no line of one row can be read
+# as another row's id. Anything else (a tab, `id :`, a quoted id, a flow-style row, a stray line) is refused.
+REQUESTED_SCHEMA = "daylight-requested/1"
+MAX_REQUESTED_FILE = 1_048_576
+REQUESTED_ROW_KEYS = ("name", "state", "checked", "checked_url")
+_REQ_ID_LINE = re.compile(r"  - id: (\S+)(?: +#.*)?")
+_REQ_KEY_LINE = re.compile(r"    (" + "|".join(REQUESTED_ROW_KEYS) + r"): ([^\"'|>&*!{}\[\]%@`#,?:\- ].*)")
+_REQ_BAD_CHARS = re.compile("[\t\x00-\x08\x0b\x0c\x0e-\x1f\x7f\x85\u2028\u2029\ufeff]|\r(?!\n)")
+
 
 def id_layer(gov_id) -> str | None:
     """The layer of a well-formed id (`place-4715160` -> "place"), else None: the prefix and the layer's GEOID
@@ -48,6 +67,61 @@ def id_layer(gov_id) -> str | None:
     if not m or len(m.group(2)) != GEOID_DIGITS[m.group(1)]:
         return None
     return m.group(1)
+
+
+class RequestedFormError(ValueError):
+    """requested.yml is not in the canonical form `parse_reviewed` reads. Fixed text: never a line or an id."""
+
+
+def parse_reviewed(text: str) -> tuple[str, ...]:
+    """The ids of requested.yml's rows, in file order, from its text in canonical form (see REQUESTED_SCHEMA above).
+    Raises RequestedFormError on anything else, and on a duplicate id or an id failing the id rule."""
+    if not isinstance(text, str) or _REQ_BAD_CHARS.search(text):
+        raise RequestedFormError("requested.yml: not in canonical form")
+    ids: list[str] = []
+    state = "schema"            # -> "places" -> "rows" (after `places:`) or "empty" (after `places: []`)
+    for line in text.split("\n"):
+        if line.endswith("\r"):
+            line = line[:-1]
+        if not line.strip(" ") or line.lstrip(" ").startswith("#"):
+            continue
+        if state == "schema" and line == f"schema: {REQUESTED_SCHEMA}":
+            state = "places"
+        elif state == "places" and line in ("places:", "places: []"):
+            state = "rows" if line == "places:" else "empty"
+        elif state == "rows" and (m := _REQ_ID_LINE.fullmatch(line)):
+            gid = m.group(1)
+            if id_layer(gid) is None or gid in ids:
+                raise RequestedFormError("requested.yml: not in canonical form")
+            ids.append(gid)
+        elif state == "rows" and ids and _REQ_KEY_LINE.fullmatch(line):
+            continue
+        else:
+            raise RequestedFormError("requested.yml: not in canonical form")
+    if state not in ("rows", "empty"):
+        raise RequestedFormError("requested.yml: not in canonical form")
+    return tuple(ids)
+
+
+def reviewed_ids(path) -> tuple[str, ...]:
+    """The counts job's reader of `--requested` (13.4 step 0b): the file must be a regular file (not a link, read with
+    O_NOFOLLOW), at most MAX_REQUESTED_FILE bytes, UTF-8, in canonical form. Raises RequestedFormError (fixed text)
+    on anything else; reads nothing but that file."""
+    try:
+        st = os.lstat(path)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_REQUESTED_FILE:
+            raise OSError
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        with open(fd, "rb") as f:
+            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                raise OSError
+            raw = f.read(MAX_REQUESTED_FILE + 1)
+        if len(raw) > MAX_REQUESTED_FILE:
+            raise OSError
+        text = raw.decode("utf-8")
+    except (OSError, TypeError, ValueError):
+        raise RequestedFormError("requested.yml: not a readable regular file") from None
+    return parse_reviewed(text)
 
 
 @dataclass
@@ -141,14 +215,17 @@ def parse_requests(raw, today: str | None = None) -> RequestCounts | None:
         return None
 
 
-def dump_requests(taken: str, counts: dict[str, int]) -> bytes:
-    """The file's bytes (13.5). Raises ValueError on anything the reader would refuse or drop: so what is written is
-    always read back whole."""
+def dump_requests(taken: str, counts: dict[str, int], *, reviewed) -> bytes:
+    """The file's bytes (13.5). Raises ValueError on anything the reader would refuse or drop, so what is written is
+    always read back whole, and on an id outside `reviewed` (I-counts: only reviewed ids are ever written)."""
     if not _day_ok(taken) or not isinstance(counts, dict) or len(counts) > MAX_IDS:
         raise ValueError("requests.json: not writable")
+    reviewed = frozenset(reviewed)
     for gid, n in counts.items():
         if id_layer(gid) is None or type(n) is not int or not FLOOR <= n <= MAX_COUNT:
             raise ValueError("requests.json: a count that is not writable")
+        if gid not in reviewed:
+            raise ValueError("requests.json: an id with no requested.yml row")
     raw = json.dumps({"schema": SCHEMA, "taken": taken, "floor": FLOOR, "counts": dict(sorted(counts.items()))},
                      ensure_ascii=True, separators=(",", ":")).encode("ascii") + b"\n"
     if len(raw) > MAX_FILE:
@@ -164,9 +241,13 @@ def held_by_drop(previous: dict[str, int], new: dict[str, int]) -> bool:
     return not new or 2 * sum(new.values()) < sum(previous.values())
 
 
-def changes(previous: dict[str, int], new: dict[str, int]) -> list[str]:
+def changes(previous: dict[str, int], new: dict[str, int], *, reviewed) -> list[str]:
     """`new <id> <n>` for each id absent from `previous`; `jump <id> <prev> -> <n>` for each id that rose by at least
-    max(5, prev). Ids in id order. Both maps hold only validated ids at or above the floor."""
+    max(5, prev). Ids in id order. Both maps hold only validated ids at or above the floor, and only ids in `reviewed`:
+    any other id in either map raises ValueError (fixed text; I-counts), so no line is ever printed for one."""
+    reviewed = frozenset(reviewed)
+    if any(gid not in reviewed for gid in (*previous, *new)):
+        raise ValueError("request counts: an id with no requested.yml row")
     lines = []
     for gid, n in sorted(new.items()):
         if gid not in previous:

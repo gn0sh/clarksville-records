@@ -1648,6 +1648,17 @@ import). In order:
   builder reads it with `counting.parse_requests`, the rule the previous file is held to.
   `python -I -S -c "import tools.national.request_counts"` needs the root on `sys.path` (`-I` drops the current
   folder), as in the launch line above; the test runs it that way.
+- **As built (B-US13-5, 2026-12-02).** `--requested FILE` is required (absent is exit 1 "bad arguments"); read
+  after the key check and before the previous file and any request; missing, a link, not a regular file or not in
+  canonical form exits 1 with the fixed line `error: --requested is not a regular requested.yml in canonical form`.
+  Canonical form (`counting.parse_reviewed`, which `load_requested` also runs on the same text and then requires the
+  ids to equal its rows'): blank lines and full-line comments anywhere; `schema: daylight-requested/1`; then
+  `places: []` or `places:` followed by rows, each an unquoted `  - id: <id>` line (a trailing comment allowed) then
+  `    name|state|checked|checked_url: <value>` lines whose value is not quoted, a block scalar, an anchor, an alias,
+  a tag or flow style; no tab, no lone CR, no Unicode line separator, no BOM; no duplicate id. The key-scope probes
+  run in the order `/newsletters` then `/emails` (`Buttondown.emails_status()`, status only, body unread).
+  `dump_requests(taken, counts, *, reviewed)` and `changes(previous, new, *, reviewed)` take the set as a required
+  keyword and raise ValueError (fixed text, no id) on any id outside it.
 - Exit codes: 0 written; 2 key missing, refused or too broad; 3 held; 4 note window; 5 Buttondown error (a 5xx at
   `/newsletters` included), 429 beyond the
   adapter's three waits, or more than `MAX_SUBSCRIBERS`; 1 anything else. Fixed error text (the adapter's method,

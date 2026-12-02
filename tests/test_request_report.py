@@ -209,3 +209,57 @@ def test_docstring_steps_never_put_the_key_on_a_command_line():
                  "python -I tools\\national\\request_report.py", "Remove-Item Env:BUTTONDOWN_API_KEY",
                  "python -m pip install -r requirements.txt"):
         assert step in doc
+
+
+# --- "waiting for review" (B-US13-5; I-counts, architecture 13.14 row 5) -----------------------------------------
+def test_an_id_at_5_or_more_with_no_row_is_marked_waiting_for_review_in_both_sections():
+    t = counting.Tally(counts=Counter({"place-4748000": 7, "county-47125": 5, "place-1": 4}),
+                       others=Counter({"place-4164900": 6, "sdu-4703030": 9, "place-4100001": 4}), subscribers=9)
+    out = rr.render(t, {"place-4748000": "Clarksville"}, reviewed={"county-47125", "sdu-4703030"})
+    lines = out.splitlines()
+    assert "    7  place-4748000  Clarksville  (waiting for review)" in lines
+    assert "    5  county-47125" in lines                      # reviewed: no mark
+    assert "    4  place-1" in lines                           # under the floor: no mark
+    assert "    6  place-4164900  (waiting for review)" in lines
+    assert "    9  sdu-4703030" in lines and "    4  place-4100001" in lines
+    assert out.count(rr.WAITING) == 2
+
+
+def test_main_marks_waiting_ids_from_the_checkouts_requested_yml(capsys, monkeypatch):
+    seen = []
+
+    def fake_requested(*a, **k):
+        seen.append(k.get("directory"))
+        return (national.RequestedPlace("county-47125", "Montgomery County, Tennessee", "TN", None, "x"),)
+    monkeypatch.setattr(national, "load_requested", fake_requested)
+    rows = [row(n, ["req-county-47125", "req-place-4164900"]) for n in range(1, 6)]
+    code, out, err = run(FakeHTTP(rows, page_size=10), capsys)
+    assert code == 0, err
+    assert seen and seen[0] is not None                     # loaded against the same directory
+    assert "    5  place-4164900  (waiting for review)" in out.splitlines()
+    assert "    5  county-47125  Montgomery County Commission" in out.splitlines()
+
+
+def test_a_bad_requested_file_exits_1_with_its_message(capsys, monkeypatch):
+    def bad(*a, **k):
+        raise national.NationalConfigError("config/national/requested.yml: file: places: not in the canonical form")
+    monkeypatch.setattr(national, "load_requested", bad)
+    code, out, err = run(FakeHTTP(), capsys)
+    assert (code, out) == (1, "") and err.startswith("error: config/national/requested.yml: file: places:")
+
+
+def test_nothing_in_the_job_or_the_build_uses_the_waiting_list():
+    """Only Brian's screen shows which ids wait: the counts job, the counting module, the builder and the site checks
+    neither import request_report nor print a waiting mark or number."""
+    import ast
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    files = [root / "tools" / "national" / "request_counts.py", root / "tools" / "national" / "counting.py",
+             root / "qa" / "site_checks.py", *sorted((root / "sitegen").glob("*.py"))]
+    for f in files:
+        text = f.read_text(encoding="utf-8")
+        assert "waiting for review" not in text and "WAITING" not in text, f
+        tree = ast.parse(text)
+        mods = {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+        mods |= {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+        assert not any("request_report" in m for m in mods), f
