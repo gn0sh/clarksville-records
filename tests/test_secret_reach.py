@@ -8,7 +8,7 @@ token rules that fail closed on any reading the checker cannot make exactly as G
 - bytes: printable ASCII (0x20-0x7E) and LF only (no CR at all, no tab, nothing at or above 0x80: F1, F4);
 - tokens: no anchor, alias, tag, merge key `<<`, directive or document marker; one document; no key twice in one
   mapping (compared case-insensitively, as GitHub's keys and contexts may be);
-- S1 environments, S2 secrets, S3 reusable workflows (13.15).
+- S1 environments, S2 secrets, S3 reusable workflows, S4 triggers (13.15).
 Names are compared after parsing, so YAML escapes are already decoded. Every hostile shape is its own named case."""
 import re
 from pathlib import Path
@@ -31,6 +31,8 @@ RULES = {
     "national": {"envs": {("counts", "request-counts")}, "env_map": False,
                  "secrets": {"counts": {"BUTTONDOWN_COUNTS_KEY"}}, "once": True},
 }
+# 13.15 S4: the keys of the `on:` mapping, exactly, in both files (PyYAML's node level keeps the key as the text `on`).
+TRIGGERS = {"schedule", "workflow_dispatch"}
 _SECRETS = re.compile(r"(?<![A-Za-z0-9_])secrets(?![A-Za-z0-9_])", re.I)
 _SECRET_VALUE = re.compile(r"\$\{\{ secrets\.([A-Za-z0-9_]+) \}\}")
 _WORDS = re.compile(r"request-counts|buttondown_counts_key", re.I)
@@ -116,6 +118,18 @@ def problems(data: bytes, kind: str) -> list:
         return ["the file is not a mapping"]
     scalars = []
     _walk(root, (), out, scalars)
+    # S4: `on:` is a plain-spelled mapping whose keys are exactly TRIGGERS (a string or list form, or any other
+    # event such as pull_request_target, issue_comment, pull_request, push or workflow_run, lets someone else start it)
+    on_keys = [k.value for k, _ in root.value if k.value.lower() == "on"]
+    plain = all(k.style is None for k, _ in root.value if k.value == "on")
+    if on_keys != ["on"] or not plain:
+        out.append(f"S4: the top-level on: key is {on_keys} (plain: {plain}), expected exactly one plain 'on'")
+    else:
+        on = _map(top["on"])
+        if on is None or top["on"].flow_style:
+            out.append("S4: on: is not a block mapping of trigger keys")
+        elif {k for k in on} != TRIGGERS:
+            out.append(f"S4: on: keys {sorted(on)}, allowed exactly {sorted(TRIGGERS)}")
     jobs = _map(top.get("jobs"))
     if not jobs:
         return out + ["no jobs mapping"]
@@ -424,3 +438,41 @@ def test_s3_a_step_level_uses_is_not_a_reusable_workflow():
     """The checker's S3 is job-level only: steps' uses: (actions) are not reusable workflows and pass."""
     assert not [x for x in problems(DAILY, "daily") if x.startswith("S3")]
     assert b"        uses: actions/checkout@" in DAILY
+
+
+# S4 triggers, either file: the `on:` keys are exactly {schedule, workflow_dispatch}. PyYAML (node level) leaves the
+# bare key `on` as the text `on`, never the boolean True; a quoted or odd-case spelling is a problem of its own.
+_ON = b"\non:\n"
+_ON_BLOCK = rb"\non:\n(?:[ #].*\n|\n)*"
+_S4 = [
+    ("pull_request_target", lambda d: _one(d, _ON, _ON + b"  pull_request_target:\n")),
+    ("issue_comment", lambda d: _one(d, _ON, _ON + b"  issue_comment:\n    types: [created]\n")),
+    ("pull_request", lambda d: _one(d, _ON, _ON + b"  pull_request:\n")),
+    ("push", lambda d: _one(d, _ON, _ON + b"  push:\n")),
+    ("workflow_run", lambda d: _one(d, _ON, _ON + b"  workflow_run:\n    workflows: [x]\n")),
+    ("string-form", lambda d: re.sub(_ON_BLOCK, b"\non: push\n", d, count=1)),
+    ("list-form", lambda d: re.sub(_ON_BLOCK, b"\non: [push]\n", d, count=1)),
+    ("flow-form", lambda d: re.sub(_ON_BLOCK, b"\non: {schedule: [], workflow_dispatch: {}}\n", d, count=1)),
+    ("only-dispatch", lambda d: re.sub(_ON_BLOCK, b"\non:\n  workflow_dispatch:\n", d, count=1)),
+    ("only-schedule", lambda d: re.sub(_ON_BLOCK, b"\non:\n  schedule:\n    - cron: '1 1 * * *'\n", d, count=1)),
+    ("quoted-on", lambda d: _one(d, _ON, b'\n"on":\n')),
+    ("on-case", lambda d: _one(d, _ON, b"\nOn:\n")),
+    ("second-on", lambda d: d + b"On:\n  push:\n"),
+    ("no-on", lambda d: _one(d, _ON, b"\nx-on:\n")),
+]
+
+
+@pytest.mark.parametrize("kind,data", [("daily", DAILY), ("national", NATIONAL)], ids=["daily", "national"])
+@pytest.mark.parametrize("change", [c for _, c in _S4], ids=[i for i, _ in _S4])
+def test_s4_on_keys_are_exactly_schedule_and_workflow_dispatch(kind, data, change):
+    bad = change(data)
+    assert bad != data
+    p = problems(bad, kind)
+    assert any(x.startswith("S4: ") or "twice" in x for x in p), p
+
+
+def test_s4_both_real_files_use_exactly_the_two_triggers():
+    for kind, data in (("daily", DAILY), ("national", NATIONAL)):
+        root = yaml.compose(data.decode(), Loader=yaml.SafeLoader)
+        keys = {a.value for k, v in root.value if k.value == "on" for a, _ in v.value}
+        assert keys == TRIGGERS, (kind, keys)

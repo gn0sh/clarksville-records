@@ -43,4 +43,9 @@ in the same pull request to the output of `git hash-object .github/workflows/<fi
     python -m pytest -q tests/test_protect_main.py tests/test_secret_reach.py tests/test_workflow_lock.py
 
 `tests/test_secret_reach.py` checks with PyYAML that only `national-update.yml`'s `counts` job can reach the counts
-key. A diff that touches `environment`, `secrets`, a job-level `uses:` or `permissions` also goes to security-engineer.
+key. A diff that touches `environment`, `secrets`, a job-level `uses:`, `on:` or `permissions` also goes to security-engineer.
+
+No pre-merge CI runs `tests/test_secret_reach.py`, and the pin only detects after the fact. So for any diff under
+`.github/workflows/`, the code-reviewer or security-engineer runs `python -m pytest -q tests/test_secret_reach.py`
+themselves at the PR head sha (their own run, not the author's pasted output), and `protect-main -Check` runs right
+after the merge (`us13-ci/pin-after-the-fact`).

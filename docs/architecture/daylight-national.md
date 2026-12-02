@@ -1966,18 +1966,26 @@ Stated before D-US13-3 (loop rule: the family was hit by the code security revie
   W's list: `daily-update.yml` `BUTTONDOWN_API_KEY` and `MORNING_NOTE_CANARY_IDS`; `national-update.yml`
   `BUTTONDOWN_COUNTS_KEY`, once, in job `counts`. `BUTTONDOWN_COUNTS_KEY` and `request-counts` (any case) appear in
   no other key or value of either file.
-- **S3 reusable workflows.** No job calls a reusable workflow (job-level `uses:`), in either file. New here, not in
-  L2 or F1-F4: a called workflow's job may name `environment: request-counts` and is then given the caller's
-  environment secrets (GitHub docs, "Reusing workflows": environment secrets are taken from the environment named in
-  the called job). `national-update.yml` already holds this (I-wf property 4); `daily-update.yml` was never checked
-  for it. Judgment from the docs, confidence medium-high; security-engineer confirms in D-US13-3's review.
+- **S3 reusable workflows.** No job calls a reusable workflow (job-level `uses:`), in either file. Defence in
+  depth, not a path of its own: a called workflow's job may name `environment: request-counts`, but GitHub still
+  requires the caller to pass an environment secret to the called workflow (`secrets:` or `secrets: inherit`);
+  otherwise the secret resolves empty, and S2 already catches any such passing. S3 stays because a called job would
+  still get a request-counts deployment and the environment's variables. `national-update.yml` already holds this
+  (I-wf property 4); `daily-update.yml` was never checked for it. Confirmed by security-engineer in
+  `docs/reviews/security-us13-d3.md`.
+- **S4 triggers.** The top-level `on:` is a block mapping whose keys are exactly `{schedule, workflow_dispatch}`, in
+  both files (`daily-update.yml` and `national-update.yml` each use exactly these two today). Any other event
+  (`pull_request_target`, `issue_comment`, `pull_request`, `push`, `workflow_run`) or a string, list or flow form of
+  `on` would let someone other than Brian or the clock start a job that holds a key. The key is plain `on` (PyYAML
+  node level keeps it as text, not the boolean `True`), once, any other spelling (quoted, other case) FAILS. Added
+  after the D-US13-3 security review (`us13-counts/secret-reach-triggers`); the check is `tests/test_secret_reach.py`.
 - **Fail closed on any reading the checker cannot make exactly as GitHub does.** The bytes are printable ASCII
   (0x20-0x7E) and LF only: no CR at all, no tab, no byte at or above 0x80 (so no lone CR, U+0085, U+2028, U+2029 or
   BOM, which YAML 1.1 and 1.2 parsers split differently, F1/F4). The document holds no anchor, alias, tag, merge key
   `<<`, directive or second document, and no key twice in one mapping (parsers differ on each). Anything else is
   FAIL, never "skip".
 
-Not in scope: triggers, permissions and the gate (I-wf, I-prov); the `morning-note` key's own reach (only
+Not in scope: permissions and the gate (I-wf, I-prov); the `morning-note` key's own reach (only
 `daily-update.yml` names that environment, as designed).
 
 **Pin it or parse it (decided: pin, and check the property in CI with a real parser).**
@@ -2027,6 +2035,6 @@ Not in scope: triggers, permissions and the gate (I-wf, I-prov); the `morning-no
 | `docs/ops/morning-note.md` 4 item 6/6a (:453, :474) | runbook | "prints OK" | Unchanged text; the pin message itself names the fix |
 | `docs/tasks/daylight-national.md` ask 4 step c | Brian's `-Check` | "should print OK" | Unchanged; D-US13-3 merges before ask 4 |
 | `docs/architecture/main-protect-invariant.md` I-wf | :113-163 | national pinned | Amendment 2026-12-02 (b): both files pinned |
-| **The `daily-update.yml` change process** (other threads: Clarksville daily, morning note, clock) | every PR that edits the file | edit the workflow only | Same PR moves `daily_blob` (`.sh`) and `$dailyBlob` (`.ps1`) to `git hash-object .github/workflows/daily-update.yml`; preflight shows the pin and `test_secret_reach.py` passing. Code review checks the pin move; a diff that touches `environment`, `secrets`, job-level `uses:` or `permissions` also gets security-engineer (playbook: CI diffs touching secrets) |
+| **The `daily-update.yml` change process** (other threads: Clarksville daily, morning note, clock) | every PR that edits the file | edit the workflow only | Same PR moves `daily_blob` (`.sh`) and `$dailyBlob` (`.ps1`) to `git hash-object .github/workflows/daily-update.yml`; preflight shows the pin and `test_secret_reach.py` passing. Code review checks the pin move; a diff that touches `environment`, `secrets`, job-level `uses:` or `permissions` also gets security-engineer (playbook: CI diffs touching secrets). For any diff under `.github/workflows/`, the code-reviewer or security-engineer runs `python -m pytest -q tests/test_secret_reach.py` themselves at the PR head sha (not pasted output), and `protect-main -Check` runs right after the merge (no pre-merge CI runs I-secret-reach; the pin is detective only: `us13-ci/pin-after-the-fact`) |
 
 Decision record: ADR 0017. Task: D-US13-3 (`docs/tasks/daylight-national.md`).

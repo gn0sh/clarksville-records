@@ -1,6 +1,6 @@
 # ADR 0017: Pin daily-update.yml in protect-main; check its secret reach in the test suite with a real YAML parser
 
-Status: **proposed** (software-architect, 2026-12-02), feature `daylight-national`, family `us13-counts/secret-reach`
+Status: **accepted** (2026-12-02; proposed by software-architect, 2026-12-02), feature `daylight-national`, family `us13-counts/secret-reach`
 (loop rule, second hit). Invariant and consumer list: `docs/architecture/daylight-national.md` 13.15. Task: D-US13-3.
 Builds on ADR 0011 (I-wf, `protect-main`) and ADR 0016 (the counts key in environment `request-counts`).
 
