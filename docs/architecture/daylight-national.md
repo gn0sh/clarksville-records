@@ -45,6 +45,7 @@ existing pages changes (see 7a for what "byte-identical" means with the switch o
 | Counter script | `site/static/us-count.js` (digest pages only) | The anonymous "Just count me" event; exposes `window.DaylightCount` | M1 |
 | Header variant | `site/templates/_header.html.j2` (one switch) + `qa/site_checks.py` (two checks) | The digest plate and date line; scoped checks (7a) | M1 |
 | Request report | `tools/national/request_report.py` | Counts `req-<id>` tags from Buttondown's API; runs on Brian's PC with his key, never in Actions | M1 |
+| Request counts | `tools/national/request_counts.py`, job `counts` in `national-update.yml` (environment `request-counts`) | Daily: confirmed `req-` counts at 5 or more, ids and counts only, to `national-data` `data/national/requests.json` (section 13) | US13 |
 | Clarksville adapter | inside `sitegen/national.py` | Clarksville council and county commission meetings -> the feed shape | M1 |
 | Tenant rule | `collector/fetch.py` | Per-tenant block state on shared hosts | M2 |
 | National collector | `collector/national/` (`run.py`, `legistar_upcoming.py`) | Read covered Legistar bodies within a budget; write feeds, health, proposals | M2 |
@@ -1535,3 +1536,200 @@ writes are attested and gated, and a failed push would undercount; rejected whil
 dispatch. A GitHub environment with Brian as required reviewer on the collect job: caps every route including
 re-runs, but every scheduled run would then wait for his click twice a day; rejected. Dropping `workflow_dispatch`:
 removes routes 4-8, but leaves no way to recover a missed run short of waiting 12 hours; kept, capped to gn0sh.
+
+## 13. US13 batch: public request counts, "Added because you asked", the share link (amendment 2026-12-02)
+
+software-architect, 2026-12-02, from spec US13 (AC13.1-AC13.10, A21) and US5. Decision record: ADR 0016
+(`docs/adr/0016-public-request-counts.md`). Tasks: `docs/tasks/daylight-national.md` "US13 batch". Design only.
+
+### 13.1 Facts this design rests on (verified how)
+| Fact | How verified |
+|---|---|
+| `GET /v1/subscribers` answers `tags: []` for every row; tags are read per subscriber by id | project memory; `sender/buttondown.py` docstring (`sender/listing-tags-empty`, live account 2026-11-29); `subscribers()` already reads each id |
+| The adapter has `read_only=True` (every method but GET refused before any request), paces at 5/s, caps at 1,000 subscribers, obeys 429 | `sender/buttondown.py` header, `MIN_INTERVAL`, `MAX_SUBSCRIBERS` |
+| The key today: Brian's PC (`request_report.py`) and the `note` job of `daily-update.yml` (environment `morning-note`, main only) | `daily-update.yml` header lines 37-41, job `note` |
+| `national-update.yml` may name no environment and read no secret, and its blob sha is pinned | `scripts/protect-main.sh` lines 27-34, 400 |
+| `.github/workflows/` on main must hold exactly the two files (a third workflow file is NOT OK) | `scripts/protect-main.sh` lines 316-325 |
+| No person writes `records-data` (I-in); an unattested tree is refused (I-prov) | ADR 0011 decisions 2a, 3 |
+| `national-data` exists (seed 3eba78a); the daily build reads the newest commit attested by `national-update.yml` on main, softly (D2 never refuses) | `git ls-remote`; `daily-update.yml` header; `sitegen/national_copy.py` |
+| A job whose `needs` hold a skipped or failed job is skipped unless its `if` calls a status function | GitHub docs; `daily-update.yml` deploy comment. **Unverified** for ancestors further up; the design does not depend on it |
+| Buttondown offers granular API keys (per category Read/Write/None, e.g. Subscribers: Read only), since 2026-01-24 | Buttondown changelog (public page, read 2026-12-02). **Unverified** on Brian's plan |
+| `request_report.py` ignores every `req-` id not in `directory.yml`, and a Not covered yet government has no directory entry | `request_report.py` `known`; section 3.2. So the internal report omits most requests (13.11) |
+| `daylightdigest.org` forwarding is a Brian step not yet done | `docs/ops/digest-switch-on.md` section 7 |
+
+### 13.2 Options for getting counts from Buttondown to What we cover (AC13.4-13.8)
+| | a) Count in `daily-update.yml`, `morning-note` environment, file on `records-data` | b) Count in `national-update.yml`, new environment `request-counts`, read-only key, file on `national-data` (**chosen**) | c) Brian's PC weekly script committing the counts | d) Count inside the `note` job (it reads every subscriber already) |
+|---|---|---|---|---|
+| Key exposure | The send-capable key in a second job, on up to 5 runs a day | A second key that can only read subscribers (no send, no tag or metadata write), one job, once a day | None new | None new |
+| Clarksville risk | The counts job becomes an ancestor of update, push, deploy and note: a skip or failure can skip the deploy and the morning note (13.1 row 8). Avoiding that needs a cross-run artifact channel | None: national output reaches Clarksville only through D2, which never refuses (section 12) | None | Counting code in the send job: a bug there can fail the note |
+| Path to the site | `records-data` via update and push (attested) | `national-data` via the national push (attested by `national-update.yml` on main), read by D2 | Breaks I-in/I-prov on either data branch; the only legal path is a PR to `config/` on main: a Brian merge every week | The note runs after push and deploy: needs a second writer job or a cross-run channel |
+| Brian steps | None | One time: make the key, the environment and its secret, run `protect-main.ps1 -Check` (ADR 0016 ask) | Every week: run, then merge | None |
+| Rule changes | Workflow only | protect-main rule for `national-update.yml` and its pin; tree helper paths | ADR 0011 change | Send path (ADR 0015 locks) |
+
+**Chosen: b.** It is the only option that keeps the key job off the Clarksville and morning-note path, reuses an
+attested, soft-read data branch built for national output, and narrows the key's power instead of copying it.
+Fallback if granular keys are not on Brian's plan: b with a copy of the full key in `request-counts` and
+`read_only=True` enforced in code (a stated widening; security-engineer rules, 13.12 q2). Option a is the second
+fallback; c and d are rejected.
+
+### 13.3 Counts job (`national-update.yml` job `counts`; devops-engineer)
+- `needs: gate`. `if`: `github.ref == 'refs/heads/main' && needs.gate.outputs.ready == 'yes' && github.run_attempt
+  == '1'` and either `github.event.schedule == '23 16 * * *'` (once a day; it has arrived 21:43 to 02:57 UTC, outside
+  the note's window) or a `workflow_dispatch` with the new boolean input `request_counts` true and `github.actor` and
+  `github.triggering_actor` both `gn0sh`. Only `push` and `report` need it (13.7).
+- `environment: request-counts` (deployment branch `main` only, type branch); `permissions: {contents: read}`;
+  `timeout-minutes: 20`; checkout of `github.sha` with `persist-credentials: false`; a sparse checkout of the gate's
+  `N` for the previous `data/national/requests.json` (public, attested, read only). **No pip install, no cache**: the
+  module is stdlib only (a test imports it under `python -I -S`).
+- One step holds the key: `env: BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}`, never in a `run:`
+  expression. It runs `python -I -m tools.national.request_counts --previous <N's file> --out <dir>`.
+- Upload: artifact `request-counts` with only `requests.json`, `retention-days: 1`, and only on exit 0.
+
+### 13.4 `tools/national/request_counts.py` (backend-engineer; contract)
+`main(argv, env, opener) -> int`. Uses `sender.buttondown.Buttondown(key, read_only=True, opener=opener)` and the
+counting logic shared with `request_report.py` (moved to `tools/national/counting.py`: stdlib only, no `sitegen`
+import). In order:
+1. **Site-time guard:** exit 4 ("note window") when site time (`America/Chicago`, pinned to `config/site.yml`
+   `site_timezone` by a test) is in `[00:00, 10:00)`, the note's arm window through `latest_send`, so the read never
+   shares Buttondown's 600/minute limit with a send (bounds pinned to `morning_note` by a test).
+2. Read every confirmed subscriber (`type == "regular"`) by id through the adapter (addresses dropped at its
+   boundary, as today). Pacing: a new constructor argument `min_interval` (default unchanged), 0.5 s here: at most
+   2 requests a second, leaving 480/minute for anything else on the account.
+3. Per subscriber, the set of `req-<id>` ids that match the id regex **and** the layer's exact GEOID length (a stdlib
+   copy of `national_guards.id_layer`'s rule; a test keeps them equal). Any other `req-` tag is only counted as
+   "ignored" (a number). One count per subscriber per id (AC5.5). No directory lookup in this job (YAML would need
+   PyYAML in the key job); aliases are merged at build time (13.6).
+4. **Floor before anything is written:** keep only ids with `n >= 5` (`FLOOR`, pinned to the builder's by a test).
+5. **Zero-out guard:** if the previous file holds at least one id and the new set is empty, or the new sum is under
+   half the previous sum, write nothing and exit 3 ("held: drop"), unless the dispatch input `counts_accept_drop` is
+   true (gn0sh only). Last counts and their date stay.
+6. Write `requests.json` (13.5). Print only `request counts: <k> governments at 5 or more; taken <date>; ignored req-
+   tags: <n>`, one `new <id> <n>` line per id absent from the previous file, and one `jump <id> <prev> -> <n>` line per
+   id that rose by at least `max(5, prev)`. Every id and count printed is at or above the floor (the public file's
+   values).
+- Exit codes: 0 written; 2 key missing or refused; 3 held; 4 note window; 5 Buttondown error, 429 beyond the
+  adapter's three waits, or more than `MAX_SUBSCRIBERS`; 1 anything else. Fixed error text (the adapter's method,
+  path template and status class), never a body, id or address.
+- **API pacing:** listing pages plus one GET per confirmed subscriber: about 100 requests, under a minute, at the free
+  plan's 100 subscribers; about 1,010 requests, 8 to 9 minutes, at the 1,000 cap. The 20 minute timeout holds that.
+  Once a day, so under 1/600 of a day's limit.
+
+### 13.5 Data contracts
+`data/national/requests.json` on `national-data` (schema `daylight-requests/1`, under 256 KB, at most 5,000 ids):
+```json
+{"schema": "daylight-requests/1", "taken": "2026-12-09", "floor": 5,
+ "counts": {"place-4164900": 7, "sdu-4703030": 5}}
+```
+Nothing else: no email, no subscriber id, no total of subscribers, no time of day (AC13.8). `taken` is the site date
+of the read. Every id at or above the floor is here, reviewed or not (13.6); the branch is public and the floor holds.
+
+`config/national/requested.yml` (new, curated, reviewed by PR like the directory):
+```yaml
+schema: daylight-requested/1
+places:
+  - id: place-4164900
+    name: Salem city, Oregon      # the Census NAME for this GEOID, as checked
+    state: OR                     # must match the GEOID's state code
+    checked: 2026-12-10
+    checked_url: https://tigerweb.geo.census.gov/...   # https, host on a census.gov allowlist
+```
+Build checks (refuse to build): unknown key; bad id or GEOID length; `state` not the id's state; an `also` id (use the
+entry's own id); a duplicate; `name` failing `clean_text` or over 120 characters; `checked_url` failing `allowed_url`
+with the Census host allowlist. An id here may also be a directory entry.
+
+`config/national/directory.yml` gains one optional key, on `covered` entries only: `opened_after_requests: "2027-02"`
+(YYYY-MM). Refused on `cant-cover`, in another format, or after the build's month. It is part of `norm_entry`, so on a
+`shown` entry the same PR updates its `SHOWN_REVIEWED` row (section 11; the opening PR changes the entry anyway).
+
+`config/site.yml` `national.share_url` (13.9): one https URL, no query, no fragment, host in
+`{daylight.gnoshcodes.com, daylightdigest.org}`; embedded in `#digest-config` for `national.js`.
+
+### 13.6 Builder (`sitegen/national_pages.py`, What we cover; backend-engineer)
+- `read_requests(root) -> RequestCounts | None` beside `national_copy` (same root, `RECORDS_NATIONAL_DATA`, only while
+  `national.enabled`). D2's posture: never raises on the file. Missing, refused, over size, unparsable
+  (`collector.safe_json`), wrong schema, a bad `taken`, a non-integer count or an id failing the id rule gives `None`
+  and one `::warning::` with a fixed word. A count under 5 is dropped again (defence in depth).
+- Rows: for each `requested.yml` id, `n = max(count[id], count[a] for each alias a of id)` (max, never sum: a person
+  tagged under a re-coded and the current id would otherwise count twice; may undercount, never overcounts). Listed
+  only at `n >= 5`. Status: the directory's (`covered`, `cant-cover`) or Not covered yet. Order: `n` descending, then
+  state name, then `name` (AC13.4). Every row has the same fields: name, state, status label, count (AC13.10).
+- Ids at or above the floor that are not in `requested.yml` are not shown; the build prints
+  `most-requested: <k> listed, <p> waiting for review` (counts only).
+- Empty states (wording from the ux-designer, in `page-labels.yml`): no file or `None` -> "Counts are not available
+  yet."; a file with no reviewed row at 5 or more -> "No government has 5 or more requests yet." The AC13.7 note and
+  "Counts as of <taken>" print whenever a file was read. A `taken` older than 14 days still prints with its date
+  (honest, never zeroed).
+- "Added because you asked" (AC13.9): each `covered` entry with `opened_after_requests`, newest month first, then
+  state name, then board name; the month as "February 2027"; no count, no day. None -> "None yet." An entry that
+  later turns `cant-cover` leaves the list (the key is refused there).
+- Site check `digest/request-floor` (`qa/site_checks.py`, `digest/covered.html`): every count printed is an integer
+  of 5 or more and every listed id is in `requested.yml`; no count appears on any other page.
+
+### 13.7 Workflow and protect-main edits (devops-engineer, one PR, fresh security review)
+- `push`: `needs: [gate, collect, counts]`; its `if` gains `!cancelled() && needs.collect.result == 'success'`, so a
+  skipped or failed counts never stops the national push. If `needs.counts.result == 'success'` it downloads
+  `request-counts` and writes `data/national/requests.json`; otherwise it carries `N`'s file forward unchanged
+  (`git show N:data/national/requests.json`, when present), whatever the collect artifact holds. It still parses
+  nothing; its file check gains the path.
+- The national-data tree helper (`NPATHS`; three copies, a test keeps them equal, `daily-update.yml`'s included) and
+  push's `ok` regex gain `requests\.json`. The seed digest is unchanged.
+- `report`: also reports `counts` failure, exit 3 and exit 5 (fixed text "request counts failed" / "request counts
+  held"; job results only). Exit 4 maps to a notice, not a failure.
+- `scripts/protect-main.sh` and `.ps1`: `national-update.yml` may name exactly one environment, `request-counts`, in
+  exactly job `counts`, and read exactly one secret, `BUTTONDOWN_COUNTS_KEY`, there; no other job may name an
+  environment or read a secret. `request-counts` is checked like the other two environments (custom policy, exactly
+  `main`, type branch). The blob-sha pin moves to the new file in the same PR.
+
+### 13.8 Failure behaviour (counts are never zeroed)
+| Case | What happens |
+|---|---|
+| Counts skipped (other line), failed, timed out, held (3), note window (4), Buttondown error (5) | Push carries the previous `requests.json` forward; the page keeps the last counts and their "as of" date. `report` opens or comments its issue for 1, 2, 3 and 5. |
+| Key missing or revoked | Exit 2, report issue; last counts stay. |
+| National push fails | D2 reads the newest attested commit; last counts stay. |
+| No attested commit, or the file unreadable | "Counts are not available yet." with no rows (never a zero). Clarksville unaffected. |
+| A real large drop (people unsubscribed) | Held until gn0sh dispatches with `counts_accept_drop` (expected never; the issue text says so). |
+
+### 13.9 Share link target (AC13.3; the button is built separately in `site/static/national.js`)
+The spec says `daylightdigest.org`; its forwarding is not live (step 7 of `docs/ops/digest-switch-on.md`) and HTTPS
+on Porkbun forwarding is unverified. **Use `https://daylight.gnoshcodes.com/digest/` now** (live; the page the domain
+will forward to), from `national.share_url`. **Switch** to `https://daylightdigest.org/` in that one config line once
+`curl -sI` of `https://daylightdigest.org/` and `https://www.daylightdigest.org/` both answer a 301 to
+`https://daylight.gnoshcodes.com/digest/` with a valid certificate, and the domain is in `gnosh-uptime`'s
+`monitor.config.json`. The AC5.3 "it's open" email sentence (M3) follows the same rule. A spec deviation for the PM to
+record (proposed A22).
+
+### 13.10 Abuse (security finding 2: counts are advisory)
+Picked:
+1. **Review before first appearance.** A government shows on Most requested only once it has a reviewed
+   `requested.yml` row (name and state checked against the Census; the `new` and `jump` log lines looked at). This
+   also supplies the name for Not covered yet governments, which have no directory entry. Cost: one PR per new place,
+   not per count update, merged with Brian's usual typed line; the team batches rows and may add a place ahead of time
+   from the `new` lines, so its row appears on the next build at 5 or more.
+2. **The AC13.7 fixed note**; the page never says "verified" or "people".
+3. **Zero-out guard and `jump` lines** (13.4): no silent emptying; sudden rises are visible to the team.
+4. **Confirmed (double opt-in) subscribers only**, one per id per subscriber; junk ids are a number only.
+5. Finding 11's Buttondown firewall check stays open (Q2), unchanged here.
+Rejected: a per-day cap on displayed growth (the shown number would stop being the count: against AC13.4 and the
+honesty rules); a per-subscriber tag cap (AC5.5 allows any number, and it does not stop many mailboxes naming one
+place); hiding counts above a ceiling (same honesty problem).
+
+### 13.11 Gap found: the internal report omits Not covered yet requests
+`request_report.py` drops every `req-` id not in `directory.yml` (finding 11), and a Not covered yet government has no
+directory entry, so Brian's report shows requests only for directory bodies. Open question 4's opening rule ("3 or
+more confirmed requests") cannot be applied from it. Fix (task US13-B2): also count ids that pass the id rule but are
+not in the directory, in a second section "not in the directory"; the junk-id number stays.
+
+### 13.12 Security trade-offs for security-engineer
+1. A second Buttondown key, Subscribers: Read only. If the counts job is compromised it can still read every address
+   and tag; it cannot send, tag or change anything. Acceptable for a daily job that runs reviewed code from main,
+   installs nothing and holds no repository write?
+2. Fallback if Brian's plan has no granular keys: the full key copied into `request-counts`, with `read_only=True`
+   in code only. Accept; or option a (key stays in `morning-note` but the job joins the Clarksville path); or no public
+   counts until a scoped key exists?
+3. `national-update.yml` loses "no environment, no secret". Is the 13.7 protect-main rule (exactly one job, one
+   environment, one secret) plus the pin enough?
+4. The key job reads the previous file from `N` (public, attested) through `safe_json` with a size cap. Any concern
+   with that input in a job holding a key?
+5. `requests.json` on the public branch lists unreviewed ids at 5 or more. Acceptable (above the floor), or write only
+   reviewed ids (needs the review list in a form the stdlib job can read, e.g. JSON)?
+6. The `new`/`jump` log lines print ids and counts at or above the floor in a public Actions log. Same question as 5.

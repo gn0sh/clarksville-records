@@ -232,6 +232,38 @@ H1 gates (security review): finding 3 (C4), finding 6 (D1), finding 7 (B1, D3).
   first send. PM rewords AC7.1 first.
 - M5: platform order per ADR 0013 decision 9 (BoardDocs, eScribe, CivicClerk by requests; then Municode, PrimeGov).
 
+## US13 batch (Spread the word; architecture section 13, ADR 0016)
+Ships as one batched deploy before the January 2027 launch (Brian's OK, hard stop 1). The share button (F-US13-1) is
+already in progress separately in `site/static/national.js`.
+
+| Task | Owner | Depends on | Parallel | Needs Brian |
+|---|---|---|---|---|
+| SEC-US13 Security review of ADR 0016 and architecture 13 (questions 13.12) before code | security-engineer (opus/high) | none | yes | no |
+| U-US13 Labels: Most requested heading, AC13.7 note, "Counts as of", two empty states, Added because you asked heading and "None yet.", share text | ux-designer | none | yes | no (labels ride the batch's preview test) |
+| B-US13-1 `tools/national/counting.py` (shared, stdlib) and `tools/national/request_counts.py` (13.4): read-only adapter, `min_interval`, note-window guard, floor, zero-out guard, `new`/`jump` lines, exit codes | backend-engineer (opus/high: data integrity) | SEC-US13 | yes (with B-US13-3, D-US13) | no |
+| B-US13-2 `request_report.py` also counts ids not in the directory, second section (13.11) | backend-engineer | B-US13-1 (shared module) | yes | no (Brian reruns it when he next wants a report) |
+| B-US13-3 `config/national/requested.yml` loader and checks; `opened_after_requests` directory key; `national.share_url` | backend-engineer | none | yes | no |
+| B-US13-4 Builder: `read_requests`, Most requested rows (alias max, order, floor again), Added because you asked, empty states, `digest/request-floor` site check, golden update | backend-engineer | B-US13-3, U-US13 | no | no |
+| D-US13 `national-update.yml` job `counts`, push carry-forward, report, tree helper path (three copies), `protect-main` rule and pin (13.7) | devops-engineer | SEC-US13, B-US13-1 interface | yes (with B-US13-4) | **one-time setup (ask 4 below)** |
+| F-US13-1 Share button reads `national.share_url` from `#digest-config` (AC13.1-13.3) | frontend-engineer | B-US13-3 | yes | no |
+| S-US13 Security review of the code (fresh: touches CI, a secret and protect-main) | security-engineer (opus/high) | B-US13-1..4, D-US13, F-US13-1 | no | no |
+| Q-US13 QA against AC13.1-13.10 with fixture `requests.json` files (missing, bad, under-floor, alias pair, held) and one live counts dispatch after setup | qa-engineer | S-US13, ask 4 done | no | no |
+| R-US13 Batched deploy | devops-engineer | Q-US13 | no | **yes: deploy (hard stop 1)** |
+| O-US13 Switch `national.share_url` to `https://daylightdigest.org/` after the 13.9 checks pass; add the domain to `gnosh-uptime` | devops-engineer | Brian's forwarding step | yes | no (his step 7 is already in the switch-on runbook) |
+
+Suggested order: SEC-US13 and U-US13 and B-US13-3 at once -> B-US13-1 and F-US13-1 -> B-US13-2, B-US13-4 and D-US13 in
+parallel -> S-US13 -> Q-US13 -> R-US13. Brian's one-time setup can happen any time before Q-US13.
+- **B-US13-1** Done when: a fake opener test shows only GETs (a PATCH or POST is refused before any request); counts
+  one per subscriber per id; only `type == "regular"` counted; an id under 5 never appears in the file, the log or an
+  exception; an empty or halved set exits 3 with nothing written unless `counts_accept_drop`; site times 00:00-09:59
+  exit 4; `python -I -S -c "import tools.national.request_counts"` passes; no output holds `@`.
+- **B-US13-4** Done when: fixtures for each 13.8 row give the stated page; an alias pair (4 and 3) is listed at 4, i.e.
+  not at all, and (6 and 6) at 6, never 12; ties order by state name then name; no count under 5 in any built file;
+  switch-off build byte-identical.
+- **D-US13** Done when: `protect-main.sh --check` against the branch file reports the new shape OK and a second
+  environment or secret NOT OK (tests); push carries `N`'s `requests.json` forward when counts is skipped, failed or
+  held (workflow test); the three tree-helper copies are equal (test).
+
 ## Asks for Brian (batched for the manager's card)
 0. Before Q2 (Buttondown dashboard, free if available): set the confirmation redirect to `digest/requested.html` and
    edit the newsletter-wide confirmation text (U1 supplies it). Options: yes / skip. Recommended: yes (default: the
@@ -245,3 +277,12 @@ H1 gates (security review): finding 3 (C4), finding 6 (D1), finding 7 (B1, D3).
    (default: no request is made).
 3. Postal address for email footers (M4 only, CAN-SPAM): LLC address / P.O. box / decide later. Recommended: decide
    later (default: no national email).
+4. US13 one-time setup for public counts (ADR 0016; only after SEC-US13 passes and D-US13 is merged; the manager
+   sends it with exact links). Options: yes / later. Recommended: yes. Default if no answer: the counts job fails with
+   "key missing", the page says "Counts are not available yet.", nothing else waits. Steps, one action each:
+   a. buttondown.com -> Settings -> API -> Keys -> new key, label `daylight request counts`, Subscribers **Read**,
+      every other category **None**; copy it. (If there is no per-category choice, stop and say "no scoped keys": the
+      team then brings the fallback in 13.12 q2.)
+   b. github.com/gn0sh/clarksville-records/settings/environments -> New environment `request-counts` -> Deployment
+      branches: Selected branches -> add rule `main` (type branch) -> Add secret `BUTTONDOWN_COUNTS_KEY`, paste.
+   c. On the PC: `powershell -NoProfile -File scripts\protect-main.ps1 -Check -Apps claude`; it should print `OK`.
