@@ -2980,9 +2980,9 @@ def check_digest_request_floor(site: Path, requested_path: Path = DIGEST_REQUEST
     """digest/request-floor (architecture 13.6; AC13.5, AC13.8): no request count under REQUEST_FLOOR in any built
     file. (i) digest/covered.html: every count marker (`data-requests`) sits on a Most requested row, is a whole number
     of REQUEST_FLOOR or more and prints exactly that number in the row's count label; every row names (data-gov) an id
-    of config/national/requested.yml and has exactly one count; every count label printed on the page is a row's; the
-    rows run from most to fewest. (ii) every other built file: no count marker, no count label (a digest page or JSON
-    read as own_text, so a feed's words never trip it) and no copy of requests.json (its schema name). Problems name
+    of config/national/requested.yml, no id twice, and has exactly one count; every count label printed on the page
+    is a row's; the rows run from most to fewest. (ii) every other built file: no count marker, no count label (a
+    digest page or JSON read as own_text, so a feed's words never trip it) and no copy of requests.json (its schema name). Problems name
     the file and the number of the offending counts at most, never an under-floor count's value."""
     problems: list[str] = []
     ids = _requested_ids(requested_path)
@@ -3011,11 +3011,14 @@ def check_digest_request_floor(site: Path, requested_path: Path = DIGEST_REQUEST
         if len(lists) > 1:
             problems.append(f"{DIGEST_COVERED}: {len(lists)} Most requested lists")
         found = REQ_ROW.findall(lists[0]) if lists else []
-        rows, last = len(found), None
+        rows, last, seen = len(found), None, set()
         for gid, body in found:
             counts = REQ_COUNT.findall(body)
             if gid not in ids:
                 problems.append(f"{DIGEST_COVERED}: a Most requested row for an id not in {requested_path.name}")
+            elif gid in seen:
+                problems.append(f"{DIGEST_COVERED}: a Most requested row repeats an id")
+            seen.add(gid)
             if len(counts) != 1:
                 problems.append(f"{DIGEST_COVERED}: a Most requested row with {len(counts)} counts")
                 continue

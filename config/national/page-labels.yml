@@ -184,6 +184,9 @@ labels:
   covered.most-asof: "Counts as of {date}."
   covered.most-row-count: "{n} requests"
   covered.most-none-file: Counts are not available yet.
+  # covered.most-none, and every other covered.* label: never "<number> requests" (e.g. "5 requests"), the shape
+  # of covered.most-row-count. The site check digest/request-floor counts that shape on this page, so such wording
+  # would fail it (tests/test_most_requested.py checks every covered.* label).
   covered.most-none: No government has 5 or more requests yet.
   covered.h-added: Added because you asked
   covered.added-what: Governments we opened after people asked for them.

@@ -1026,6 +1026,30 @@ def test_a_covered_entry_without_a_feed_source_is_refused_at_load(loaded, page_l
     npg.check_load(directory, flags, labels, page_labels)          # the shipped directory passes
 
 
+@pytest.mark.parametrize("key,text", [
+    ("covered.most-asof", "Counts as of today."),                   # the field dropped
+    ("covered.most-asof", "Counts as of {date} ({month})."),        # a field added
+    ("covered.most-asof", "Counts as of {day}."),                   # the wrong field
+    ("covered.added-opened", "Opened recently"),
+    ("covered.added-opened", "Opened {month} {date}"),
+    ("covered.added-opened", "Opened {month} and {month}"),         # the one field twice
+    ("covered.most-row-count", "many requests"),
+    ("covered.most-row-count", "{n} requests as of {date}"),
+    ("covered.most-row-count", "{count} requests"),
+])
+def test_a_data_triggered_label_with_the_wrong_fields_fails_at_load(loaded, page_labels, key, text):
+    """us13-page/label-fields-at-load: a page-labels edit that drops, adds or renames the one field of a label filled
+    only once counts or an opened month exist fails in the load phase, not first on a build with data."""
+    directory, flags, labels = loaded
+    with pytest.raises(npg.NationalBuildError, match=re.escape(key)):
+        npg.check_load(directory, flags, labels, dict(page_labels, **{key: text}))
+
+
+def test_the_shipped_data_triggered_labels_hold_their_one_field(page_labels):
+    for key, field_name in npg.LABEL_FIELDS.items():
+        assert npg.FIELD_RE.findall(page_labels[key]) == [field_name], key
+
+
 SALEM_LEGISTAR = {"gov": "place-4164900", "body_name": "Salem City Council", "state": "OR", "status": "covered",
                   "official_url": "https://salem.legistar.com/Calendar.aspx", "checked": "2026-12-01",
                   "items": "withheld", "platform": "legistar",
@@ -1428,7 +1452,8 @@ WARM_COPY = {
     "index.step-2": "City or town, county, township and school district, each marked covered, not covered yet or "
                     "can't cover.",
     "index.step-3-h": "See what's coming up.",
-    "index.step-3": "Their next meetings and agendas, in their own words, linked to the official document where we cover them.",
+    "index.step-3": "Their next meetings and agendas, in their own words, linked to the official document where "
+                    "we cover them.",
     "index.why-h": "Why look?",
     "index.why-1": "Meetings like these are where streets, schools and local taxes get decided. The "
                    "agendas are public records, and most meetings are open to anyone who walks in.",

@@ -5,6 +5,7 @@ again), "Added because you asked", the empty states, the site check digest/reque
 Problem keys: us13-counts/floor (no count under 5 in any built file), national-switch/byte-identical.
 The page tests run the national step's one call (`national_pages.run`) on a copy of config/national/ with a test
 requested.yml and directory, and a temporary national root holding requests.json."""
+import html
 import json
 import os
 import re
@@ -404,6 +405,33 @@ def test_site_check_fails_a_count_under_5_or_a_row_out_of_rule_on_covered(built,
         _edit(page, 'data-requests="12">12 requests', 'data-requests="5">5 requests')
     problems, _note = _check(built)
     assert problems, change
+
+
+def test_site_check_fails_a_repeated_row(built):
+    """us13-page/dup-row: the same reviewed id twice (same count, so order and label totals still agree) fails."""
+    page = built["site"] / npg.COVERED
+    text = page.read_text(encoding="utf-8")
+    row = re.search(r'<li data-gov="sdu-4700001">.*?</li>', text, re.S).group(0)
+    _edit(page, row, row + row)
+    problems, _note = _check(built)
+    assert any("repeats an id" in p for p in problems), problems
+
+
+def test_no_other_covered_label_reads_as_a_request_count():
+    """us13-page/false-count: the site check counts every "{n} requests" form on digest/covered.html, so any other
+    covered.* label (an empty state reworded to say "4 requests", say) would fail the build's check falsely, or hide
+    a real one. Every covered.* label, as written and with its fields filled, holds no count form."""
+    label = SC._row_count_re()
+    assert label is not None
+    labels = npg.load_page_labels()
+    filled = {"date": "November 16, 2026", "month": "November 2026", "n": "7"}
+    for key, text in labels.items():
+        if not key.startswith("covered.") or key == "covered.most-row-count":
+            continue
+        for form in (text, npg.FIELD_RE.sub(lambda m: filled.get(m.group(1), m.group(0)), text)):
+            assert not label.search(form), key
+            assert not label.search(html.escape(form, quote=False)), key
+    assert label.fullmatch(npg.label_text(labels["covered.most-row-count"], n=7))
 
 
 @pytest.mark.parametrize("change", ["marker-elsewhere", "label-elsewhere", "label-outside-list", "json-copy",
