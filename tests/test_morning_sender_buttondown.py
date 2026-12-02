@@ -994,21 +994,26 @@ def test_min_interval_slows_the_pace_and_never_speeds_it_up():
             bd.Buttondown(KEY, opener=http, min_interval=bad)
 
 
+@pytest.mark.parametrize("path", ["/newsletters", "/emails"])
 @pytest.mark.parametrize("status", [200, 401, 403, 404, 500])
-def test_newsletters_status_is_one_get_and_never_reads_the_body(status):
+def test_scope_status_is_one_get_and_never_reads_the_body(status, path):
+    """newsletters_status and emails_status (us13-counts/key-scope-unenforced, security L1)."""
     class Unreadable(Resp):
         def read(self, n=-1):
             raise AssertionError("the body was read")
-    http = FakeHTTP(faults={("GET", "/newsletters"): [Unreadable(status, {"detail": "person1@example.com"})]})
-    assert client(http, read_only=True).newsletters_status() == status
-    assert [(m, u) for m, u, *_ in http.requests] == [("GET", f"{BASE}/newsletters")]
+    http = FakeHTTP(faults={("GET", path): [Unreadable(status, {"detail": "person1@example.com"})]})
+    c = client(http, read_only=True)
+    assert (c.newsletters_status if path == "/newsletters" else c.emails_status)() == status
+    assert [(m, u) for m, u, *_ in http.requests] == [("GET", f"{BASE}{path}")]
 
 
-def test_newsletters_status_obeys_429_and_connection_errors_fail_closed():
-    http = FakeHTTP(faults={("GET", "/newsletters"): [Resp(429, {}, headers={"Retry-After": "3"}), OSError("x")]})
+@pytest.mark.parametrize("path", ["/newsletters", "/emails"])
+def test_scope_status_obeys_429_and_connection_errors_fail_closed(path):
+    http = FakeHTTP(faults={("GET", path): [Resp(429, {}, headers={"Retry-After": "3"}), OSError("x")]})
     c = client(http)
+    call = c.newsletters_status if path == "/newsletters" else c.emails_status
     with pytest.raises(deliver.RateLimited):
-        c.newsletters_status()
+        call()
     with pytest.raises(deliver.ProviderError) as e:
-        c.newsletters_status()
-    assert str(e.value) == "GET /newsletters: the connection failed"
+        call()
+    assert str(e.value) == f"GET {path}: the connection failed"

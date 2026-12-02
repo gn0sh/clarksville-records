@@ -35,9 +35,9 @@ Rules (security checklist in docs/tasks/morning-note.md T4.5; threat points 1, 2
   every method but GET is refused before any request.
 - `min_interval` (seconds between two requests) may only slow the client down, never below MIN_INTERVAL (the counts
   job uses 0.5 s, so a weekly read leaves most of the account's 600 a minute to anything else).
-- `newsletters_status()` (us13-counts/key-scope-unenforced): GET /v1/newsletters, answering only the status code
-  (the body is never read). A key scoped to Subscribers: Read is refused there (403); the counts job reads nothing
-  else unless it is.
+- `newsletters_status()` and `emails_status()` (us13-counts/key-scope-unenforced; security L1): GET /v1/newsletters
+  and GET /v1/emails, answering only the status code (the body is never read). A key scoped to Subscribers: Read is
+  refused at both (403); the counts job reads nothing else unless it is.
 
 Unverified against a real account (there is none yet): each "verify in T4.0 probe" item in
 docs/tasks/morning-note.md T4.4. Until the probe, every doubt is resolved by failing closed.
@@ -342,6 +342,12 @@ class Buttondown(Provider):
         """The status code of GET /v1/newsletters, body unread (us13-counts/key-scope-unenforced): 403 means the
         key is scoped away from newsletters. A 429 raises RateLimited, a failed connection ProviderError."""
         t = "/newsletters"
+        return self._send("GET", API_BASE + t, t, status_only=True).status
+
+    def emails_status(self) -> int:
+        """The status code of GET /v1/emails, body unread (us13-counts/key-scope-unenforced, security L1): 403 means
+        the key is scoped away from emails too. A 429 raises RateLimited, a failed connection ProviderError."""
+        t = "/emails"
         return self._send("GET", API_BASE + t, t, status_only=True).status
 
     def subscriber(self, subscriber_id: str) -> dict | None:
