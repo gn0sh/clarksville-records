@@ -51,7 +51,7 @@
 | 2026-12-02 | backend-engineer | opus/high | counts review fixes (7 keys) | done (55afc0b..75accd1; 97 + 1142 passed) |
 | 2026-12-02 | code-reviewer | opus/high | delta at 75accd1 | approve (all us13-counts/* closed) |
 | 2026-12-02 | backend-engineer | opus/high | B-US13-4 page lists | done (34a4afe..aa01d41; 49 new tests, real-data build PASS); missed browser regression from 603f029 |
-| 2026-12-02 | frontend-engineer | sonnet/medium | share browser test regression (us13-share/browser-no-button) | running |
+| 2026-12-02 | frontend-engineer | sonnet/medium | share browser test regression (us13-share/browser-no-button) | done (065fd45; fixture dropped share_url; 12 passed) |
 | 2026-12-02 | devops-engineer | opus/high | D-US13 counts job + protect-main | done (bca77f0, 9a85d10, f70196c; 1449 passed, 3 data-only fails; .ps1 and actionlint not run) |
 | 2026-12-02 | frontend-engineer | opus/medium | share review fixes | done (bdaea0f; 60/60, 117 pytest incl. browser) |
 | 2026-12-02 | code-reviewer | opus/medium | delta at bdaea0f | approve (all us13-share/* closed) |
