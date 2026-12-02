@@ -320,6 +320,10 @@ no address or id in it) plus Brian's inbox checks. Brian is on the free plan and
   out; a run whose stored emails carry another slug (or a null one) still sends and prints
   `note: N email(s) came back with another slug than the one sent`. Check it on the first real send (the stored
   email's slug in the dashboard or `GET /v1/emails/{id}`).
+- **Form re-submit ADDS tags (risk R-A, verified 2026-11-29 by Brian's live tag probe, PR #105 @153326b):** when an
+  address that is already subscribed posts the public form again with new `tag` fields, Buttondown adds those tags
+  and keeps the ones it had (the probe restored the test tags afterwards). So a Digest request cannot wipe a
+  subscriber's `note-` tags; anyone can still add tags to a known address (security finding 2, medium, accepted).
 - **Subscriber listing has no tags (sender/listing-tags-empty; seen 2026-11-29 by Brian on his PC, read-only):**
   `GET /v1/subscribers` answers `tags: []` (the key present, the list empty) for every row; `GET /v1/subscribers/{id}`
   answers the real tags (`note-...` and `req-...`). The sender therefore reads every listed subscriber by id and takes
