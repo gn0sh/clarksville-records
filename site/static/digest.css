@@ -186,6 +186,20 @@ ol.digest-steps b { display: block; font-family: var(--font-head); font-size: 1.
 .digest-count-btn:hover { text-decoration-thickness: 2px; }
 .digest-count-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .digest-count-btn[aria-disabled="true"] { color: var(--muted); text-decoration: none; cursor: progress; }
+/* "Tell your neighbors": shown only after this device acted on the card. Outlined navy like "Request again", but at
+   the plain secondary size (44px, not full width): it is never the card's primary action. Its status line
+   (copied, or the link to copy by hand) is the same p.digest-msg; the link line is selectable text. */
+.digest-share { margin: 4px 0 0; }
+.digest-share-btn {
+  min-height: 44px; background: var(--surface); border: 2px solid var(--link); border-radius: var(--radius-lg);
+  color: var(--link); font-family: var(--font-head); font-weight: 700;
+}
+.digest-share-btn:hover { background: var(--surface-2); }
+.digest-card .digest-share-link {
+  margin: 4px 0 8px; padding: 8px 12px; background: var(--surface-2); border-radius: var(--radius);
+  font-size: var(--t-sm); overflow-wrap: anywhere; user-select: all; -webkit-user-select: all;
+}
+.digest-card .digest-share-link[hidden] { display: none; }
 
 /* ---- message lines: p.digest-msg (role="status") and p.digest-err beside the email field --------------------------
    The script puts the sent, failed, returning and counted text in the same p.digest-msg and marks which it is with

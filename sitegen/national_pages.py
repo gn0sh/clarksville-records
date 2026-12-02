@@ -80,9 +80,9 @@ LINK_KEYS = ("election_url", "census_url")
 
 # Page label keys: a group and a name, or a state's USPS code, or a time zone name.
 PAGE_LABEL_KEY_RE = re.compile(
-    r"^((digest|menu|front|method|crumb|index|lookup|form|count|covered|requested|how|body)\.[a-z0-9][a-z0-9-]*"
+    r"^((digest|menu|front|method|crumb|index|lookup|form|count|share|covered|requested|how|body)\.[a-z0-9][a-z0-9-]*"
     r"|state\.[A-Z]{2}|tz\.[A-Za-z_]+(/[A-Za-z_+-]+){0,2})$")
-SCRIPT_GROUPS = ("lookup.", "form.", "count.")      # embedded in digest/index.html for national.js (F2)
+SCRIPT_GROUPS = ("lookup.", "form.", "count.", "share.")   # embedded in digest/index.html for national.js (F2)
 # Topic labels on a coming-up page (AC4.7; spec: "in M1 the morning note's lists"). Each pair is a morning note list
 # (morning.LIST_KEYS) and the item type of config/site.yml `item_types` that decides it from an item's verbatim number
 # and text (views.item_types: the one published word list, About page "How item types are decided", the same for
@@ -249,6 +249,24 @@ def load_links(path: Path = LINKS_PATH) -> dict[str, str | None]:
             raise NationalBuildError(f"{path}: links: {k}: must be an https URL")
         out[k] = v
     return out
+
+
+def share_url(site: Mapping | None = None) -> str | None:
+    """The address the card's "Tell your neighbors" button shares: the Digest entry page under alerts.site_url
+    (config/site.yml, or RECORDS_SITE_URL), absolute, with no query or fragment, e.g.
+    https://daylight.gnoshcodes.com/digest/. None (the script then draws no share button) when the site URL is unset
+    or not a plain https base ending in "/". Built from config, never from the page's own location, so nothing a
+    reader's address bar holds can ride along.
+    TODO(B-US13-3): read config/site.yml `national.share_url` (spec AC13.3) once that key exists; today the national
+    block allows only `enabled`, so the address is derived from alerts.site_url."""
+    base = ((site if site is not None else config.SITE).get("alerts") or {}).get("site_url")
+    if not isinstance(base, str) or not base.endswith("/"):
+        return None
+    url = allowed_url(f"{base}{FOLDER}/")
+    if not url:
+        return None
+    u = urlsplit(url)
+    return url if u.scheme == "https" and not u.query and not u.fragment and "?" not in url and "#" not in url else None
 
 
 def _fill(text: str, values: Mapping[str, object]) -> str:
@@ -854,7 +872,7 @@ def build_national(out_dir: Path, env, site: dict, directory: nat.Directory, fla
                 "requested": "requested.html",
                 "form_action": note.get("form_action") if form_origin else None,
                 "privacy_url": note.get("privacy_url") if form_origin else None,
-                "morning": morning,
+                "morning": morning, "share_url": share_url(),
                 **{k: allowed_url((links or {}).get(k)) or None for k in LINK_KEYS}}
     strings = {k: v for k, v in L.items() if k.startswith(SCRIPT_GROUPS)}
     written[INDEX] = pages.html(

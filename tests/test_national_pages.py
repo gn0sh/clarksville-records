@@ -518,6 +518,21 @@ def test_entry_page_embeds_the_page_directory_and_strings(sites, loaded, page_la
     assert {k: cfg[k] for k in npg.LINK_KEYS} == npg.load_links()
     form = re.search(r'<form class="addr-form" id="digest-form" hidden>(.*?)</form>', html, re.S).group(1)
     assert " name=" not in form and "action=" not in form
+    # "Tell your neighbors" shares the Digest page's plain address from config, never the page's own location
+    assert cfg["share_url"] == npg.share_url() == config.SITE["alerts"]["site_url"] + "digest/"
+
+
+def test_share_url_is_the_plain_digest_address_or_none():
+    """The share address: alerts.site_url + "digest/", absolute https, no query, fragment, user or port; anything
+    else (unset, not ending in "/", http, a query or fragment) gives None and the script draws no share button."""
+    assert npg.share_url({"alerts": {"site_url": "https://daylight.gnoshcodes.com/"}}) == \
+        "https://daylight.gnoshcodes.com/digest/"
+    assert npg.share_url({"alerts": {"site_url": "https://example.org/records/"}}) == "https://example.org/records/digest/"
+    for bad in (None, "", "https://daylight.gnoshcodes.com", "http://daylight.gnoshcodes.com/",
+                "https://daylight.gnoshcodes.com/?x=1/", "https://daylight.gnoshcodes.com/#a/",
+                "https://u:p@daylight.gnoshcodes.com/", "https://daylight.gnoshcodes.com:8443/", 5):
+        assert npg.share_url({"alerts": {"site_url": bad}}) is None, bad
+    assert npg.share_url({}) is None and npg.share_url({"alerts": None}) is None
 
 
 def test_links_file_keys_are_optional_and_checked(tmp_path):

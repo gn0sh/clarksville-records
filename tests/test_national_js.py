@@ -40,13 +40,13 @@ def test_page_wiring_uses_the_builder_mount_points_and_label_groups():
     for i in ("digest-form", "digest-q", "digest-result", "digest-list", "digest-saved", "digest-noscript",
               "digest-pagedir", "digest-strings", "digest-config"):
         assert f'id="{i}"' in tpl and f'"{i}"' in JS, i
-    assert re.search(r'var STRING_RE = /\^\(lookup\|form\|count\)', JS)
-    assert set(npg.SCRIPT_GROUPS) == {"lookup.", "form.", "count."}
+    assert re.search(r'var STRING_RE = /\^\(lookup\|form\|count\|share\)', JS)
+    assert set(npg.SCRIPT_GROUPS) == {"lookup.", "form.", "count.", "share."}
     assert 'var CONFIG_SCHEMA = "daylight-digest-config/1";' in JS
     assert '"schema": "daylight-digest-config/1"' in (ROOT / "sitegen" / "national_pages.py").read_text(encoding="utf-8")
     labels = npg.load_page_labels()
-    used = set(re.findall(r'S\("((?:lookup|form|count)\.[a-z0-9-]+)"\)', JS))
-    used |= set(re.findall(r'"((?:lookup|form|count)\.[a-z0-9-]+)"', JS))
+    used = set(re.findall(r'S\("((?:lookup|form|count|share)\.[a-z0-9-]+)"\)', JS))
+    used |= set(re.findall(r'"((?:lookup|form|count|share)\.[a-z0-9-]+)"', JS))
     missing = sorted(k for k in used if k not in labels)
     assert not missing, missing
 

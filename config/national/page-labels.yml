@@ -7,7 +7,7 @@
 # empty text, or control and bidi characters.
 # - `[text]` marks the one link in a label; the builder makes it a link and escapes everything else.
 # - `{name}` is filled by the builder from data (a date in words, a count, a host); the value is escaped.
-# - lookup.*, form.* and count.* are for the lookup page's script (task F2): the builder embeds them in
+# - lookup.*, form.*, count.* and share.* are for the lookup page's script (task F2): the builder embeds them in
 #   digest/index.html as JSON (`#digest-strings`), drawn with textContent; the same two rules apply there.
 # - state.<USPS> names a state folder's heading; a directory entry whose state has no label fails the build.
 # - tz.<zone> names a time zone; a covered entry whose zone (its platform's tz, else site_timezone) has no label
@@ -146,6 +146,18 @@ labels:
   count.button: No email? Just count me.
   count.done: Counted. The count names only this government. No email or street address was sent. We can't tell you if it opens.
   count.failed: We couldn't count that. An ad blocker or a dropped connection can stop the count. Try again, or use the email form.
+
+  # "Tell your neighbors" (share button on Not covered yet and Can't cover cards, shown only after this device sent a
+  # request or tapped "Just count me"; design US13 addendum A4). national.js hands share.title, share.text ({name}:
+  # the card's Census name; share.text-plain for a card without one) and
+  # the Digest page address (#digest-config share_url) to the browser's share sheet, or copies text and address to the
+  # clipboard. Nothing is sent or counted by us. No promise of coverage, numbers or dates.
+  share.button: Tell your neighbors
+  share.title: Daylight Digest
+  share.text: I asked Daylight Digest to add {name}. It lays out what local governments have coming up, from their own agendas. You can ask for yours too.
+  share.text-plain: I asked Daylight Digest to add my local government. It lays out what local governments have coming up, from their own agendas. You can ask for yours too.
+  share.copied: Link copied.
+  share.copy-failed: We couldn't copy the link.
 
   # What we cover (design section 4)
   covered.title: "Daylight Digest: What we cover"

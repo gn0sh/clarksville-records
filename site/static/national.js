@@ -464,8 +464,9 @@
   var STILL_MS = 6000;                                   // "Still looking" after 6 s (UX section 2)
   var FILE_RE = /^[a-z0-9][a-z0-9-]*\.html$/;            // config frame and covered: a page beside digest/index.html
   var HREF_RE = /^[a-z0-9][a-z0-9\/_.-]*(#[a-z0-9-]+)?$/; // config morning, relative to the site root
-  var STRING_RE = /^(lookup|form|count)\.[a-z0-9][a-z0-9-]*$/;
+  var STRING_RE = /^(lookup|form|count|share)\.[a-z0-9][a-z0-9-]*$/;
   var EMAIL_RE = /^[^\s@<>()\[\]",;:\\]+@[^\s@<>()\[\]",;:\\.]+(\.[^\s@<>()\[\]",;:\\.]+)+$/;
+  var SHARE_RE = /^https:\/\/[a-z0-9.-]+\/([a-z0-9-]+\/)*$/;   // config share_url: a folder, no query or fragment
   var MAX_EMAIL = 254;
   var MAX_STRING = 600;
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
@@ -482,7 +483,7 @@
   function fill(t, values) {
     return String(t).replace(/\{([a-z]+)\}/g, function (m, k) { return values && own(values, k) ? String(values[k]) : m; });
   }
-  /* #digest-strings -> Map of the lookup.*, form.* and count.* labels, cleaned (textContent only). */
+  /* #digest-strings -> Map of the lookup.*, form.*, count.* and share.* labels, cleaned (textContent only). */
   function stringsOf(v) {
     var m = new Map();
     if (isObj(v)) {
@@ -493,10 +494,12 @@
     return m;
   }
   /* #digest-config -> the checked settings. The request form shows only with an https form_action and privacy_url;
-     the election-office and Census lines only with an https election_url / census_url. */
+     the election-office and Census lines only with an https election_url / census_url; "Tell your neighbors" only
+     with an https share_url that is a folder address with no query or fragment (the builder's
+     national_pages.share_url). */
   function configOf(v) {
     var c = { frame: "geo-frame.html", covered: "covered.html", formAction: null, privacyUrl: null, morning: null,
-              election: null, census: null };
+              election: null, census: null, share: null };
     if (!isObj(v) || v.schema !== CONFIG_SCHEMA) { return c; }
     if (typeof v.frame === "string" && FILE_RE.test(v.frame)) { c.frame = v.frame; }
     if (typeof v.covered === "string" && FILE_RE.test(v.covered)) { c.covered = v.covered; }
@@ -506,6 +509,7 @@
     // fixed outside pages (UX v1.2): the election-office finder and the Census's own lookup; never given the address
     if (httpsUrl(v.election_url)) { c.election = v.election_url; }
     if (httpsUrl(v.census_url)) { c.census = v.census_url; }
+    if (httpsUrl(v.share_url) && SHARE_RE.test(v.share_url)) { c.share = v.share_url; }
     return c;
   }
   function readBlock(doc, id) {
@@ -884,6 +888,12 @@
         li.appendChild(c.cnt);
         drawCount(c, wasCounted);
       }
+      if (cfg.share) {
+        c.share = el("div", "digest-share");
+        li.appendChild(c.share);
+        if (wasRequested || wasCounted) { c.acted = true; }
+        if (c.acted) { drawShare(c); }
+      }
       return li;
     }
 
@@ -899,6 +909,7 @@
         c.msg.textContent = S("form.returning");
         c.msg.setAttribute("data-state", "returning");
         words = "form.again";
+        acted(c);
       } else if (state === "sent") {
         var mark = el("span", null, "✓ ");
         mark.setAttribute("aria-hidden", "true");
@@ -906,6 +917,7 @@
         c.msg.appendChild(text(S("form.sent")));
         c.msg.setAttribute("data-state", "sent");
         words = "form.different";
+        acted(c);
       }
       var b = named(button(S(words), "more-btn digest-request-btn"), c.name);
       b.setAttribute("aria-expanded", "false");
@@ -1069,6 +1081,7 @@
         msg.textContent = S("count.done");
         msg.setAttribute("data-state", "counted");
         c.cnt.appendChild(msg);
+        acted(c);
         return msg;
       }
       var b = named(button(S("count.button"), "more-btn digest-count-btn"), c.name);
@@ -1096,6 +1109,62 @@
       c.cnt.appendChild(b);
       c.cnt.appendChild(msg);
       return msg;
+    }
+
+    // -- "Tell your neighbors": only once this device acted on the card (a request sent, or "Just count me") --
+    /* The share sheet gets share.title, share.text (the card's Census name filled in) and cfg.share, the Digest page's
+       plain address from the config (never this page's location, so no query, fragment or id rides along). No share
+       sheet, or one that fails for a reason other than the reader closing it: the text and address go to the
+       clipboard (share.copied); no clipboard, or it refuses: share.copy-failed
+       and the address shown as selectable text. Nothing is sent, stored or counted. */
+    function acted(c) {
+      c.acted = true;
+      if (c.share) { drawShare(c); }
+    }
+    function drawShare(c) {
+      if (!c.share || c.shareBtn) { return; }
+      var b = named(button(S("share.button"), "more-btn digest-share-btn"), c.name);
+      var msg = status("digest-msg");
+      var link = el("p", "digest-share-link");
+      link.hidden = true;
+      b.addEventListener("click", function () { shareCard(c, msg, link); });
+      c.share.appendChild(b);
+      c.share.appendChild(msg);
+      c.share.appendChild(link);
+      c.shareBtn = b;
+    }
+    function shareCard(c, msg, link) {
+      var words = c.name ? fill(S("share.text"), { name: c.name }) : S("share.text-plain");
+      var nav = win && win.navigator ? win.navigator : null;
+      msg.textContent = "";
+      msg.removeAttribute("data-state");
+      link.textContent = "";
+      link.hidden = true;
+      function manual() {
+        msg.textContent = S("share.copy-failed");
+        msg.setAttribute("data-state", "copy-failed");
+        link.textContent = cfg.share;
+        link.hidden = false;
+      }
+      function copy() {
+        var cb = nav && nav.clipboard && typeof nav.clipboard.writeText === "function" ? nav.clipboard : null;
+        if (!cb) { manual(); return; }
+        var q;
+        try { q = Promise.resolve(cb.writeText(words + " " + cfg.share)); } catch (x) { q = Promise.reject(x); }
+        q.then(function () {
+          msg.textContent = S("share.copied");
+          msg.setAttribute("data-state", "copied");
+        }, manual);
+      }
+      if (!nav || typeof nav.share !== "function") { copy(); return; }
+      var p;
+      try {
+        p = Promise.resolve(nav.share({ title: S("share.title"), text: words, url: cfg.share }));
+      } catch (x) { p = Promise.reject(x); }
+      p.then(function () { return; }, function (x) {
+        if (x && x.name === "AbortError") { return; }     // the reader closed the sheet: not an error
+        copy();
+      });
     }
 
     if (noscript) { noscript.hidden = true; }
