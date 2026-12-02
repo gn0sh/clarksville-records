@@ -249,11 +249,40 @@ already in progress separately in `site/static/national.js`.
 | S-US13 Security review of the code (fresh: touches CI, a secret and protect-main) | security-engineer (opus/high) | B-US13-1..4, D-US13, F-US13-1 | no | no |
 | Q-US13 QA against AC13.1-13.10 with fixture `requests.json` files (missing, bad, under-floor, alias pair, held) and one live counts dispatch after setup | qa-engineer | S-US13, ask 4 done | no | no |
 | R-US13 Batched deploy | devops-engineer | Q-US13 | no | **yes: deploy (hard stop 1)** |
-| V-US13 Pre-ship check (`us13-counts/membership-oracle`): submit an existing and a new test address to the live Buttondown form with a `req-` tag and record in `docs/platform-facts.md` whether the form answers differently (existing: "successfully subscribed", no email, per `platform-facts.md:305-306`); note the result in ADR 0016 | qa-engineer | none | yes | no (use Brian's own test addresses only) |
+| V-US13 Pre-ship check, widened 2026-12-02 (`us13-counts/membership-oracle` M1 b, `us13-counts/key-scope-unenforced` L1): with Brian's own test addresses on the live form, (1) does a `req-` tag land on an **existing** confirmed subscriber (read it on Brian's PC with `request_report.py` or `tag_probe.py --dry-run`, then remove the test tag); (2) does the form answer differently (status, redirect target, page text, email) for an existing and a new address; (3) in Buttondown Settings -> API -> Keys, list the categories and confirm the counts key is Subscribers: Read and every other category None, and whether Emails is its own category. Record all three in `docs/platform-facts.md`, apply the 13.13 decision rule, note the result in ADR 0016 | qa-engineer (writes the steps), Brian (does them) | none | yes | **yes: rides ask 4** (test addresses only) |
+| B-US13-5 I-counts fix (architecture 13.14; security M1 fix a, L1, L3): reviewed-only file and logs, strict `requested.yml` id reader, `/emails` 403, build log without the waiting number, `load_requested` parity and alias refusal, `request_report.py` "waiting for review" mark, copy rewording | backend-engineer (opus/high: data integrity, a family on its third hit) | none (B-US13-1..4 merged on the branch) | yes (with D-US13-2) | no |
+| D-US13-2 protect-main allowlist for `daily-update.yml` (security L2) and the counts launch's `--requested` argument | devops-engineer | B-US13-5 interface (`--requested`) | yes (with B-US13-5) | no |
 | O-US13 Switch `national.share_url` to `https://daylightdigest.org/` after the 13.9 checks pass; add the domain to `gnosh-uptime` | devops-engineer | Brian's forwarding step | yes | no (his step 7 is already in the switch-on runbook) |
 
 Suggested order: SEC-US13 and U-US13 and B-US13-3 at once -> B-US13-1 and F-US13-1 -> B-US13-2, B-US13-4 and D-US13 in
-parallel -> S-US13 -> Q-US13 -> R-US13. Brian's one-time setup can happen any time before Q-US13.
+parallel -> S-US13 -> **B-US13-5 and D-US13-2 in parallel -> security delta re-review of both (fresh for D-US13-2:
+CI and protect-main)** -> ask 4 (with V-US13) -> Q-US13 -> R-US13. Ask 4 (the key) waits for B-US13-5 to merge, so
+no counts file is ever written by pre-fix code (I-counts row 9).
+- **B-US13-5** Done when (tests, each named for its key):
+  - `us13-counts/membership-oracle`: a fake opener with ids A (row, 6), B (no row, 9), C (row, 3): the written file
+    and stdout hold only A; the summary says 1; no `new B`/`jump B` line; B appears in no output, exception or
+    temporary file. A previous file holding B and a removed row D is filtered: no hold, no line for B or D.
+    `dump_requests` and `changes` raise or skip on an id outside the reviewed set (unit tests).
+  - `requested.yml` reader: `counting.reviewed_ids` equals `sitegen.national.load_requested`'s ids on the real file
+    and on fixtures (empty `places: []`, one row, three rows, comments holding `id:`); a quoted id, a flow-style row,
+    `id :` or a tab exits 1 in the job and is refused by `load_requested` (same fixtures). Missing, a link or not a
+    regular file exits 1, nothing read (fake opener sees no request). `--requested` is required; absent exits 1.
+  - `load_requested` refuses a row whose directory entry has a non-empty `also` (fixture).
+  - `us13-counts/key-scope-unenforced` (L1): `/emails` 200 exits 2 "key too broad" and `/newsletters` 403 alone is
+    not enough; 5xx at `/emails` exits 5; 401 exits 2; in every case no subscriber is read (fake opener order test).
+  - Build log: `most-requested: <k> listed` only; a file holding an unreviewed id at 9 changes neither the page nor
+    the log (golden).
+  - `request_report.py` prints "waiting for review" for an id at 5 or more with no row, and nothing in the job or
+    build uses that list.
+  - `us13-counts/disclosure-copy` (L3): `form.counts` and `how.requests-3` say a government's name and count show once
+    it has 5 or more requests and we have checked its name; no "confirmed"; `requested.yml`'s header comment points to
+    Brian's report, not to `new` log lines.
+- **D-US13-2** Done when: `protect-main.sh` and `.ps1` (one rule, both scripts) accept in `daily-update.yml` only the
+  environments `github-pages` and `morning-note` and only the secrets `BUTTONDOWN_API_KEY` and
+  `MORNING_NOTE_CANARY_IDS`; an `environment:` line holding `${{`, a quote, a backslash escape or anything but a bare
+  allowed name is NOT OK; each of these is a NOT OK test (`${{ format(...) }}`, `"morn\x69ng-note"`, a third
+  environment, a third secret); the counts launch in `national-update.yml` must pass `--requested
+  "$ROOT/config/national/requested.yml"` (NOT OK test without it); pins move in the same PR.
 - **B-US13-1** Done when: a fake opener test shows only GETs (a PATCH or POST is refused before any request); counts
   one per subscriber per id; only `type == "regular"` counted; an id under 5 never appears in the file, the log or an
   exception; an empty or halved set exits 3 with nothing written unless `counts_accept_drop`; site times 00:00-09:59
@@ -289,11 +318,12 @@ parallel -> S-US13 -> Q-US13 -> R-US13. Brian's one-time setup can happen any ti
    (default: no request is made).
 3. Postal address for email footers (M4 only, CAN-SPAM): LLC address / P.O. box / decide later. Recommended: decide
    later (default: no national email).
-4. US13 one-time setup for public counts (ADR 0016; only after SEC-US13 passes and D-US13 is merged; the manager
+4. US13 one-time setup for public counts (ADR 0016; only after SEC-US13 passes and D-US13, B-US13-5 and D-US13-2 are merged; the manager
    sends it with exact links). Options: yes / later. Recommended: yes. Default if no answer: the counts job fails with
    "key missing", the page says "Counts are not available yet.", nothing else waits. Steps, one action each:
    a. buttondown.com -> Settings -> API -> Keys -> new key, label `daylight request counts`, Subscribers **Read**,
-      every other category **None**; copy it. (If there is no per-category choice, stop and say "no scoped keys": public
+      every other category **None** (Emails and Newsletter included); copy it. Then do the three V-US13 checks the
+      manager sends with this ask. (If there is no per-category choice, stop and say "no scoped keys": public
       counts then wait, 13.12 decided q2; a scoped key already worked on the free plan, `platform-facts.md:272`.)
    b. github.com/gn0sh/clarksville-records/settings/environments -> New environment `request-counts` -> Deployment
       branches: Selected branches -> add rule `main` (type branch) -> Add secret `BUTTONDOWN_COUNTS_KEY`, paste.

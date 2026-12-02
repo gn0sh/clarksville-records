@@ -28,12 +28,17 @@ revert and a key revoke.
    **new read-only Buttondown key** `BUTTONDOWN_COUNTS_KEY` that Brian creates (Subscribers: Read; everything else
    None). Stdlib only, no install, adapter in `read_only=True`, 0.5 s between requests, refused inside the note's
    window `[00:00, 10:00)` site time.
-2. **The 5-request floor is applied inside that job**, before anything is written. Its only output is
-   `requests.json` `{schema, taken, floor, counts: {id: n}}`; no email, subscriber id, total or time.
+2. **The 5-request floor and the reviewed list are applied inside that job**, before anything is written or
+   printed. Its only output is `requests.json` `{schema, taken, floor, counts: {id: n}}`, holding only ids with a row
+   in `config/national/requested.yml` read from the run's own main checkout (amended 2026-12-02, code security review
+   M1 fix a; invariant I-counts, architecture 13.14); no email, subscriber id, total or time. Ids waiting for review
+   appear only in Brian's local `request_report.py`. The key must be refused at `GET /v1/newsletters` and
+   `GET /v1/emails` (403) before any subscriber is read.
 3. **The national push writes it to `national-data`** (attested by `national-update.yml` on main); the daily build
    reads it through D2, softly. A skipped, failed or held count keeps the previous file and its date; it is never
    zeroed (zero-out guard: an empty set or a fall of more than half is held until a gn0sh dispatch accepts it).
-4. **A government appears only after a reviewed row in `config/national/requested.yml`** (Census name and state).
+4. **A government appears anywhere public (page, file, log) only after a reviewed row in
+   `config/national/requested.yml`** (Census name and state), added only for an id at 5 or more in Brian's report.
    The build merges `also` aliases by max, never sum. This is the abuse check and the name source for Not covered yet
    governments. Cost: one PR per new place, never per count.
 5. **"Added because you asked"** is a curated directory key, `opened_after_requests: YYYY-MM`, on covered entries. No
@@ -71,13 +76,13 @@ revert and a key revoke.
 - A compromised counts job could read subscriber addresses and tags (the read scope), but could not send or change
   anything. Every other national job still holds no secret.
 - Counts are at most about a week old, plus D2 lag; the page shows their date.
-- **Accepted risk: membership oracle** (security review 2026-12-02, `us13-counts/membership-oracle`, Medium). Public
-  exact counts plus a `req-` tag added to an existing subscriber with no confirmation email let someone test whether
-  an address is subscribed by submitting it and watching a count rise. The earlier claim that counted tags are
-  "confirmed only" was wrong and is corrected in architecture 13.10. Brian chose exact counts; the manager decided to
-  refresh weekly to cut the precision, and to accept the rest. Pre-ship check V-US13 records whether the form already
-  answers differently for existing and new addresses. Other review decisions (key-scope check, tag cap, protect-main
-  shape checks, validated logs) are in architecture 13.4, 13.7 and 13.12.
+- **Membership oracle** (security reviews 2026-12-02, `us13-counts/membership-oracle`, Medium). A `req-` tag added to
+  an existing subscriber with no confirmation email lets someone test whether an address is subscribed by watching a
+  count. The first rationale (weekly refresh blurs it) failed when the attacker picks an obscure id; decision 2's
+  reviewed-only output closes that automatic path. What remains (a probe on an already listed place, accepted; a
+  pushed obscure id surfacing as a row PR, open) and the V-US13 decision rule are in architecture 13.13. Other review
+  decisions (key-scope check, tag cap, protect-main shape checks, validated logs) are in architecture 13.4, 13.7 and
+  13.12.
 - Brian's internal report (`request_report.py`) is fixed in the same batch to count Not covered yet ids (it drops
   them today), so his opening decision sees the same requests the public list does.
 - Revert: remove the job and the environment, revoke the key; the page falls back to the empty state.
