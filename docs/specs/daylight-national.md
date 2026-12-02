@@ -293,7 +293,7 @@ whether to use it.
 see where demand stands, so that more people ask and we can carry my area. Brian: "we go where the demand is"; never a
 promise of coverage for any number of requests, and no dates.
 - AC13.1 Not covered yet and Can't cover cards show a "Tell your neighbors" button only after the person has
-  requested by email or tapped "just count me" for that body (in this browser session). Before that it is not in the page.
+  requested by email or tapped "just count me" for that body (on this device; it stays on later visits while the request is remembered). Before that it is not in the page.
 - AC13.2 Tapping it opens the device share sheet (Web Share API) where the browser has one, otherwise copies the link
   to the clipboard and shows the fixed line "Link copied." Both paths work with no account and no cookie.
 - AC13.3 The shared link is the plain Digest address from `national.share_url` only (today
