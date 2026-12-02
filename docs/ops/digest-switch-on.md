@@ -205,6 +205,11 @@ Open https://daylight.gnoshcodes.com/digest/ on the PC and on the iPhone.
 - Then the team adds `/digest/` to `monitor.config.json` in gn0sh/gnosh-uptime (playbook step 6).
 
 ## 7. Domain forwarding: daylightdigest.org (about 3 minutes, only after step 6 passes)
+**Done 2026-12-01 ~10:25 PM CT (Brian):** one Porkbun URL forward, Hostname blank, Wildcard Forwarding ticked,
+type 302 (the default), to https://daylight.gnoshcodes.com/digest/. Checked from the big PC at 10:29 PM CT:
+http and https on daylightdigest.org and www.daylightdigest.org all answer 302 to /digest/. Watched by gn0sh/gnosh-uptime
+("daylightdigest.org forward"). The steps below are kept for a redo.
+
 Free URL forwarding at the registrar, from daylightdigest.org to https://daylight.gnoshcodes.com/digest/ (the digest
 preview README, section 3; Brian bought the domain on Nov 20 and it renews automatically). No new repo or hosting, and
 no cost. It goes in only today, because before step 6 the target page doesn't exist. Assumed registrar: Porkbun, like
