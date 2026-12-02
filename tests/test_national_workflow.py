@@ -1509,11 +1509,11 @@ def test_the_counts_job_shape():
 
 def test_the_count_step_launches_the_module_as_the_interface_says():
     """us13-counts/invocation-path and log-injection (architecture 13.4 interface as built): -I -S, a fresh
-    pycache_prefix on its own line, the checkout root alone on sys.path, --out and --previous only, workflow commands
-    stopped around the output, no file command reachable, the output never captured."""
+    pycache_prefix on its own line, the checkout root alone on sys.path, --out and one of --previous or --no-previous
+    only, workflow commands stopped around the output, no file command reachable, the output never captured."""
     run = _steps(NAT, "counts")[COUNT_STEP]["run"]
     lines = [ln.strip() for ln in run.splitlines()]
-    assert lines.count(LAUNCH) == 1 and lines.count(LAUNCH + ' --previous "$PREV"') == 1
+    assert lines.count(LAUNCH + ' --no-previous') == 1 and lines.count(LAUNCH + ' --previous "$PREV"') == 1
     assert sum("python" in ln for ln in lines) == 2
     assert lines.count("pc=$(mktemp -d) || fail \"could not make the pycache folder.\"") == 1
     assert lines.count("env -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE -u GITHUB_STEP_SUMMARY \\") == 2
@@ -1585,7 +1585,7 @@ def test_the_count_step_runs_python_isolated_with_only_the_root_on_sys_path(tmp_
     assert not [p for p in rep["path"] if p.startswith(str(tmp_path)) and p != root], rep["path"]
     assert str(prev.parent) not in rep["path"] and "" not in rep["path"] and str(cwd) not in rep["path"]
     assert rep["flags"] == [1, 1] and rep["pyc"] and not rep["pyc"].startswith(root)
-    want = ["--out", str(runner / "request-counts")] + (["--previous", str(prev)] if with_prev else [])
+    want = ["--out", str(runner / "request-counts")] + (["--previous", str(prev)] if with_prev else ["--no-previous"])
     assert rep["argv"] == want
     assert rep["accept"] == "true" and rep["key"] == "k" * 20
     assert rep["out"] is False and rep["summary"] is False                     # no file command reachable
@@ -1597,6 +1597,36 @@ def test_the_count_step_runs_python_isolated_with_only_the_root_on_sys_path(tmp_
     assert start[0] < lines.index("::warning::injected") < end                 # printed while commands are stopped
     assert (runner / "request-counts" / "requests.json").is_file()
     assert not list((ws / "code").rglob("__pycache__"))                          # pycache_prefix, never beside
+
+
+def test_the_count_step_always_passes_exactly_one_of_previous_or_no_previous():
+    """us13-counts/zero-out-guard: every launch line ends in exactly one of the two, --previous only under the test
+    that PREV is set and --no-previous only in its else branch, so no path runs the module with neither or both."""
+    lines = [ln.strip() for ln in _steps(NAT, "counts")[COUNT_STEP]["run"].splitlines()]
+    launches = [i for i, ln in enumerate(lines) if ln.startswith(LAUNCH)]
+    assert len(launches) == 2
+    tails = [lines[i][len(LAUNCH):] for i in launches]
+    assert tails == [' --previous "$PREV"', " --no-previous"]
+    for t in tails:
+        assert (t.count("--previous") + t.count("--no-previous")) == 1
+    a, b = launches
+    assert lines[a - 2] == 'if [ -n "$PREV" ]; then' and lines[b - 2] == "else" and lines[b + 1] == "fi"
+
+
+@pytest.mark.parametrize("with_prev", [True, False], ids=["previous", "first-count"])
+def test_the_count_step_gives_the_real_module_one_of_the_flags(tmp_path, with_prev):
+    """The real request_counts.py under the step: the argument check passes for both branches (it then stops at the
+    key, exit 2, or at the note window, exit 4, before any request), so neither branch is the exit-1 'neither' case."""
+    ws, runner, cwd, prev = _counts_world(tmp_path)
+    shutil.rmtree(ws / "code")
+    (ws / "code" / "collector").mkdir(parents=True)
+    for d in ("tools", "sender"):
+        shutil.copytree(ROOT / d, ws / "code" / d, ignore=shutil.ignore_patterns("__pycache__"))
+    for f in ("__init__.py", "safe_json.py"):
+        shutil.copy(ROOT / "collector" / f, ws / "code" / "collector" / f)
+    r, outputs = _count_run(tmp_path, ws, runner, cwd, str(prev) if with_prev else "", key="")
+    assert outputs in ({"outcome": "key"}, {"outcome": "window"}), (r.stdout, r.stderr)
+    assert "bad arguments" not in r.stdout + r.stderr
 
 
 def _stub_python(bindir, rc, write=True, extra=""):

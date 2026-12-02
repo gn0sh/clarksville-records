@@ -393,6 +393,8 @@ jobs:
       # through env (the dispatch input included), the module prints only validated ids and fixed text, and workflow
       # commands are stopped around its output (a random token); it runs without GITHUB_OUTPUT, GITHUB_ENV,
       # GITHUB_PATH, GITHUB_STATE or GITHUB_STEP_SUMMARY. Its output goes straight to the log, never into a file.
+      # us13-counts/zero-out-guard: it always gets exactly one of --previous N's file or --no-previous (N holds none);
+      # the module exits 1 on neither, so the drop guard is never off by a missing argument.
       # Exit codes (architecture 13.4): 0 written; 4 note window (a notice, not a failure); 3 held, 2 key missing,
       # refused or too broad, 5 Buttondown error, anything else an error: the step fails, nothing is uploaded, and push
       # carries N's file forward.
@@ -423,7 +425,7 @@ jobs:
               python -I -S -X pycache_prefix="$pc" -c 'import sys; sys.path.insert(0, sys.argv[1]); from tools.national.request_counts import main; sys.exit(main(sys.argv[2:]))' "$ROOT" --out "$OUT" --previous "$PREV"
           else
             env -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE -u GITHUB_STEP_SUMMARY \
-              python -I -S -X pycache_prefix="$pc" -c 'import sys; sys.path.insert(0, sys.argv[1]); from tools.national.request_counts import main; sys.exit(main(sys.argv[2:]))' "$ROOT" --out "$OUT"
+              python -I -S -X pycache_prefix="$pc" -c 'import sys; sys.path.insert(0, sys.argv[1]); from tools.national.request_counts import main; sys.exit(main(sys.argv[2:]))' "$ROOT" --out "$OUT" --no-previous
           fi
           rc=$?
           echo "::$token::"

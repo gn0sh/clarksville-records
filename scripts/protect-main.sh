@@ -444,7 +444,7 @@ if wfn=$(read_at gh api "repos/$repo/contents/.github/workflows/national-update.
 else unread "main's .github/workflows/national-update.yml"; fi
 # main-protect/nat-shape-heuristic-bypass: the regexes above can be fooled by YAML they do not model (other indents,
 # quoted keys, flow style), so the file itself is pinned: its blob sha on main must be the reviewed one.
-nat_blob=a103d248187cb348306ce843b6e611b03c28bb36   # git hash-object .github/workflows/national-update.yml (a test keeps them equal)
+nat_blob=7e3e9ffeb27f3b9c5e5f4f9e01f797fc2ecdfb4f   # git hash-object .github/workflows/national-update.yml (a test keeps them equal)
 if nsha=$(read_at gh api "repos/$repo/contents/.github/workflows/national-update.yml?ref=$wref" --jq .sha); then
   echo "Main's national-update.yml blob: ${nsha:-none} (reviewed: $nat_blob)"
   [ "$nsha" = "$nat_blob" ] || problem "main's national-update.yml is not the reviewed one (blob ${nsha:-none}, reviewed $nat_blob): a changed national-update.yml needs a reviewed protect-main update (main-protect-invariant.md, I-wf)"

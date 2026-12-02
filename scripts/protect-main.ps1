@@ -554,7 +554,7 @@ if (-not $wfnOk -or $wfn.Count -eq 0) { Unread "main's .github/workflows/nationa
 }
 # main-protect/nat-shape-heuristic-bypass: the regexes above can be fooled by YAML they do not model (other indents,
 # quoted keys, flow style), so the file itself is pinned: its blob sha on main must be the reviewed one.
-$natBlob = 'a103d248187cb348306ce843b6e611b03c28bb36'   # git hash-object .github/workflows/national-update.yml (a test keeps them equal)
+$natBlob = '7e3e9ffeb27f3b9c5e5f4f9e01f797fc2ecdfb4f'   # git hash-object .github/workflows/national-update.yml (a test keeps them equal)
 $nsha = $null
 for ($i = 1; $i -le $tries; $i++) {
     $nsha = Lines "repos/$repo/contents/.github/workflows/national-update.yml?ref=$wref" '.sha'
