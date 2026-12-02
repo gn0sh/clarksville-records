@@ -1,6 +1,8 @@
-"""US13 config (task B-US13-3; architecture daylight-national 13.5 and 13.9, ADR 0016): config/national/requested.yml
-(the reviewed Most requested rows), the directory key `opened_after_requests`, and config/site.yml `national.share_url`.
-Every refusal of 13.5 is one case here."""
+"""US13 config (tasks B-US13-3 and B-US13-5; architecture daylight-national 13.5, 13.9 and 13.14, ADR 0016):
+config/national/requested.yml (the reviewed Most requested rows, and its canonical form, which the counts job's
+reader `counting.reviewed_ids` and `load_requested` must read alike), the directory key `opened_after_requests`, and
+config/site.yml `national.share_url`. Every refusal of 13.5 is one case here."""
+import json
 from datetime import date
 
 import pytest
@@ -11,6 +13,8 @@ from sitegen import national as nat
 from sitegen import national_pages as npg
 from sitegen.national_guards import allowed_url
 from test_national_directory import CANT, COVERED, LABELS, LEGISTAR, changed, load, write_dir
+from test_request_counts import REFUSED_TEXTS
+from tools.national import counting
 
 TODAY = date(2026, 12, 15)
 SALEM = {"id": "place-4164900", "name": "Salem city, Oregon", "state": "OR", "checked": "2026-12-10",
@@ -19,10 +23,41 @@ CMCSS = {"id": "sdu-4703030", "name": "Clarksville-Montgomery County School Dist
          "checked": "2026-12-10", "checked_url": "https://www.census.gov/geographies/reference-files.html"}
 
 
+def _value(key, v) -> str:
+    """A YAML value as a reviewer writes it: plain when it reads back the same (a `checked` day plain too), else
+    JSON (a bad value a row check must refuse first)."""
+    if isinstance(v, str):
+        if key == "checked" and counting._day_ok(v):
+            return v
+        try:
+            if v and yaml.safe_load(f"k: {v}") == {"k": v} and not v.startswith(("'", '"', "-", "&", "*", "!")):
+                return v
+        except (yaml.YAMLError, ValueError):
+            pass
+    return json.dumps(v)
+
+
+def requested_yaml(rows, **top) -> str:
+    """requested.yml in canonical form (counting.parse_reviewed): `  - id:` first, then `    <key>:` lines."""
+    lines = [f"schema: {top.pop('schema', 'daylight-requested/1')}"]
+    if "places" in top:
+        lines.append("places: " + json.dumps(top.pop("places")))
+    else:
+        lines.append("places:" if rows else "places: []")
+        for r in rows:
+            if not isinstance(r, dict):
+                lines.append(f"  - {json.dumps(r)}")
+                continue
+            keys = sorted(r, key=lambda k: k != "id")
+            for i, k in enumerate(keys):
+                lines.append(("  - " if i == 0 else "    ") + f"{k}: {_value(k, r[k])}")
+    lines += [f"{k}: {json.dumps(v)}" for k, v in top.items()]
+    return "\n".join(lines) + "\n"
+
+
 def write_requested(tmp_path, rows, **top):
     p = tmp_path / "requested.yml"
-    p.write_text(yaml.safe_dump({"schema": "daylight-requested/1", "places": rows, **top}, sort_keys=False),
-                 encoding="utf-8")
+    p.write_text(requested_yaml(list(rows), **top), encoding="utf-8")
     return p
 
 
@@ -54,6 +89,80 @@ def test_an_id_may_also_be_a_directory_entry(tmp_path):
 
 def test_an_empty_list_loads(tmp_path):
     assert load_req(tmp_path) == ()
+
+
+# --- the canonical form (I-counts, 13.14): the counts job's reader and the builder agree -------------------------
+
+def test_the_shipped_file_reads_the_same_in_the_job_and_the_build():
+    got = nat.load_requested(directory=nat.load_all()[0])
+    assert counting.reviewed_ids(nat.REQUESTED_PATH) == tuple(r.id for r in got)
+
+
+def _fixture_file(tmp_path, text):
+    p = tmp_path / "requested.yml"
+    p.write_bytes(text.encode("utf-8"))
+    return p
+
+
+COUNTY = changed(CMCSS, id="county-47125", name="Montgomery County, Tennessee")
+PARITY = {
+    "empty": ("schema: daylight-requested/1\nplaces: []\n", ()),
+    "one-row": (requested_yaml([SALEM]), ("place-4164900",)),
+    "three-rows": (requested_yaml([SALEM, CMCSS, COUNTY]), ("place-4164900", "sdu-4703030", "county-47125")),
+    "comments-holding-id": ("# id: place-4748000\n" + requested_yaml([SALEM]).replace(
+        "  - id: place-4164900", "  # - id: county-47125\n  - id: place-4164900   # id: place-4748000\n"
+        "    # id: sdu-4703030"), ("place-4164900",)),
+    "crlf": (requested_yaml([SALEM, CMCSS]).replace("\n", "\r\n"), ("place-4164900", "sdu-4703030")),
+}
+
+
+@pytest.mark.parametrize("name", sorted(PARITY))
+def test_reviewed_ids_equals_load_requested_on_each_fixture(tmp_path, name):
+    text, ids = PARITY[name]
+    p = _fixture_file(tmp_path, text)
+    got = nat.load_requested(p, directory=nat.Directory(govs=()), today=TODAY)
+    assert counting.reviewed_ids(p) == tuple(r.id for r in got) == ids
+
+
+@pytest.mark.parametrize("name", sorted(REFUSED_TEXTS))
+def test_a_file_the_job_refuses_is_refused_by_load_requested_too(tmp_path, name):
+    """A quoted id, a flow-style row, `id :`, a tab, ...: the job exits 1 (tests/test_request_counts.py) and the
+    build stops, so the two can never read different ids."""
+    p = _fixture_file(tmp_path, REFUSED_TEXTS[name])
+    with pytest.raises(counting.RequestedFormError):
+        counting.reviewed_ids(p)
+    with pytest.raises(nat.NationalConfigError):
+        nat.load_requested(p, directory=nat.Directory(govs=()), today=TODAY)
+
+
+@pytest.mark.parametrize("variant", ["quoted-id", "flow-row", "space-before-colon", "tab"])
+def test_a_valid_row_in_another_yaml_form_is_refused_by_load_requested(tmp_path, variant):
+    """The same good row as YAML a reviewer might write: YAML reads it, the counts job would not, so the build
+    stops (the error names the file and `places`)."""
+    canon = requested_yaml([SALEM])
+    text = {"quoted-id": canon.replace("  - id: place-4164900", '  - id: "place-4164900"'),
+            "flow-row": "schema: daylight-requested/1\nplaces:\n  - " + json.dumps(SALEM) + "\n",
+            "space-before-colon": canon.replace("  - id: place-4164900", "  - id : place-4164900"),
+            "tab": "#\ta comment with a tab\n" + canon}[variant]
+    assert yaml.safe_load(text)["places"][0]["id"] == "place-4164900"          # YAML would read the row
+    with pytest.raises(nat.NationalConfigError) as e:
+        nat.load_requested(_fixture_file(tmp_path, text), directory=nat.Directory(govs=()), today=TODAY)
+    assert "requested.yml: file: places: " in str(e.value)
+
+
+def test_a_yaml_duplicate_places_key_cannot_hide_a_row_from_the_build(tmp_path):
+    text = requested_yaml([SALEM]) + "places: []\n"
+    with pytest.raises(nat.NationalConfigError):
+        nat.load_requested(_fixture_file(tmp_path, text), directory=nat.Directory(govs=()), today=TODAY)
+
+
+def test_a_row_whose_directory_entry_has_also_ids_stops_the_build(tmp_path):
+    """I-counts row 13: the counts job cannot read aliases, so a reviewed row may not name an entry with `also`."""
+    d = load(tmp_path, changed(LEGISTAR, also=["place-4164901"]))
+    with pytest.raises(nat.NationalConfigError) as e:
+        load_req(tmp_path, SALEM, directory=d)
+    assert ": id: " in str(e.value) and "also" in str(e.value)
+    assert [r.id for r in load_req(tmp_path, SALEM, directory=load(tmp_path, LEGISTAR))] == ["place-4164900"]
 
 
 @pytest.mark.parametrize("place, key", [

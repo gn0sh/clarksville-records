@@ -32,6 +32,7 @@ from jinja2.utils import htmlsafe_json_dumps
 
 from . import config
 from .national_guards import BAD_TEXT_RE, GEOID_DIGITS, allowed_url, clean_text, host_ok_problem, id_layer
+from tools.national import counting       # requested.yml's canonical id reader, shared with the counts job (13.14)
 
 NATIONAL_DIR = config.CONFIG_DIR / "national"
 DIRECTORY_PATH = NATIONAL_DIR / "directory.yml"
@@ -719,8 +720,11 @@ def load_requested(path: Path = REQUESTED_PATH, directory: Directory | None = No
     an unknown or missing key; a bad id or GEOID length; a `state` that is not the id's state; an id that is an `also`
     id of a directory entry (the entry's own id must be used); a duplicate; a `name` that `clean_text` would change,
     or longer than 120 characters; a `checked` that is not a date or is after `today`; a `checked_url` that
-    `allowed_url` refuses on the Census hosts. An id may also be a directory entry. `directory` defaults to
-    directory.yml beside the file."""
+    `allowed_url` refuses on the Census hosts. An id may also be a directory entry, but not one whose `also` is
+    non-empty (the counts job cannot read aliases; I-counts row 13). Last, the file's text must be in the canonical
+    form the counts job reads (`counting.parse_reviewed`: unquoted `  - id: <id>` lines, no tab, no flow style) and
+    give exactly these rows' ids in this order, so the job and the build always agree on the reviewed list.
+    `directory` defaults to directory.yml beside the file."""
     path = Path(path)
     if directory is None:
         directory = load_directory(path.parent / "directory.yml", today=today)
@@ -750,6 +754,10 @@ def load_requested(path: Path = REQUESTED_PATH, directory: Directory | None = No
             _fail(path, where, "id", "bad id (<layer>-<GEOID>, layers " + ", ".join(LAYERS) + ")")
         if gid in directory.alias:
             _fail(path, where, "id", f"an also id of {directory.alias[gid]}: use the entry's own id")
+        entry = directory.get(gid)
+        if entry is not None and entry.get("also"):
+            _fail(path, where, "id", "its directory entry has also ids, which the counts job cannot read: a re-coded "
+                  "id needs an architecture amendment first (13.14)")
         if gid in seen:
             _fail(path, where, "id", f"duplicate id {gid}")
         seen.add(gid)
@@ -769,6 +777,15 @@ def load_requested(path: Path = REQUESTED_PATH, directory: Directory | None = No
         if not allowed_url(url, "census"):
             _fail(path, where, "checked_url", "must be an https URL on a census.gov host (no user name or other port)")
         out.append(RequestedPlace(id=gid, name=name, state=state, checked=checked, checked_url=url))
+    try:
+        text = Path(path).read_bytes().decode("utf-8")
+        ids = counting.parse_reviewed(text)
+    except (OSError, ValueError):
+        _fail(path, "file", "places", "not in the canonical form the counts job reads: after the schema line, "
+              "'places: []' or 'places:' then each row as an unquoted '  - id: <id>' line (two spaces) followed by "
+              "'    <key>: <value>' lines with unquoted values; no tab, no flow style")
+    if ids != tuple(r.id for r in out):
+        _fail(path, "file", "places", "its '  - id:' lines do not match its rows (the counts job would read other ids)")
     return tuple(out)
 
 
