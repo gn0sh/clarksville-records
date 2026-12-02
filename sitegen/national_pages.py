@@ -666,23 +666,22 @@ def read_requests(root: Path | None, today: date | None = None) -> counting.Requ
 
 
 def most_requested(requested, counts: counting.RequestCounts | None, directory: nat.Directory,
-                   page_labels: Mapping[str, str]) -> tuple[list[dict], int]:
-    """(the Most requested rows, the number of ids at or above the floor waiting for review). One row per
+                   page_labels: Mapping[str, str]) -> list[dict]:
+    """The Most requested rows. One row per
     `requested.yml` id whose `n = max(count[id], count[a] for each `also` id a of its directory entry)` is at least
     `counting.FLOOR`: max, never a sum (a person tagged under a re-coded and the current id would otherwise count
     twice; it may undercount, never overcount). The floor is applied here again, whatever the file held. Order: n
     descending, then the state's name, then the name (AC13.4). Every row has the same fields (AC13.10): id, name,
     state (its page label), status (`covered`, `cant-cover` or `not-covered-yet`), the coming-up page of a covered
-    entry, and n. An id at or above the floor that is neither a reviewed id nor an `also` id of one is not shown,
-    only counted."""
+    entry, and n. An id that is neither a reviewed id nor an `also` id of one is dropped silently: not shown, not
+    counted, not logged (I-counts, 13.14: a public build log must not move with an unreviewed id)."""
     if counts is None:
-        return [], 0
+        return []
     entry = {g["gov"]: g for g in directory.govs}
-    rows, used = [], set()
+    rows = []
     for r in requested:
         g = entry.get(r.id)
         ids = [r.id, *(g["also"] if g else ())]
-        used.update(ids)
         n = max((counts.counts.get(i, 0) for i in ids), default=0)
         if type(n) is not int or n < counting.FLOOR:
             continue
@@ -690,8 +689,7 @@ def most_requested(requested, counts: counting.RequestCounts | None, directory: 
         rows.append({"id": r.id, "name": r.name, "state": _state_label(page_labels, r.state), "status": status,
                      "page": nat.gov_page(g) if status == "covered" else None, "n": n})
     rows.sort(key=lambda x: (-x["n"], x["state"].casefold(), x["name"].casefold(), x["id"]))
-    waiting = sum(1 for i, n in counts.counts.items() if n >= counting.FLOOR and i not in used)
-    return rows, waiting
+    return rows
 
 
 def added_after_requests(directory: nat.Directory, flags: nat.GovFlags, labels: Mapping[str, str],
@@ -1033,7 +1031,7 @@ def build_national(out_dir: Path, env, site: dict, directory: nat.Directory, fla
     n_cov = len(covered)
     # Most requested and Added because you asked (13.6): same fields for every government (AC13.10)
     if most_rows is None:
-        most_rows = most_requested(requested, requests, directory, L)[0]
+        most_rows = most_requested(requested, requests, directory, L)
     most = None
     if requests is not None:
         most = {"asof": label_time(L["covered.most-asof"], "date", requests.taken, localdates.words(requests.taken)),
@@ -1184,8 +1182,8 @@ def _data_phase(out_dir: Path, env, site: dict, loaded: Loaded, *, councils, cou
     binds: dict[str, BindCounts] = {}
     stale: dict[str, bool] = {}
     requests = None if no_data else read_requests(national_root, built_day)
-    listed, waiting = most_requested(loaded.requested, requests, d, loaded.page_labels)
-    print(f"sitegen: national: most-requested: {len(listed)} listed, {waiting} waiting for review", flush=True)
+    listed = most_requested(loaded.requested, requests, d, loaded.page_labels)
+    print(f"sitegen: national: most-requested: {len(listed)} listed", flush=True)
     written = build_national(out_dir, env, site, d, loaded.flags, loaded.labels, loaded.page_labels, feeds,
                              built_at=built_at, counter=counter, bind_counts=binds, links=loaded.links, states=states,
                              stale_out=stale, requested=loaded.requested, requests=requests,

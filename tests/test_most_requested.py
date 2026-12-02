@@ -1,8 +1,10 @@
-"""What we cover, US13 (task B-US13-4; architecture daylight-national 13.6 and 13.8, ADR 0016; design US13 addendum
-A1-A3, A6, A7; spec AC13.4-AC13.10): `read_requests`, the Most requested rows (alias max never a sum, order, the floor
-again), "Added because you asked", the empty states, the site check digest/request-floor, and the switch-off build.
+"""What we cover, US13 (tasks B-US13-4 and B-US13-5; architecture daylight-national 13.6, 13.8 and 13.14, ADR 0016;
+design US13 addendum A1-A3, A6, A7; spec AC13.4-AC13.10): `read_requests`, the Most requested rows (alias max never a
+sum, order, the floor again), "Added because you asked", the empty states, the site check digest/request-floor, the
+build log (I-counts: no number about unreviewed ids), and the switch-off build.
 
-Problem keys: us13-counts/floor (no count under 5 in any built file), national-switch/byte-identical.
+Problem keys: us13-counts/floor (no count under 5 in any built file), us13-counts/membership-oracle (an unreviewed id
+moves neither the page nor the log), national-switch/byte-identical.
 The page tests run the national step's one call (`national_pages.run`) on a copy of config/national/ with a test
 requested.yml and directory, and a temporary national root holding requests.json."""
 import html
@@ -24,6 +26,7 @@ from sitegen import national_copy as ncopy
 from sitegen import national_pages as npg
 from test_national_directory import CANT, LEGISTAR, changed
 from test_national_pages import FRAME_WORDS, _SITE_CTX, leftover, main_text
+from test_requested_config import requested_yaml
 from tools.national import counting
 
 BUILT_DAY = date(2026, 11, 19)
@@ -40,15 +43,15 @@ SALEM = place("place-4164900", "Salem city, Oregon", "OR")                      
 CITY = place("place-4715160", "Clarksville city, Tennessee", "TN")               # covered (daylight)
 COUNTY = place("county-47125", "Montgomery County, Tennessee", "TN")             # covered (daylight)
 CMCSS = place("sdu-4703030", "Clarksville-Montgomery County School District, Tennessee", "TN")   # can't cover
-PAIR = place("sdu-4700001", "Example School District, Tennessee", "TN")          # can't cover, also sdu-4700002
+PAIR = place("sdu-4700001", "Example School District, Tennessee", "TN")          # can't cover (no `also`: 13.14)
 PLACES = [ALPHA, SALEM, CITY, COUNTY, CMCSS, PAIR]
-PAIR_ENTRY = changed(CANT, gov="sdu-4700001", also=["sdu-4700002"], body_name="Example Board of Education")
+PAIR_ENTRY = changed(CANT, gov="sdu-4700001", body_name="Example Board of Education")
 SALEM_ENTRY = changed(LEGISTAR, opened_after_requests="2026-11")
 NAMES = {p["id"]: p["name"] for p in PLACES}
 
 COUNTS = {"sdu-4703030": 12, "place-4100001": 9, "place-4164900": 9, "place-4715160": 9, "county-47125": 9,
-          "sdu-4700001": 6, "sdu-4700002": 6,               # an alias pair: 6, never 12
-          "place-4799999": 50}                              # not in requested.yml: waiting for review, not shown
+          "sdu-4700001": 6, "sdu-4700002": 6,               # sdu-4700002 has no row: dropped, never added (6, not 12)
+          "place-4799999": 50}                              # not in requested.yml: not shown, not counted, not logged
 ORDER = ["sdu-4703030", "place-4100001", "place-4164900", "place-4715160", "county-47125", "sdu-4700001"]
 
 
@@ -67,8 +70,7 @@ def folder_with(tmp_path, places=PLACES, govs=(PAIR_ENTRY, SALEM_ENTRY)) -> Path
     doc = yaml.safe_load(p.read_text(encoding="utf-8"))
     doc["govs"].extend(govs)
     p.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
-    (folder / "requested.yml").write_text(yaml.safe_dump({"schema": "daylight-requested/1", "places": list(places)},
-                                                         sort_keys=False), encoding="utf-8")
+    (folder / "requested.yml").write_text(requested_yaml(list(places)), encoding="utf-8")
     labels = folder / "page-labels.yml"
     labels.write_text(labels.read_text(encoding="utf-8").replace(
         "  state.TN: Tennessee\n", "  state.TN: Tennessee\n  state.OR: Oregon\n"
@@ -115,7 +117,7 @@ def L():
 
 @pytest.fixture
 def built(tmp_path, monkeypatch, capsys):
-    """The page with every reviewed row: the order, alias and waiting cases at once."""
+    """The page with every reviewed row: the order and the unreviewed-id cases at once."""
     html = run(tmp_path, folder_with(tmp_path), national_root(tmp_path, requests_bytes()), monkeypatch)
     return {"html": html, "out": capsys.readouterr().out, "site": tmp_path / "site",
             "folder": tmp_path / "national-config"}
@@ -137,9 +139,9 @@ def test_page_order_is_covered_most_requested_added_then_cant_cover(built, L):
                      L["covered.h-cant"].replace("'", "&#39;")]
 
 
-def test_rows_order_by_count_then_state_name_then_name_and_the_alias_pair_is_6_never_12(built):
-    """AC13.4: count descending; ties by the state's name (Oregon before Tennessee), then the name. 13.6: an alias
-    pair (6 and 6) is one row at 6."""
+def test_rows_order_by_count_then_state_name_then_name_and_an_unreviewed_neighbour_adds_nothing(built):
+    """AC13.4: count descending; ties by the state's name (Oregon before Tennessee), then the name. An unreviewed id
+    beside a reviewed one (sdu-4700002 at 6) adds nothing: one row at 6, never 12."""
     assert rows_of(built["html"]) == [(g, 12 if g == "sdu-4703030" else 6 if g == "sdu-4700001" else 9)
                                       for g in ORDER]
     assert "12 requests" in built["html"] and built["html"].count("12 requests") == 1
@@ -174,10 +176,28 @@ def test_note_and_date_sit_above_the_list(built, L):
     assert f"<p>Counts as of {asof}.</p>" in most
 
 
-def test_ids_waiting_for_review_are_counted_in_the_log_only(built):
+def test_unreviewed_ids_reach_neither_the_page_nor_the_log(built):
+    """I-counts (13.14): the build log is `most-requested: <k> listed` only; no waiting number."""
     assert "place-4799999" not in built["html"] and "50" not in main_text(built["html"])
-    assert "sitegen: national: most-requested: 6 listed, 1 waiting for review" in built["out"].splitlines()
+    lines = [ln for ln in built["out"].splitlines() if "most-requested" in ln]
+    assert lines == ["sitegen: national: most-requested: 6 listed"]
+    assert "waiting" not in built["out"] and "place-4799999" not in built["out"]
     assert "::error::" not in built["out"] and "::warning::" not in built["out"]
+
+
+def test_membership_oracle_golden_an_unreviewed_id_at_9_changes_neither_the_page_nor_the_log(tmp_path, monkeypatch,
+                                                                                            capsys):
+    """us13-counts/membership-oracle: the same build with and without an unreviewed id at 9 in requests.json gives
+    byte-identical pages and the same log."""
+    got = []
+    for i, counts in enumerate((COUNTS, {**COUNTS, "place-4799998": 9})):
+        sub = tmp_path / f"b{i}"
+        sub.mkdir()
+        html = run(sub, folder_with(sub), national_root(sub, requests_bytes(counts)), monkeypatch)
+        log = [ln for ln in capsys.readouterr().out.splitlines() if "most-requested" in ln or "requests" in ln]
+        got.append((html, log))
+    assert got[0] == got[1]
+    assert got[0][1] == ["sitegen: national: most-requested: 6 listed"]
 
 
 def test_every_visible_string_is_a_label_or_source_text(built, L):
@@ -188,33 +208,43 @@ def test_every_visible_string_is_a_label_or_source_text(built, L):
     assert re.fullmatch(r"[\s.,·:/]*", rest), rest.strip()[:300]
 
 
-def _pair_page(tmp_path, monkeypatch, counts):
-    return run(tmp_path, folder_with(tmp_path, places=[PAIR]), national_root(tmp_path, requests_bytes(counts)),
-               monkeypatch)
+def _pair_rows(counts):
+    """most_requested on an entry with an `also` id (defence in depth: load_requested now refuses a row for such an
+    entry, 13.14, so only a unit test can reach this)."""
+    d = nat.Directory(govs=(_gov("sdu-4700001", "cant-cover", ["sdu-4700002"]),), alias={"sdu-4700002": "sdu-4700001"})
+    req = [nat.RequestedPlace("sdu-4700001", "Example School District, Tennessee", "TN", date(2026, 12, 1),
+                              CHECKED_URL)]
+    rows = npg.most_requested(req, counting.RequestCounts(taken=TAKEN, counts={k: v for k, v in counts.items()
+                                                                                if v >= counting.FLOOR}),
+                              d, {"state.TN": "Tennessee"})
+    return [(r["id"], r["n"]) for r in rows]
 
 
-def test_an_alias_pair_of_4_and_3_is_not_listed_and_neither_number_is_printed(tmp_path, monkeypatch, L):
-    """Done when: (4 and 3) is listed at 4, i.e. not at all (max, never a sum of 7). The file's sub-floor counts are
-    dropped on read, so no 4 or 3 reaches the page source."""
-    html = _pair_page(tmp_path, monkeypatch, {"sdu-4700001": 4, "sdu-4700002": 3})
-    assert rows_of(html) == [] and "data-requests" not in html
-    assert L["covered.most-none"] in html
-    assert not re.search(r"\b[0-9]+ requests\b", html)
+def test_an_alias_pair_of_4_and_3_is_not_listed():
+    """(4 and 3) is listed at 4, i.e. not at all (max, never a sum of 7)."""
+    assert _pair_rows({"sdu-4700001": 4, "sdu-4700002": 3}) == []
 
 
-def test_an_alias_pair_of_6_and_6_is_listed_at_6(tmp_path, monkeypatch):
-    assert rows_of(_pair_page(tmp_path, monkeypatch, {"sdu-4700001": 6, "sdu-4700002": 6})) == [("sdu-4700001", 6)]
+def test_an_alias_pair_of_6_and_6_is_listed_at_6():
+    assert _pair_rows({"sdu-4700001": 6, "sdu-4700002": 6}) == [("sdu-4700001", 6)]
 
 
-def test_an_alias_alone_counts_for_its_entry(tmp_path, monkeypatch):
-    assert rows_of(_pair_page(tmp_path, monkeypatch, {"sdu-4700002": 7})) == [("sdu-4700001", 7)]
+def test_an_alias_alone_counts_for_its_entry():
+    assert _pair_rows({"sdu-4700002": 7}) == [("sdu-4700001", 7)]
+
+
+def test_a_requested_row_whose_entry_has_also_ids_stops_the_build_at_load(tmp_path, monkeypatch):
+    """I-counts row 13: the counts job cannot read aliases, so the build refuses the row."""
+    folder = folder_with(tmp_path, places=[PAIR], govs=(changed(PAIR_ENTRY, also=["sdu-4700002"]),))
+    with pytest.raises(npg.NationalBuildError, match="also"):
+        run(tmp_path, folder, None, monkeypatch)
 
 
 def _gov(gid, status, also=(), state="TN"):
     return {"gov": gid, "also": list(also), "status": status, "state": state, "body_name": gid}
 
 
-def test_most_requested_unit_max_floor_order_and_waiting():
+def test_most_requested_unit_max_floor_order_and_no_waiting_number():
     labels = {"state.TN": "Tennessee", "state.OR": "Oregon", "state.AL": "Alabama"}
     d = nat.Directory(govs=(_gov("sdu-4700001", "cant-cover", ["sdu-4700002"]),), alias={"sdu-4700002": "sdu-4700001"})
     req = [nat.RequestedPlace("sdu-4700001", "B district", "TN", date(2026, 12, 1), CHECKED_URL),
@@ -223,15 +253,15 @@ def test_most_requested_unit_max_floor_order_and_waiting():
            nat.RequestedPlace("place-4100001", "A city", "OR", date(2026, 12, 1), CHECKED_URL)]
     counts = counting.RequestCounts(taken=TAKEN, counts={"sdu-4700001": 8, "sdu-4700002": 5, "place-0100001": 8,
                                                          "place-0100002": 8, "place-4100001": 8, "county-01001": 9})
-    rows, waiting = npg.most_requested(req, counts, d, labels)
+    rows = npg.most_requested(req, counts, d, labels)
     assert [(r["id"], r["n"]) for r in rows] == [("place-0100002", 8), ("place-0100001", 8), ("place-4100001", 8),
                                                  ("sdu-4700001", 8)]
     assert [r["status"] for r in rows] == ["not-covered-yet"] * 3 + ["cant-cover"]
-    assert waiting == 1
+    assert "county-01001" not in repr(rows)          # an unreviewed id: dropped, not counted
     # the floor applies again even if a count under it reached the builder another way
     low = counting.RequestCounts(taken=TAKEN, counts={"sdu-4700001": 4, "sdu-4700002": 3})
-    assert npg.most_requested(req, low, d, labels) == ([], 0)
-    assert npg.most_requested(req, None, d, labels) == ([], 0)
+    assert npg.most_requested(req, low, d, labels) == []
+    assert npg.most_requested(req, None, d, labels) == []
 
 
 # --- empty states and 13.8 failure behaviour --------------------------------------------------------------------
