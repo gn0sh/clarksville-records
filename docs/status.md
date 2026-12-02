@@ -47,7 +47,7 @@
 | 2026-12-02 | ux-designer | sonnet/medium | US13 UX addendum A1-A8 | done (6fe9afc) |
 | 2026-12-02 | frontend-engineer | opus/medium | share button (A4, AC13.3) | done (5c25333; 58/58 unit, browser 1,187 checks) |
 | 2026-12-02 | backend-engineer | opus/high | B-US13-1..3 counts tools, report, config | done (92daa78; 9772 full pre-rebase, 1228 targeted after) |
-| 2026-12-02 | code-reviewer | opus/high | B-US13-1..3 at 92daa78 | running |
+| 2026-12-02 | code-reviewer | opus/high | B-US13-1..3 at 92daa78 | approve with changes (2 should-fix: us13-counts/zero-out-guard, key-scope-unenforced; 5 nits) |
 | 2026-12-02 | backend-engineer | opus/high | B-US13-4 page lists | running |
 | 2026-12-02 | devops-engineer | opus/high | D-US13 counts job + protect-main | done (bca77f0, 9a85d10, f70196c; 1449 passed, 3 data-only fails; .ps1 and actionlint not run) |
 | 2026-12-02 | frontend-engineer | opus/medium | share review fixes | done (bdaea0f; 60/60, 117 pytest incl. browser) |
