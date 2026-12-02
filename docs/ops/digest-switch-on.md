@@ -220,7 +220,7 @@ Records" (updated Sep 4 2026).
 4. The rule shows under **Current Forwards**. It starts working within 10 to 15 minutes.
 - If the form shows an error, Porkbun's default parking records (pixie.porkbun.com) are in the way: in **Details**,
   tap the edit icon next to **DNS Records**, tap the trash can on each pixie.porkbun.com record, **OK**, then step 3
-  again. (A new domain holds only these defaults; nothing else is lost.)
+  again. Leave any other record alone.
 - Success: opening daylightdigest.org (and www.daylightdigest.org) on the iPhone lands on the Find page,
   https://daylight.gnoshcodes.com/digest/. Forwarding can take a few minutes to start.
 - If Porkbun asks for any payment, stop: a paid forwarding service is hard stop 3.
