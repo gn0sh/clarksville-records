@@ -714,13 +714,14 @@ def test_disclosure_labels_are_on_their_pages(sites, page_labels):
     """us13-counts/disclosure-copy: the 5-request threshold is said on the How it works page (how.requests-3) and
     shipped to the form script (form.counts); neither promises coverage."""
     how = sites["on"]["digest/how.html"].decode()
-    assert "Once a government has 5 or more confirmed requests" in how
+    assert "Once a government has 5 or more requests and we have checked its name" in how
     assert "Smaller numbers are never shown" in how and "Requests are not checked" in how
     assert 'href="covered.html">What we cover</a>' in how
     index = sites["on"]["digest/index.html"].decode()
-    assert "Once 5 or more people have confirmed a request for a government" in index   # embedded for national.js
+    assert "Once a government has 5 or more requests and we have checked its name" in index   # embedded for national.js
     for k in ("form.counts", "how.requests-3"):
         assert not re.search(r"\b(will|promise|guarantee)\b", page_labels[k], re.I), k
+        assert "confirmed" not in page_labels[k], k          # us13-counts/disclosure-copy (L3): exactly true
 
 
 def test_how_page_describes_the_counter_only_while_it_is_on(loaded, page_labels, tmp_path):
