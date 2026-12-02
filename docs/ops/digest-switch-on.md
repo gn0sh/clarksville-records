@@ -155,7 +155,8 @@ If the cherry-pick conflicts, stop: the rollback needs a real review. Then three
        <(git show 3c33e7f672d0cb0d1a336ca80657a2197e346ef3 | grep '^[+-]' | grep -v '^+++\|^---')
   ```
 - c. `git diff <switch-on squash sha> HEAD -- config/site.yml` changes only the `national:` line and the comment
-  just above it (read it; check b already pins their text).
+  just above it (read it). Check b compares only the changed lines, not which file holds them; checks a, b and c
+  together are the guarantee.
 - Why b and c changed (Dec 1 2026, security info finding rollback-recut/runbook-check-bc-wording): the old checks
   compared whole files with the reviewed rollback's, so they print `main`'s later edits elsewhere in
   `config/site.yml` (the morning_note block, #98) and can never pass once `main` moves. The changed-lines form
