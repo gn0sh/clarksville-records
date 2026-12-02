@@ -114,6 +114,10 @@ Every exemption below names the `digest/` prefix (DIGEST); pages outside it are 
               spans in page order are an in-order subsequence of the feed-text fields (time, a title that is not
               ours, status_as_posted, item number or text) of the page's own JSON: each span equals the next unused
               field exactly (unescaped, spaces normalised), so no extra, empty, cut or reordered span passes
+  digest/request-floor  (architecture 13.6; AC13.5) no request count under 5 in any built file: on
+              digest/covered.html every count is a Most requested row's, a whole number of 5 or more printed in its
+              label, for an id of config/national/requested.yml, most first; no other file holds a count marker, a
+              count label (digest files read without feed text) or a copy of requests.json
   Scoped exemptions (each on `digest/` only): the geo frame (DIGEST_FRAME) is a framed document, not a site page, so
   footer, external, unofficial, switch and header skip it (digest/csp holds it); header: a digest page carries the
   usual header after the three substitutions of 7a (plate place, no moon, no sky-in span); switch: a digest page has
@@ -2939,6 +2943,104 @@ def check_digest_feed_text(site: Path) -> tuple[list[str], str]:
     return problems, f"{spans} data-feed spans on {n} pages"
 
 
+# digest/request-floor (architecture daylight-national 13.6; AC13.5): restated here, never read from the code under test
+# (a test pins REQUEST_FLOOR to tools/national/counting.FLOOR).
+REQUEST_FLOOR = 5
+DIGEST_COVERED = DIGEST + "covered.html"
+DIGEST_REQUESTED_YML = ROOT / "config" / "national" / "requested.yml"
+REQ_MARK = b"data-requests"
+REQ_SCHEMA = b"daylight-requests/1"                 # a copy of requests.json shipped in the site
+REQ_LIST = re.compile(r'<ul class="ruled digest-rows digest-most">(.*?)</ul>', re.S)
+REQ_ROW = re.compile(r'<li data-gov="([^"]*)">(.*?)</li>', re.S)
+REQ_COUNT = re.compile(r'<span class="digest-count" data-requests="([^"]*)">([^<]*)</span>')
+
+
+def _requested_ids(path: Path = DIGEST_REQUESTED_YML) -> set[str] | None:
+    try:
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        return {str(p["id"]) for p in (doc.get("places") or [])}
+    except (OSError, yaml.YAMLError, AttributeError, TypeError, KeyError):
+        return None
+
+
+def _row_count_re() -> re.Pattern | None:
+    """The printed form of page label covered.most-row-count ("{n} requests") with {n} any number: every count the
+    page prints in words."""
+    try:
+        text = yaml.safe_load(DIGEST_PAGE_LABELS.read_text(encoding="utf-8"))["labels"]["covered.most-row-count"]
+    except (OSError, yaml.YAMLError, KeyError, TypeError):
+        return None
+    before, sep, after = html.escape(str(text), quote=False).partition("{n}")
+    if not sep:
+        return None
+    return re.compile(r"(?<![\w,.])" + re.escape(before) + r"([0-9][0-9,]*)" + re.escape(after) + r"(?![\w])")
+
+
+def check_digest_request_floor(site: Path, requested_path: Path = DIGEST_REQUESTED_YML) -> tuple[list[str], str]:
+    """digest/request-floor (architecture 13.6; AC13.5, AC13.8): no request count under REQUEST_FLOOR in any built
+    file. (i) digest/covered.html: every count marker (`data-requests`) sits on a Most requested row, is a whole number
+    of REQUEST_FLOOR or more and prints exactly that number in the row's count label; every row names (data-gov) an id
+    of config/national/requested.yml and has exactly one count; every count label printed on the page is a row's; the
+    rows run from most to fewest. (ii) every other built file: no count marker, no count label (a digest page or JSON
+    read as own_text, so a feed's words never trip it) and no copy of requests.json (its schema name). Problems name
+    the file and the number of the offending counts at most, never an under-floor count's value."""
+    problems: list[str] = []
+    ids = _requested_ids(requested_path)
+    label = _row_count_re()
+    if ids is None or label is None:
+        return [f"cannot read {requested_path.name} or covered.most-row-count"], ""
+    rows = 0
+    for f in sorted(site.rglob("*")):
+        if not f.is_file():
+            continue
+        rel, raw = f.relative_to(site).as_posix(), f.read_bytes()
+        if REQ_SCHEMA in raw:
+            problems.append(f"{rel}: holds a copy of the request counts file ({REQ_SCHEMA.decode()})")
+        if rel == DIGEST_COVERED:
+            continue
+        if REQ_MARK in raw:
+            problems.append(f"{rel}: a request count marker on a page that is not {DIGEST_COVERED}")
+        if rel.startswith(DIGEST) and rel.endswith((".html", ".json")):
+            n = len(label.findall(own_text(site, rel, raw.decode("utf-8", "replace"))))
+            if n:
+                problems.append(f"{rel}: {n} request count(s) on a page that is not {DIGEST_COVERED}")
+    page = site / DIGEST_COVERED
+    if page.is_file():
+        text = page.read_text(encoding="utf-8")
+        lists = REQ_LIST.findall(text)
+        if len(lists) > 1:
+            problems.append(f"{DIGEST_COVERED}: {len(lists)} Most requested lists")
+        found = REQ_ROW.findall(lists[0]) if lists else []
+        rows, last = len(found), None
+        for gid, body in found:
+            counts = REQ_COUNT.findall(body)
+            if gid not in ids:
+                problems.append(f"{DIGEST_COVERED}: a Most requested row for an id not in {requested_path.name}")
+            if len(counts) != 1:
+                problems.append(f"{DIGEST_COVERED}: a Most requested row with {len(counts)} counts")
+                continue
+            value, words = counts[0]
+            if not re.fullmatch(r"[1-9][0-9]*", value) or int(value) < REQUEST_FLOOR:
+                problems.append(f"{DIGEST_COVERED}: a count under {REQUEST_FLOOR} or not a whole number")
+                continue
+            printed = label.fullmatch(words)
+            if not printed or printed.group(1) != value:
+                problems.append(f"{DIGEST_COVERED}: a row's count label does not print its count")
+            if last is not None and int(value) > last:
+                problems.append(f"{DIGEST_COVERED}: Most requested is not ordered by count")
+            last = int(value)
+        marks = text.count(REQ_MARK.decode())
+        if marks != rows:
+            problems.append(f"{DIGEST_COVERED}: {marks - rows} request count marker(s) outside a Most requested row")
+        words = [m for m in label.findall(text)]
+        small = [w for w in words if not w.replace(",", "").isdigit() or int(w.replace(",", "")) < REQUEST_FLOOR]
+        if small:
+            problems.append(f"{DIGEST_COVERED}: {len(small)} printed request count(s) under {REQUEST_FLOOR}")
+        if len(words) != rows:
+            problems.append(f"{DIGEST_COVERED}: {len(words)} printed request counts for {rows} rows")
+    return problems, f"{rows} Most requested rows, each {REQUEST_FLOOR} or more"
+
+
 def check_digest_csp(site: Path, pages: dict[str, "Page"], cfg: dict | None = None) -> tuple[list[str], str]:
     """digest/csp (architecture 4.0 and 6; security finding 1, national/csp-jsonp-gadget), per file:
     - digest/geo-frame.html: one CSP meta, exactly frame_csp(<its one inline script>) and equal to
@@ -4358,6 +4460,8 @@ def run_checks(site: Path, facts: dict, internal=False, no_export=False, operato
     rep.add("digest/csp", problems, note)
     problems, note = check_digest_feed_text(site)
     rep.add("digest/feed-text", problems, note)
+    problems, note = check_digest_request_floor(site)
+    rep.add("digest/request-floor", problems, note)
     problems, note = check_report_channel(pages, cfg, target)
     rep.add("report-channel", problems, note)
     # the contracts feed links each solicitation's first document, a finance.json source
