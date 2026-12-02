@@ -13,6 +13,9 @@
 ## Waiting on the CEO
 - None open (Nov 30 1:40 PM CT). Next ask: the PR #98 merge line, after FX11 reviews pass, sent after 10:00 CT on Nov 30 or Dec 1 (before T = 2026-12-02).
 
+## Daylight Digest marketing (US13), updated 2026-12-02
+Stage: built, reviewed, security-approved and QA PASS on branch claude/project-thread-x1osin (draft PR #113). Waits only on the late-December batched ask (deploy OK + ask 4 with V-US13 checks 1-5). FYI for other threads after this merges: daily-update.yml is now pinned by blob sha in protect-main (ADR 0017); every daily-update.yml PR must move `daily_blob` (.sh) and `$dailyBlob` (.ps1), and the reviewer runs tests/test_secret_reach.py at the head sha. Open families: us13-counts/membership-oracle residuals P1/P2/P6-P9 decided at V-US13.
+
 ## Permanent morning clock (ADR 0015, PR #98), updated 2026-11-30
 - PR #108 (morning-note reliability: receipt, by-id tags, tests off the note path) MERGED 2026-11-30 ~1:40 PM CT as 580cc987 (rule suite 5465569720 bypass) via merge-reviewed.ps1 on the big PC.
 - #98 was put on top of #108 by a merge (not a rebase), then main merged in with `-s ours` (main's tree equals the #108 head already merged here). Branch claude/permanent-clock-on-108, fast-forwarded into claude/permanent-clock.
@@ -40,6 +43,18 @@
 ## Run ledger
 | Date | Role | Model/effort | Task | Outcome |
 |---|---|---|---|---|
+| 2026-12-02 | security-engineer | opus/high | B-US13-5 delta at 4cc6376 | approve (M1, L1, L3 closed; new Medium us13-counts/membership-oracle cap-decrement, Low 5000-hold) |
+| 2026-12-02 | security-engineer | opus/high | D-US13-2 fresh at 4cc6376 | request changes (4 low: us13-counts/secret-reach-linebreak, -dash-block, -case; us13-ci/twin-divergence-linebreak) |
+| 2026-12-02 | ux-designer | sonnet/low | design A5 copy sync | blocked (no Bash; stale worktree); manager applied the 2 strings (84c49d8) |
+| 2026-12-02 | software-architect | opus/high | cap-decrement decision (loop rule) | done (d4292b8; option a, I-counts part B, B-US13-6) |
+| 2026-12-02 | software-architect | opus/high | I-secret-reach invariant (2nd family hit) | done (a63cc80; 13.15, ADR 0017 pin daily-update.yml, D-US13-3; found S3) |
+| 2026-12-02 | backend-engineer | opus/high | B-US13-6 count_reviewed, no cap in job | done (621fd22, d3e1089; 333 passed) |
+| 2026-12-02 | security-engineer | opus/high | B-US13-6 delta at 6348d7c | approve (both closed; Low p7-size -> P7 wording + V-US13 item 5, b1cce8a) |
+| 2026-12-02 | devops-engineer | opus/high | D-US13-3 pin daily-update.yml | done (58effca..c0bdc25; 640 passed, 253 pwsh skips) |
+| 2026-12-02 | security-engineer | opus/high | D-US13-3 fresh at 7148d2e | approve (L2, F1-F4 closed; 2 low: us13-ci/pin-after-the-fact, us13-counts/secret-reach-triggers) |
+| 2026-12-02 | devops-engineer | sonnet/medium | D3 lows (S4 triggers, reviewer-run rule, S3 wording) | done (f4c8075; 146 passed) |
+| 2026-12-02 | security-engineer | opus/high | D3 lows delta at f4c8075 | approve (1 nit s4-nonscalar-key, fixed by manager 802a8ec, 1d346ff) |
+| 2026-12-02 | qa-engineer | sonnet/medium | Q-US13 vs AC13.1-13.10 | PASS (live parts BLOCKED on V-US13; daa50d9) |
 | 2026-12-02 | product-manager | sonnet/medium | US13 spec amendment (Most requested, share) | done (acaa7ad) |
 | 2026-12-02 | software-architect | opus/high | US13 arch section 13, ADR 0016, tasks | done (e8cb053) |
 | 2026-12-02 | security-engineer | opus/high | US13 counts design | approve with changes (8 findings us13-counts/*) |
