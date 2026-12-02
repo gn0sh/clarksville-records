@@ -9,14 +9,19 @@
         "kind": "agenda",
         "link_text": "Agenda",
         "url": "https://www.cmcrpc.com/wp2025/wp-content/uploads/2026/10/Agenda-10.27.2026.pdf"
+      },
+      {
+        "fetch": true,
+        "host": "www.cmcrpc.com",
+        "kind": "minutes",
+        "link_text": "Minutes",
+        "url": "https://www.cmcrpc.com/wp2025/wp-content/uploads/2026/12/October-27-2026-RPC-MTG-MINS.pdf"
       }
     ],
     "id": "2026-10-27-regular",
     "kind": "regular",
     "label": "",
-    "no_doc": [
-      "minutes"
-    ],
+    "no_doc": [],
     "printed": "10/27/2026"
   },
   {
@@ -29,14 +34,19 @@
         "kind": "agenda",
         "link_text": "Agenda",
         "url": "https://www.cmcrpc.com/wp2025/wp-content/uploads/2026/10/Agenda-10-26-2026-Common-Design-Review.pdf"
+      },
+      {
+        "fetch": true,
+        "host": "www.cmcrpc.com",
+        "kind": "minutes",
+        "link_text": "Minutes",
+        "url": "https://www.cmcrpc.com/wp2025/wp-content/uploads/2026/12/October-26-2026-CDRB-MTG-MINS.pdf"
       }
     ],
     "id": "2026-10-26-cdrb",
     "kind": "cdrb",
     "label": "CDRB",
-    "no_doc": [
-      "minutes"
-    ],
+    "no_doc": [],
     "printed": "10/26/2026 – CDRB"
   },
   {

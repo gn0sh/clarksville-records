@@ -1605,19 +1605,19 @@
     "agenda_url": "https://clarksvilletn.api.civicclerk.com/v1/Meetings/GetMeetingFileStream(fileId=3369,plainText=false)",
     "date": "2026-12-01",
     "event_id": 2996,
-    "has_media": false,
+    "has_media": true,
     "has_previous_versions": false,
     "kind": "executive",
     "minutes_name": null,
     "minutes_url": null,
     "source": "civicclerk",
     "title": "Executive Session",
-    "video_url": null
+    "video_url": "https://cpmedia.azureedge.net/clarksvilletn/14d04a2258.mp4"
   },
   {
     "agenda_id": "cc-2951",
-    "agenda_name": null,
-    "agenda_url": null,
+    "agenda_name": "Agenda",
+    "agenda_url": "https://clarksvilletn.api.civicclerk.com/v1/Meetings/GetMeetingFileStream(fileId=3371,plainText=false)",
     "date": "2026-12-03",
     "event_id": 2951,
     "has_media": false,

@@ -7630,5 +7630,17 @@
     "meeting_date": "2026-12-01",
     "sha256": "607ff806f305836895cb9f3beb324e06f2b41440d74ee4206a7f8d2344247a2c",
     "url": "https://clarksvilletn.api.civicclerk.com/v1/Meetings/GetMeetingFileStream(fileId=3369,plainText=false)"
+  },
+  {
+    "bytes": 252379,
+    "content_type": "application/pdf",
+    "etag": null,
+    "first_fetched_at": "2026-12-02T09:16:00+00:00",
+    "kind": "agenda",
+    "label": "Regular Session",
+    "last_modified": null,
+    "meeting_date": "2026-12-03",
+    "sha256": "ad262750b0b13b81159f7d9ca35a191ae8e1c25414d792fa8864a8b657347284",
+    "url": "https://clarksvilletn.api.civicclerk.com/v1/Meetings/GetMeetingFileStream(fileId=3371,plainText=false)"
   }
 ]

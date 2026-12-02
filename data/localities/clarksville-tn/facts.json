@@ -3,7 +3,7 @@
   "coverage": {
     "body": "Clarksville City Council",
     "from": "2016-01-04",
-    "to": "2026-12-01"
+    "to": "2026-12-03"
   },
   "item_events": [
     {
@@ -93089,6 +93089,33 @@
       "source_id": "src-607ff806f305",
       "stated_absent_count": null,
       "title": "Executive Session",
+      "verification": {
+        "checks": [
+          {
+            "check": "minutes_read",
+            "detail": "not_posted",
+            "ok": false
+          }
+        ],
+        "status": "unverified"
+      },
+      "video_url": "https://cpmedia.azureedge.net/clarksvilletn/14d04a2258.mp4"
+    },
+    {
+      "agenda_source_id": "src-ad262750b0b1",
+      "agenda_url": "https://clarksvilletn.api.civicclerk.com/v1/Meetings/GetMeetingFileStream(fileId=3371,plainText=false)",
+      "attendance": [],
+      "attendance_status": "not_extracted",
+      "body": "Clarksville City Council",
+      "date": "2026-12-03",
+      "id": "2026-12-03-regular",
+      "kind": "regular",
+      "listing_source": "civicclerk",
+      "minutes_status": "not_posted",
+      "minutes_url": null,
+      "source_id": "src-ad262750b0b1",
+      "stated_absent_count": null,
+      "title": "Regular Session",
       "verification": {
         "checks": [
           {
@@ -489362,6 +489389,16 @@
       "sha256": "607ff806f305836895cb9f3beb324e06f2b41440d74ee4206a7f8d2344247a2c",
       "text_layer": "text",
       "url": "https://clarksvilletn.api.civicclerk.com/v1/Meetings/GetMeetingFileStream(fileId=3369,plainText=false)"
+    },
+    {
+      "fetched_at": "2026-12-02",
+      "id": "src-ad262750b0b1",
+      "kind": "agenda",
+      "meeting_date": "2026-12-03",
+      "pages": 4,
+      "sha256": "ad262750b0b13b81159f7d9ca35a191ae8e1c25414d792fa8864a8b657347284",
+      "text_layer": "text",
+      "url": "https://clarksvilletn.api.civicclerk.com/v1/Meetings/GetMeetingFileStream(fileId=3371,plainText=false)"
     }
   ]
 }

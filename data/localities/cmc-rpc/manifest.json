@@ -2820,6 +2820,18 @@
     "url": "https://www.cmcrpc.com/wp2025/wp-content/uploads/2026/10/Agenda-10-26-2026-Common-Design-Review.pdf"
   },
   {
+    "bytes": 95942,
+    "content_type": "application/pdf",
+    "etag": "\"176c6-661966b7ff851\"",
+    "first_fetched_at": "2026-12-02T09:23:15+00:00",
+    "kind": "minutes",
+    "label": "10/26/2026 \u2013 CDRB minutes",
+    "last_modified": "Tue, 01 Dec 2026 18:08:56 GMT",
+    "meeting_date": "2026-10-26",
+    "sha256": "f88cf76576d2c003cc6fa1861d7e7b3a5b96530a0389431753fa34fb977a500c",
+    "url": "https://www.cmcrpc.com/wp2025/wp-content/uploads/2026/12/October-26-2026-CDRB-MTG-MINS.pdf"
+  },
+  {
     "bytes": 3673142,
     "content_type": "application/pdf",
     "etag": "\"380c36-65ee72ac71fcb\"",
@@ -2830,5 +2842,17 @@
     "meeting_date": "2026-10-27",
     "sha256": "4796064a0840c15fdbd6211ae84e44c3aa9af26ee37e56d129dfdac217fef91d",
     "url": "https://www.cmcrpc.com/wp2025/wp-content/uploads/2026/10/Agenda-10.27.2026.pdf"
+  },
+  {
+    "bytes": 1140937,
+    "content_type": "application/pdf",
+    "etag": "\"1168c9-6619669f5faa6\"",
+    "first_fetched_at": "2026-12-02T09:23:05+00:00",
+    "kind": "minutes",
+    "label": "10/27/2026 minutes",
+    "last_modified": "Tue, 01 Dec 2026 18:08:30 GMT",
+    "meeting_date": "2026-10-27",
+    "sha256": "38b484b0a52cdd4c4197d986f0f8c43e098cc21c41de1916aea33589b40b7d36",
+    "url": "https://www.cmcrpc.com/wp2025/wp-content/uploads/2026/12/October-27-2026-RPC-MTG-MINS.pdf"
   }
 ]
