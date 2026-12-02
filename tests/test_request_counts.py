@@ -10,10 +10,12 @@ from __future__ import annotations
 import ast
 import json
 import os
+import random
 import re
 import socket
 import subprocess
 import sys
+import tempfile
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -815,3 +817,288 @@ def test_requested_is_required_absent_exits_1_before_any_request(capsys, tmp_pat
     cap = capsys.readouterr()
     assert (c, cap.out, cap.err) == (1, "", "error: bad arguments (see --help)\n")
     assert http.requests == [] and os.listdir(out) == []
+
+
+# ------------------------------------------------------------------------------------------------ I-counts B (B-US13-6)
+# Architecture 13.13 P4/P5 and 13.14 part B: the job counts each regular subscriber once per reviewed id with no cap
+# (B1: adding tags never lowers a written count), and its outputs are blind to unreviewed data (B2).
+RA, RB = P1, P2                      # reviewed; 6 and 5 in the base fixture, the victim tagged both
+RC = C1                              # reviewed; 4 in the base fixture (not written)
+B_REVIEWED = (RA, RB, RC, S1)
+VICTIM = "sub_0001"
+
+
+def unreviewed_ids(n, start=1_000_000):
+    """`n` distinct well-formed place ids that are in no requested.yml of these tests (unless a test puts them)."""
+    ids = [f"place-{start + i:07d}" for i in range(n)]
+    assert not set(ids) & {RA, RB, RC, S1}
+    return ids
+
+
+def base_rows():
+    """Reviewed RA at 6, RB at 5 (the victim among both), RC at 4; a non-regular row that counts for nothing."""
+    rows = [row(1, [f"req-{RA}", f"req-{RB}", "note-budget"])]
+    rows += [row(1 + n, [f"req-{RA}"]) for n in range(1, 6)]
+    rows += [row(6 + n, [f"req-{RB}"]) for n in range(1, 5)]
+    rows += [row(10 + n, [f"req-{RC}"]) for n in range(1, 5)]
+    rows += [row(15, [f"req-{RA}", f"req-{RB}"], "unactivated")]
+    assert rows[0]["id"] == VICTIM
+    return rows
+
+
+def job(capsys, tmp_path, rows, reviewed=B_REVIEWED, previous=None, env=None, http=None):
+    """One run of the job in its own folder: (exit code, stdout, stderr, the written file's bytes or None)."""
+    d = Path(tempfile.mkdtemp(dir=tmp_path))
+    out = d / "out"
+    out.mkdir()
+    req = d / "requested.yml"
+    req.write_text(requested_text(reviewed), encoding="utf-8", newline="")
+    argv = ["--out", str(out), "--requested", str(req)]
+    if previous is None:
+        argv.append("--no-previous")
+    else:
+        p = d / "previous.json"
+        p.write_bytes(previous)
+        argv += ["--previous", str(p)]
+    http = fake(rows) if http is None else http
+    code = rc.main(argv, env={rc.KEY_ENV: KEY} if env is None else env, opener=http, now=AT, sleep=lambda s: None)
+    cap = capsys.readouterr()
+    written = out / "requests.json"
+    return code, cap.out, cap.err, (written.read_bytes() if written.exists() else None)
+
+
+def written_counts(result):
+    return json.loads(result[3])["counts"] if result[3] is not None else None
+
+
+def with_tags(rows, sid, tags):
+    return [{**r, "tags": r["tags"] + list(tags)} if r["id"] == sid else r for r in rows]
+
+
+# --- count_reviewed (unit) -----------------------------------------------------------------------------------------
+def test_count_reviewed_counts_regular_subscribers_once_per_reviewed_id():
+    rows = [row(1, [f"req-{P1}", f"req-{P1}", f"req-{C1}", "note-budget", f"req-{P2}"]),
+            row(2, [f"req-{P1}"]),
+            row(3, [f"req-{P1}"], "unactivated"),
+            row(4, [f"req-{P1}"], "unsubscribed"),
+            row(5, [f"req-{P1}"], "premium"),
+            row(6, ["req-bogus", "req-", f"req-{S1}"]),
+            {"id": "x", "type": "regular"},                             # no tags
+            {"id": "y", "type": "regular", "tags": f"req-{P1}"},         # tags not a list
+            {"id": "z", "type": "regular", "tags": [7, None, [f"req-{P1}"]]},
+            "junk", None]
+    got = counting.count_reviewed(rows, {P1, C1})
+    assert type(got) is Counter and got == Counter({P1: 2, C1: 1})
+
+
+def test_count_reviewed_skips_unreviewed_invalid_and_hostile_tags_and_never_stores_them():
+    rows = [row(1, HOSTILE + [f"req-{P2}", "req-place-41649", f"req-{P1}"]), row(2, [f"req-{P1}\n"])]
+    assert dict(counting.count_reviewed(rows, {P1})) == {P1: 1}
+    # an entry of `reviewed` failing the id rule is never a key, even when a tag names it exactly
+    odd = ["place-41649", "PLACE-4164900", f"{P1}\n", f"{P1} ", "x", "", "\n::error::x"]
+    got = counting.count_reviewed([row(1, [f"req-{x}" for x in odd] + [f"req-{P1}"])], set(odd) | {P1})
+    assert dict(got) == {P1: 1}
+
+
+def test_count_reviewed_has_no_cap_and_no_ignored_number():
+    ids = unreviewed_ids(500)
+    rows = [row(1, [f"req-{i}" for i in ids] + ["req-junk"]), row(2, [f"req-{ids[0]}"])]
+    got = counting.count_reviewed(rows, ids)
+    assert got == Counter({**{i: 1 for i in ids}, ids[0]: 2})
+    assert not any(hasattr(got, a) for a in ("ignored", "capped", "others", "subscribers"))
+
+
+def test_count_reviewed_keys_are_always_a_subset_of_reviewed():
+    rows = [row(n, [f"req-{i}" for i in unreviewed_ids(30, 1_000_000 + n)] + [f"req-{P1}"]) for n in range(1, 20)]
+    for reviewed in ((), (P1,), (P2,), tuple(unreviewed_ids(3, 1_000_005))):
+        assert set(counting.count_reviewed(rows, reviewed)) <= set(reviewed)
+    assert counting.count_reviewed(rows, ()) == Counter()
+
+
+# --- us13-counts/membership-oracle (cap-decrement, P4): adding tags never lowers a written count ------------------
+EXTRA_REVIEWED = tuple(f"place-{2_000_000 + i:07d}" for i in range(600))      # reviewed ids at 0 in the base
+INVALID = HOSTILE + ["req-", "req-place-41649", "req-county-4712"]
+
+
+def extra_tags(kind, n):
+    if kind == "unreviewed":
+        return [f"req-{i}" for i in unreviewed_ids(n)]
+    if kind == "reviewed":
+        return [f"req-{i}" for i in EXTRA_REVIEWED[:n]]
+    if kind == "invalid":
+        return [INVALID[k % len(INVALID)] + ("x" * (k // len(INVALID))) for k in range(n)]
+    pool = (extra_tags("unreviewed", n) + extra_tags("reviewed", n) + extra_tags("invalid", n)
+            + [f"req-{RA}", f"req-{RB}", f"req-{RC}"])
+    return [f"req-{RC}"] * (n >= 20) + [pool[(k * 7) % len(pool)] for k in range(n - (n >= 20))]
+
+
+@pytest.mark.parametrize("kind", ["unreviewed", "reviewed", "invalid", "mix"])
+def test_membership_oracle_cap_decrement_adding_tags_never_lowers_a_written_count(capsys, tmp_path, kind):
+    """Architecture 13.13 P4: before B-US13-6, 21 valid ids on the victim pushed it over the 20-government cap, so
+    RA (6) and RB (5) each dropped by one (RB off the page). Now every written count is >= the base, and RA's and
+    RB's are exactly the base (the victim already counts once for each, whatever is added)."""
+    reviewed = B_REVIEWED + EXTRA_REVIEWED
+    base = job(capsys, tmp_path, base_rows(), reviewed=reviewed)
+    assert base[0] == 0, base[2]
+    before = written_counts(base)
+    assert before == {RA: 6, RB: 5}
+    for n in (0, 1, 20, 21, 500):
+        added = extra_tags(kind, n)
+        assert len(added) == n
+        got = job(capsys, tmp_path, with_tags(base_rows(), VICTIM, added), reviewed=reviewed)
+        assert got[0] == 0, (n, got[2])
+        after = written_counts(got)
+        assert all(after.get(gid, 0) >= c for gid, c in before.items()), n
+        assert (after[RA], after[RB]) == (6, 5), n
+        named = {t[len("req-"):] for t in added}
+        assert all(gid in named for gid in after if after[gid] != before.get(gid)), n
+        if kind == "mix" and n >= 20:            # the mix names RC: the victim's tag lifts it to the floor
+            assert after[RC] == 5, n
+        else:
+            assert got == base, n                # nothing the added tags name is reviewed and near the floor
+
+
+def test_membership_oracle_cap_decrement_the_old_attack_with_21_ids_changes_nothing(capsys, tmp_path):
+    stuffed = with_tags(base_rows(), VICTIM, [f"req-{i}" for i in unreviewed_ids(21)])
+    assert counting.tally(stuffed).counts[RB] == 4          # the report's cap would lower it (P6, accepted there)
+    assert job(capsys, tmp_path, stuffed) == job(capsys, tmp_path, base_rows())
+
+
+def _random_rows(rng, pool):
+    types = ["regular"] * 6 + ["unactivated", "unsubscribed", "premium"]
+    rows = []
+    for n in range(1, rng.randint(1, 25) + 1):
+        tags = rng.sample(pool, rng.randint(0, 8))
+        rows.append(row(n, tags + rng.sample(tags, rng.randint(0, len(tags))), rng.choice(types)))
+    return rows
+
+
+def test_membership_oracle_property_adding_any_tags_to_one_subscriber_never_lowers_a_written_count(capsys,
+                                                                                                    tmp_path):
+    """Seeded property test (stdlib random, 200 cases): for a random base, reviewed set and subscriber, adding any
+    tags (reviewed, unreviewed, invalid, hostile, other) to that one subscriber never lowers any written count, never
+    removes a written id and changes only ids the added tags name; the exit code stays 0."""
+    rng = random.Random(20261202)
+    valid = [P1, P2, P3, C1, S1, "cousub-4712500000", "sds-4700001", "sde-4700002"] + unreviewed_ids(8)
+    pool = [f"req-{i}" for i in valid] * 3 + HOSTILE + ["req-", "req-place-41649", "note-budget", "plain"]
+    raised = 0
+    for case in range(200):
+        reviewed = tuple(rng.sample(valid, rng.randint(0, 8)))
+        rows = _random_rows(rng, pool)
+        sid = rng.choice(rows)["id"]
+        added = rng.sample(pool, rng.randint(0, 25)) + [f"req-{i}" for i in
+                                                        unreviewed_ids(rng.randint(0, 30), 3_000_000 + case * 50)]
+        rng.shuffle(added)
+        base = job(capsys, tmp_path, rows, reviewed=reviewed)
+        got = job(capsys, tmp_path, with_tags(rows, sid, added), reviewed=reviewed)
+        assert (base[0], got[0]) == (0, 0), (case, base[2], got[2])
+        before, after = written_counts(base), written_counts(got)
+        assert all(gid in after and after[gid] >= n for gid, n in before.items()), case
+        named = {t[len("req-"):] for t in added}
+        assert all(gid in named for gid in after if after[gid] != before.get(gid)), case
+        raised += after != before
+        raw_before = counting.count_reviewed(rows, reviewed)
+        raw_after = counting.count_reviewed(with_tags(rows, sid, added), reviewed)
+        assert all(raw_after[g] >= n for g, n in raw_before.items()), case
+    assert raised >= 10            # the cases reach the floor often enough to test something
+
+
+# --- us13-counts/membership-oracle (5000-hold, P5): outputs identical whatever unreviewed ids exist -----------------
+def spread(rows, ids, holders):
+    """`rows` with req- tags for `ids` dealt round-robin over `holders` subscribers: the victim first, then the
+    other base rows, then new regular subscribers (so `holders` may exceed len(rows))."""
+    rows = [dict(r, tags=list(r["tags"])) for r in rows]
+    rows += [row(10_000 + k, []) for k in range(max(0, holders - len(rows)))]
+    for k, gid in enumerate(ids):
+        rows[k % holders]["tags"].append(f"req-{gid}")
+    return rows
+
+
+def b2_variants():
+    """name -> rows; each adds only unreviewed or invalid req- tags, or reviewed tags on rows that are not regular."""
+    v = {"none": base_rows()}
+    for n, holders in ((1, 1), (21, 1), (21, 21), (5_001, 1), (5_001, 1_000), (20_000, 1), (20_000, 1_000)):
+        v[f"{n}-ids-over-{holders}"] = spread(base_rows(), unreviewed_ids(n), holders)
+    hostile = INVALID + [f"req-{RA}x", f"req-{RA}\n", f"req- {RA}", "req-x" * 500]
+    v["invalid-on-victim"] = with_tags(base_rows(), VICTIM, hostile)
+    v["invalid-on-new"] = base_rows() + [row(500 + k, [t]) for k, t in enumerate(hostile)]
+    v["reviewed-on-inactive"] = base_rows() + [row(600 + k, [f"req-{RA}", f"req-{RB}", f"req-{RC}", f"req-{S1}"], t)
+                                               for k, t in enumerate(["unactivated", "unsubscribed", "premium",
+                                                                      "removed", "spammy"] * 4)]
+    v["all-at-once"] = spread(v["reviewed-on-inactive"] + [row(500 + k, [t]) for k, t in enumerate(hostile)],
+                              unreviewed_ids(20_000), 1_000)
+    return v
+
+
+def prev_bytes(counts):
+    return counting.dump_requests("2026-12-02", counts, reviewed=B_REVIEWED)
+
+
+@pytest.mark.parametrize("setup", ["no-previous", "previous", "held-drop", "accepted-drop"])
+def test_membership_oracle_5000_hold_outputs_are_identical_whatever_unreviewed_ids_exist(capsys, tmp_path, setup):
+    """I-counts B2: file bytes, stdout, stderr and exit code are byte-identical to the base fixture's with 0, 1, 21,
+    5,001 and 20,000 distinct unreviewed ids spread over 1 to 1,000 subscribers (the victim and new ones), with
+    invalid req- tags, and with non-regular rows holding reviewed tags. Replaces the B-US13-1 test that held the run
+    (exit 3) at more than 5,000 distinct ids."""
+    previous, env = {
+        "no-previous": (None, None),
+        "previous": (prev_bytes({RA: 5, S1: 5}), None),                  # new RB, RA up one, S1 gone
+        "held-drop": (prev_bytes({RA: 30, RB: 30}), None),                # exit 3, nothing written
+        "accepted-drop": (prev_bytes({RA: 30, RB: 30}), {rc.KEY_ENV: KEY, rc.ACCEPT_ENV: "true"}),
+    }[setup]
+    base = job(capsys, tmp_path, base_rows(), previous=previous, env=env)
+    assert base[0] == (3 if setup == "held-drop" else 0), base[2]
+    if base[0] == 0:
+        assert written_counts(base) == {RA: 6, RB: 5}
+    for name, rows in b2_variants().items():
+        assert len(rows) <= bd.MAX_SUBSCRIBERS, name          # P7's volume limits are a separate, stated exception
+        assert job(capsys, tmp_path, rows, previous=previous, env=env) == base, name
+
+
+# --- the 5,000 check is on requested.yml rows ---------------------------------------------------------------------
+@pytest.mark.parametrize("n, code", [(5_000, 0), (5_001, 1)])
+def test_requested_with_more_than_5000_rows_exits_1_before_any_request(capsys, tmp_path, n, code):
+    reviewed = (RA, RB) + tuple(unreviewed_ids(n - 2))
+    http = fake(base_rows())
+    got = job(capsys, tmp_path, base_rows(), reviewed=reviewed, http=http)
+    assert got[0] == code, got[2]
+    if code == 0:
+        assert written_counts(got) == {RA: 6, RB: 5} and got[2] == ""
+    else:
+        assert got[1:] == ("", "error: --requested has more than 5000 rows\n", None)
+        assert http.requests == []
+
+
+# --- the job never runs the report's rules ------------------------------------------------------------------------
+def _job_tree():
+    return ast.parse((ROOT / "tools" / "national" / "request_counts.py").read_text(encoding="utf-8"))
+
+
+def test_the_job_never_calls_tally(capsys, tmp_path, monkeypatch):
+    def boom(*a, **k):
+        raise AssertionError("the counts job called counting.tally")
+    monkeypatch.setattr(counting, "tally", boom)
+    got = job(capsys, tmp_path, with_tags(base_rows(), VICTIM, [f"req-{i}" for i in unreviewed_ids(21)]))
+    assert got[0] == 0 and written_counts(got) == {RA: 6, RB: 5}
+    names = {n.attr for n in ast.walk(_job_tree()) if isinstance(n, ast.Attribute)}
+    assert "count_reviewed" in names
+    assert not names & {"tally", "Tally", "MAX_IDS_PER_SUBSCRIBER"}
+
+
+def test_exit_3_is_only_the_drop_guard_or_an_invalid_previous_file():
+    texts = [ast.unparse(n.args[1]) for n in ast.walk(_job_tree())
+             if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "_Exit" and len(n.args) == 2
+             and isinstance(n.args[0], ast.Constant) and n.args[0].value == 3]
+    assert len(texts) == 3
+    assert all("held: drop" in t or "held: the previous requests.json is not valid" in t for t in texts)
+
+
+def test_module_texts_match_the_consumer_table():
+    from tools.national import request_report as rr
+    for doc in (rc.__doc__, counting.__doc__):
+        assert "distinct ids" not in doc and "distinct request ids" not in doc and "count_reviewed" in doc
+    assert "more than 5,000 rows exits 1" in rc.__doc__
+    steps = rc.__doc__[rc.__doc__.index("(3) the count"):rc.__doc__.index("(4) ")]
+    assert "no cap" in steps and "20" not in steps
+    assert "Brian's report only" in counting.tally.__doc__ and "must never call it" in counting.tally.__doc__
+    assert "can exceed" in rr.__doc__ and "can exceed" in counting.__doc__
