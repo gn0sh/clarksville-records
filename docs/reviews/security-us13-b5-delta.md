@@ -19,3 +19,11 @@ parse_reviewed strict (counting.py:76); load_requested ids equal YAML rows (nati
 
 ## Tests (git archive 4cc6376)
 test_request_counts/test_request_report/test_requested_config/test_most_requested: 316 passed in 11.07s; buttondown status probes: 35 passed. Wider -k run needs scripts/fetch-data (environmental). Gap: no test that adding tags never lowers a count.
+
+---
+# Delta 2: B-US13-6 at 6348d7c (security-engineer opus/high, 2026-12-02): **APPROVE**
+- cap-decrement Medium: CLOSED. count_reviewed (counting.py:145-163), job uses only it (request_counts.py:229-230); tally only in request_report.py:62.
+- 5000-hold Low: CLOSED. Only check is requested.yml rows (request_counts.py:214-215, exit 1 before any request); exit 3 now only drop guard / invalid previous (filtered :231).
+- New Low (needs verification) `us13-counts/membership-oracle (p7-size)`, arch 13.13 P7, buttondown.py:66, :325-334: the 16 MB per-answer limit could differ for a confirmed victim vs a new address unless the listing also returns the unconfirmed stub. Fix applied by manager: P7 wording conditioned, V-US13 item (5) added. No code change.
+- Published count > Brian's report count: not a problem (report only undercounts; can delay a row, never expose early).
+- Tests pin B1 (200 seeded cases, ≥10 non-vacuous) and B2 (byte-identical outputs across 1..20,000 unreviewed ids, four previous-file setups). 333 passed in 16.67s.
