@@ -31,8 +31,8 @@ Rules (security checklist in docs/tasks/morning-note.md T4.5; threat points 1, 2
 - at most 5 requests a second, one at a time; a 429 raises deliver.RateLimited with its Retry-After, and the
   deliver stage obeys it three times, then stops (inside subscribers(), each read by id obeys it the same way, so a
   late 429 does not start the listing over);
-- `read_only=True` (the audience check, `python -m sender audience-check`; the request counts job,
-  `tools/national/request_counts.py`): every method but GET is refused before any request.
+- `read_only=True` (the audience check, `python -m sender audience-check`; the US13 request counts job, ADR 0016):
+  every method but GET is refused before any request.
 - `min_interval` (seconds between two requests) may only slow the client down, never below MIN_INTERVAL (the counts
   job uses 0.5 s, so a weekly read leaves most of the account's 600 a minute to anything else).
 - `newsletters_status()` (us13-counts/key-scope-unenforced): GET /v1/newsletters, answering only the status code
