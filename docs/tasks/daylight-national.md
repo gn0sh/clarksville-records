@@ -249,14 +249,15 @@ already in progress separately in `site/static/national.js`.
 | S-US13 Security review of the code (fresh: touches CI, a secret and protect-main) | security-engineer (opus/high) | B-US13-1..4, D-US13, F-US13-1 | no | no |
 | Q-US13 QA against AC13.1-13.10 with fixture `requests.json` files (missing, bad, under-floor, alias pair, held) and one live counts dispatch after setup | qa-engineer | S-US13, ask 4 done | no | no |
 | R-US13 Batched deploy | devops-engineer | Q-US13 | no | **yes: deploy (hard stop 1)** |
-| V-US13 Pre-ship check, widened 2026-12-02 (`us13-counts/membership-oracle` M1 b, `us13-counts/key-scope-unenforced` L1): with Brian's own test addresses on the live form, (1) does a `req-` tag land on an **existing** confirmed subscriber (read it on Brian's PC with `request_report.py` or `tag_probe.py --dry-run`, then remove the test tag); (2) does the form answer differently (status, redirect target, page text, email) for an existing and a new address; (3) in Buttondown Settings -> API -> Keys, list the categories and confirm the counts key is Subscribers: Read and every other category None, and whether Emails is its own category. Record all three in `docs/platform-facts.md`, apply the 13.13 decision rule, note the result in ADR 0016 | qa-engineer (writes the steps), Brian (does them) | none | yes | **yes: rides ask 4** (test addresses only) |
+| V-US13 Pre-ship check, widened 2026-12-02 (`us13-counts/membership-oracle` M1 b, `us13-counts/key-scope-unenforced` L1): with Brian's own test addresses on the live form, (1) does a `req-` tag land on an **existing** confirmed subscriber (read it on Brian's PC with `request_report.py` or `tag_probe.py --dry-run`, then remove the test tag); (2) does the form answer differently (status, redirect target, page text, email) for an existing and a new address; (3) in Buttondown Settings -> API -> Keys, list the categories and confirm the counts key is Subscribers: Read and every other category None, and whether Emails is its own category. (4) after (1), is that subscriber's `type` still `regular` (architecture 13.13 V-US13 addition). Record all four in `docs/platform-facts.md`, apply the 13.13 decision rule, note the result in ADR 0016 | qa-engineer (writes the steps), Brian (does them) | none | yes | **yes: rides ask 4** (test addresses only) |
 | B-US13-5 I-counts fix (architecture 13.14; security M1 fix a, L1, L3): reviewed-only file and logs, strict `requested.yml` id reader, `/emails` 403, build log without the waiting number, `load_requested` parity and alias refusal, `request_report.py` "waiting for review" mark, copy rewording | backend-engineer (opus/high: data integrity, a family on its third hit) | none (B-US13-1..4 merged on the branch) | yes (with D-US13-2) | no |
 | D-US13-2 protect-main allowlist for `daily-update.yml` (security L2) and the counts launch's `--requested` argument | devops-engineer | B-US13-5 interface (`--requested`) | yes (with B-US13-5) | no |
+| B-US13-6 I-counts part B (architecture 13.13 P4/P5, 13.14 part B; security delta cap-decrement Medium and 5000-hold Low, option a): the job counts each regular subscriber once per reviewed id with no cap (`counting.count_reviewed`); the 5,000 check moves to `requested.yml` rows (exit 1 before any request); the cap stays in `request_report.py` only | backend-engineer (opus/high: data integrity, family `us13-counts/membership-oracle` past the loop rule) | B-US13-5 merged | yes (with V-US13) | no |
 | O-US13 Switch `national.share_url` to `https://daylightdigest.org/` after the 13.9 checks pass; add the domain to `gnosh-uptime` | devops-engineer | Brian's forwarding step | yes | no (his step 7 is already in the switch-on runbook) |
 
 Suggested order: SEC-US13 and U-US13 and B-US13-3 at once -> B-US13-1 and F-US13-1 -> B-US13-2, B-US13-4 and D-US13 in
 parallel -> S-US13 -> **B-US13-5 and D-US13-2 in parallel -> security delta re-review of both (fresh for D-US13-2:
-CI and protect-main)** -> ask 4 (with V-US13) -> Q-US13 -> R-US13. Ask 4 (the key) waits for B-US13-5 to merge, so
+CI and protect-main)** -> B-US13-6 -> delta security re-review of B-US13-6 -> ask 4 (with V-US13) -> Q-US13 -> R-US13. Ask 4 (the key) waits for B-US13-5 to merge, so
 no counts file is ever written by pre-fix code (I-counts row 9).
 - **B-US13-5** Done when (tests, each named for its key):
   - `us13-counts/membership-oracle`: a fake opener with ids A (row, 6), B (no row, 9), C (row, 3): the written file
@@ -277,6 +278,29 @@ no counts file is ever written by pre-fix code (I-counts row 9).
   - `us13-counts/disclosure-copy` (L3): `form.counts` and `how.requests-3` say a government's name and count show once
     it has 5 or more requests and we have checked its name; no "confirmed"; `requested.yml`'s header comment points to
     Brian's report, not to `new` log lines.
+- **B-US13-6** Done when (architecture 13.14 part B and its consumer table; tests named for their keys, fake opener
+  as in B-US13-5; "outputs" means the written file's bytes, stdout, stderr and the exit code):
+  - `counting.count_reviewed(rows, reviewed)`: counts only `type == "regular"` rows, once per subscriber per reviewed
+    id; keys are a subset of `reviewed`; no cap, no `ignored`; a tag naming an unreviewed or invalid id is skipped and
+    never stored (unit tests, including `req-` with hostile text).
+  - `us13-counts/membership-oracle` (cap-decrement), **adding tags never lowers a written count**: base fixture with
+    reviewed A at 6 and B at 5, victim among both; for each of +0, +1, +20, +21 and +500 extra `req-` tags on the
+    victim (valid unreviewed ids, reviewed ids, invalid ids, a mix), every written count is >= the base count and
+    A's and B's counts are exactly the base whenever the added tags do not name them. Plus a property test (seeded,
+    stdlib `random`, 200 cases): adding any tags to any one subscriber never lowers any written count.
+  - `us13-counts/membership-oracle` (5000-hold), **exit and log output identical whatever unreviewed ids exist**: the
+    base fixture's outputs are byte-identical with 0, 1, 21, 5,001 and 20,000 distinct unreviewed ids spread over
+    1 to 1,000 subscribers (on the victim and on new subscribers), with invalid `req-` tags, and with
+    unactivated/unsubscribed rows holding reviewed tags. Replaces `test_more_than_5000_distinct_ids_is_held...`.
+  - `--requested` with 5,000 rows runs; with 5,001 rows exits 1 `error: --requested has more than 5000 rows`, before
+    any request (fake opener sees none), nothing written.
+  - The job never calls `counting.tally` (monkeypatch it to raise; the job still exits 0). Exit 3 occurs only for the
+    drop guard and an invalid previous file (existing tests still pass).
+  - `request_report.py` unchanged in behaviour: its cap tests (`tests/test_request_report.py:76, :80-85`) and the
+    `tally` cap tests (`tests/test_request_counts.py:252-261`) still pass; its docstring says the published count of
+    a reviewed id can exceed the report's.
+  - Module texts of `counting.py` and `request_counts.py` match the consumer table (no "more than 5,000 distinct ids
+    exits 3", no cap in the job's steps). Preflight (`docs/ops/preflight.md`) output pasted in the PR.
 - **D-US13-2** Done when: `protect-main.sh` and `.ps1` (one rule, both scripts) accept in `daily-update.yml` only the
   environments `github-pages` and `morning-note` and only the secrets `BUTTONDOWN_API_KEY` and
   `MORNING_NOTE_CANARY_IDS`; an `environment:` line holding `${{`, a quote, a backslash escape or anything but a bare
@@ -292,7 +316,7 @@ no counts file is ever written by pre-fix code (I-counts row 9).
   switch-off build byte-identical.
 - **Security-review fold-in, 2026-12-02** (`docs/reviews/security-us13-request-counts-design.md`; each item is also done-when for the task named):
   - **B-US13-1** `us13-counts/key-scope-unenforced`: before reading any subscriber `GET /v1/newsletters` must answer 403, else exit 2 "key too broad" with no subscriber read; test with a fake opener answering 200.
-  - **B-US13-1** `us13-counts/tag-stuffing`: a subscriber with more than 20 valid `req-` ids counts as ignored for all; more than 5,000 distinct ids exits 3 (held), nothing written; tests at 20/21 and 5,000/5,001.
+  - **B-US13-1** `us13-counts/tag-stuffing`: a subscriber with more than 20 valid `req-` ids counts as ignored for all; more than 5,000 distinct ids exits 3 (held), nothing written; tests at 20/21 and 5,000/5,001. *Superseded for the job by B-US13-6 (cap and hold now report-only / rows-only).*
   - **B-US13-1** `us13-counts/log-injection`: only validated ids are printed; one catch-all, fixed text, no traceback; test with hostile tag text in the fake opener (newline, `::error::`) shows it never reaches output. Q4: the previous file is validated with the builder's rules; invalid exits 3 (test).
   - **D-US13** `us13-counts/push-stray-file`: push always deletes `data/national/requests.json` from the collect artifact before it writes or carries forward its own (test: a collect artifact holding a forged file).
   - **D-US13** `us13-counts/invocation-path`: the counts step uses the note job's `python -I -S -X pycache_prefix=... -c` pattern with an explicit `sys.path`; the previous file's folder is never on `sys.path` (test).

@@ -1617,7 +1617,7 @@ import). In order:
    2 requests a second, leaving 480/minute for anything else on the account.
 3. Per subscriber, the set of `req-<id>` ids that match the id regex **and** the layer's exact GEOID length (a stdlib
    copy of `national_guards.id_layer`'s rule; a test keeps them equal). Any other `req-` tag is only counted as
-   "ignored" (a number). **Tag cap (us13-counts/tag-stuffing):** a subscriber whose valid `req-` ids name more than
+   "ignored" (a number). **Tag cap (us13-counts/tag-stuffing; Brian's report only since B-US13-6, see 13.14 part B):** a subscriber whose valid `req-` ids name more than
    20 distinct governments (an `also` id is its entry's government in the report) is counted as ignored for all of
    them; more than 5,000 distinct ids in total exits 3 (held), nothing written. The
    previous file is read with the builder's rules (13.12 q4): invalid exits 3. One count per subscriber per id (AC5.5). No directory lookup in this job (YAML would need
@@ -1785,7 +1785,7 @@ Picked:
    (`docs/platform-facts.md:305-306`), so a count is requests received from regular subscribers, not confirmed
    requests. See 13.13 (membership oracle, accepted risk).
 5. Finding 11's Buttondown firewall check stays open (Q2), unchanged here.
-6. **Tag-stuffing cap** (13.4 step 3): a subscriber whose valid `req-` ids name more than 20 distinct governments
+6. **Tag-stuffing cap** (13.4 step 3; Brian's report only since B-US13-6, 13.13 P4): a subscriber whose valid `req-` ids name more than 20 distinct governments
    counts for none of them.
 Rejected: a per-day cap on displayed growth (the shown number would stop being the count: against AC13.4 and the
 honesty rules); a per-subscriber tag cap (AC5.5 allows any number, and it does not stop many mailboxes naming one
@@ -1822,7 +1822,7 @@ not in the directory, in a second section "not in the directory"; the junk-id nu
    reader, so no JSON copy is needed.
 6. Accept the `new`/`jump` log lines, with the validated-print rule (13.4 step 6), **for reviewed ids only** (M1).
 
-### 13.13 Membership oracle after fix (a) (us13-counts/membership-oracle; rewritten 2026-12-02 after the code security review M1)
+### 13.13 Membership oracle after fix (a) (us13-counts/membership-oracle; rewritten 2026-12-02 after the code security review M1; P4-P8 added 2026-12-02 after the delta review)
 **The attack.** The public form adds a `req-` tag to an address with no confirmation email when the address is
 already subscribed (`docs/platform-facts.md:305-306`), and the job counts only regular (confirmed) subscribers. So
 "submit victim's address with `req-X`, watch X's count" tests whether the victim is subscribed. The earlier
@@ -1840,6 +1840,28 @@ automatic, attacker-timed oracle is gone.
 | P1. Probe an X that already has a row | X's exact count moves by one at the next weekly count | **Accepted** (Brian chose exact counts). X has 5 or more real requests, so the probe's step sits among real sign-ups and unsubscribes in the same week; one bit per address per week, at a published place the attacker does not control. Medium confidence that real churn blurs it on busy places; on a quiet place the step is clean. |
 | P2. Push an obscure X to 5 (4 throwaways + victim) and wait for a row PR | The public `requested.yml` PR for X | **Open pending V-US13.** The review step is a person, but its trigger is still "5 or more in Brian's report", which the attacker controls up to the victim's one tag; no review rule based on the count can tell the victim's tag from the throwaways'. It costs 4 confirmed mailboxes per probe, takes weeks, and works only if the team picks that obscure X. |
 | P3. Anything below 5, unreviewed ids, the ignored or capped number | None: they stay on Brian's PC (I-counts) | Closed. |
+| P4. Cap-decrement (delta review 2026-12-02, `security-us13-b5-delta.md`): submit the victim's address with 21 valid ids, pushing them over the 20-government cap, so every reviewed place they asked for drops by 1 next week | Which reviewed places the victim requested (and their real requests suppressed); attacker-timed, no throwaway mailbox needed | **Closed by B-US13-6 (option a).** The job counts each regular subscriber once per reviewed id with no cap; the cap stays in Brian's report only. Rule (I-counts B1): adding tags never lowers a written count. Any cap that drops a subscriber's ids breaks B1, so no cap variant (reviewed-only cap, "first 20") is kept in the job. |
+| P5. 5,000-id hold on all ids (delta review Low) | Public exit 3 "held" line: one bit about unreviewed tags | **Closed by B-US13-6.** The job tallies reviewed ids only, so the hold becomes "requested.yml has more than 5,000 rows": exit 1 before any request, a property of the reviewed file only (I-counts B2). |
+| P6. Cap-decrement inside Brian's report | Report only: a victim pushed over 20 drops out of the report's counts, so an unreviewed id at exactly 5 may lose its "waiting for review" mark | **Accepted** (judgment, medium confidence). No automatic public signal: the only public effect is a row PR not opened, which a person decides and which the attacker cannot tell from "not reviewed yet"; it makes P2 less informative, not more. The cap stays there because it keeps a stuffer from flooding the waiting list (20 ids per mailbox). |
+| P7. Volume limits of the adapter (16 MB per answer, 1,000 listed subscribers, 2,000 pages) | Exit 5, fixed text, last counts carried forward | **Accepted, the one stated exception to I-counts B2.** Reached only by flooding (about 16 MB of tag names on one subscriber, or 1,000+ form sign-ups); depends on volume, not on which ids; reveals no id and no count; lowers nothing (counts are never zeroed, 13.8). Availability, not disclosure. |
+| P8. Inflate with own mailboxes, then leave | Drop guard holds (exit 3) until Brian accepts | **Accepted** (as before). Driven only by the attacker's own subscribers on reviewed ids (allowed by B2); freezes counts, never lowers them. With no cap one mailbox reaches every reviewed id, so doubling the sum takes about sum/R mailboxes (R = rows) instead of sum/20. |
+
+**Stuffing bound after B-US13-6.** Per reviewed id per weekly count: at most +1 per regular subscriber the attacker
+controls (each needs a confirmed mailbox): unchanged from the capped design. What widens is breadth: one mailbox can
+raise every reviewed id (up to R rows, at most 5,000) instead of at most 20. Only reviewed ids are affected, counts
+are advisory (13.10, AC13.7 note), and a rise of max(5, previous) or more prints a `jump` line. Unreviewed ids are
+not counted by the job at all; in Brian's report the cap still limits each mailbox to 20.
+
+**Alternative (b), steelmanned and rejected:** keep the job's cap and record P4 as a residual. For it: no code
+change, the cap limits stuffing breadth, and if V-US13 (1) finds the form does not tag existing subscribers, P4 is
+dead anyway. Against it, decisive: P4 is stronger than P1/P2 (attacker-timed, zero throwaways, reveals every reviewed
+place the victim asked for at once, and suppresses real requests, an integrity loss); the breadth the cap buys is
+small next to the unchanged per-id bound; 13.10 already rejected a per-subscriber cap under AC5.5; (a) is a small
+change in two functions. Decision: (a), task B-US13-6.
+
+**V-US13 addition (4):** after the form is submitted for an existing confirmed address, its `type` must still be
+`regular`. If the form can turn a subscriber `unactivated`, an attacker lowers every count the victim contributes to
+(a P4 without the cap); then record it here as P9 and escalate (no fix inside our code: Buttondown sets `type`).
 
 **Decision rule for V-US13 (owner: manager, with security-engineer):**
 - If the form does **not** add a `req-` tag to an existing subscriber: P1 and P2 learn nothing; close the finding.
@@ -1859,15 +1881,56 @@ of `main` (`github.sha`), each with its exact count of 5 or more, plus how many 
 cover and in the build log, as a subset of (1); (3) as a `requested.yml` row added by a reviewed PR, naming no
 count, only for an id at 5 or more in Brian's local report or already in the directory. Nothing else leaves: no
 count under 5, no unreviewed id, no ignored, capped or total number, no email, no subscriber id. The only other
-public lines are the job's fixed error and hold texts, which carry no id and no count (the 5,000-id hold names only
-the constant). Everything else is printed only by Brian's local tools, on his screen.
+public lines are the job's fixed error and hold texts, which carry no id and no count. Everything else is printed
+only by Brian's local tools, on his screen.
+
+**I-counts, part B (restated 2026-12-02, second loop-rule pass after the delta review's cap-decrement and
+5000-hold).** Part A above says what may leave; part B says what it may depend on, so a rule that leaks or suppresses
+through a side effect is also forbidden. Every public output of the counts job and the build (file bytes, log lines,
+exit code, `outcome` word, hold and error text) is a function only of: `requested.yml` at `github.sha` (R, the
+reviewed ids); for each id r in R, the set of `type == "regular"` subscribers holding the tag `req-r`; the previous
+file kept to R; the clock; the key-scope answers; and Buttondown's availability. Hence:
+- **B1 monotone, per id:** a subscriber's contribution to r is 1 if it is regular and holds `req-r`, else 0, whatever
+  else it holds. Adding any tag to any subscriber never lowers any written count and changes no other id's count; no
+  per-subscriber rule (cap, ratio, "first n") couples one id to another in the job.
+- **B2 blind to unreviewed data:** outputs, exit codes and holds included, are identical whatever unreviewed or
+  invalid `req-` tags exist on any subscriber, and however many. The only exception is P7 (13.13): the adapter's
+  fixed volume limits, which fail closed with fixed text, carry the last counts forward and reveal no id or count.
+- **B3 private rules stay private:** any rule that may lower or reveal a count through other ids (the 20-government
+  cap, `ignored`, `capped`, `others`, the waiting mark) runs only in Brian's report, on his screen (P6 accepted).
+Part B supersedes 13.4 step 3's cap and 5,000-id hold and 13.10 item 6 for the job; there they now describe Brian's
+report only.
+
+**Consumers of the tag cap (`MAX_IDS_PER_SUBSCRIBER`) and the 5,000-id hold (`MAX_IDS`), and what each must do
+after B-US13-6** (grep of tools/national, sitegen, qa, tests, workflows at 37ef321):
+| Where | Today | After B-US13-6 |
+|---|---|---|
+| `tools/national/counting.py:10-18` module text | cap described for both tools | Says the cap and `ignored` are the report's (`tally`); the job uses `count_reviewed`, no cap (B1) |
+| `counting.py:40` `MAX_IDS_PER_SUBSCRIBER = 20` | used by `tally` | Unchanged value; comment "Brian's report only" |
+| `counting.py:41` `MAX_IDS = 5_000` | job hold on all distinct ids | Comment: most ids in `requests.json` and most rows the job accepts in `requested.yml` |
+| `counting.py:127-163` `Tally`, `tally()` | caps, counts every valid id | Unchanged behaviour; docstring "report only"; the job must not call it (test) |
+| `counting.py` new `count_reviewed(rows, reviewed) -> Counter` | none | Regular subscribers only; for each distinct tag name `req-r` with r in `reviewed`, +1 to r; no cap, no `ignored`, no other key; keys are a subset of `reviewed` |
+| `counting.py:186-213` `parse_requests` (at most `MAX_IDS`) | reads the public file | Unchanged |
+| `counting.py:216-231` `dump_requests` (at most `MAX_IDS`, reviewed only) | write guard | Unchanged |
+| `tools/national/request_counts.py:26-41` module text | step 3 cap and "more than 5,000 distinct ids exits 3" | Step 3: `count_reviewed`, no cap; exit 1 when `--requested` has more than 5,000 rows; exit 3 only for drop or an invalid previous file |
+| `request_counts.py:205-208` reviewed read | reads R | Then `len(R) > MAX_IDS` exits 1 `error: --requested has more than 5000 rows`, before any request |
+| `request_counts.py:222-225` tally, hold, filter | `tally(rows)`, hold on `len(t.counts)`, filter | `new = at_floor(count_reviewed(rows, reviewed))`; no hold here; the previous-file filter (:226) stays |
+| `tools/national/request_report.py:14-15, :42, :53-59, :64, :69-73` | cap, `ignored`, waiting mark | Unchanged behaviour (B3); docstring notes a reviewed id's published count can exceed the report's (the job has no cap) |
+| `sitegen/national_pages.py:636-662` `read_requests`, `:668-692` `most_requested` | `parse_requests` limit, floor | Unchanged (they see only the job's file) |
+| `sitegen/national.py` `load_requested`, `qa/site_checks.py` `digest/request-floor` | no cap, no hold | Unchanged |
+| `.github/workflows/national-update.yml:403-405, :441, :456` | exit 3 "held" text (drop, purges) | Unchanged: exit 3 is now only drop or invalid previous; exit 1 maps to `error` |
+| `tests/test_request_counts.py:225-261` | `tally` rules, cap 20/21 | Kept (the report's `tally`); add the job tests in B-US13-6 |
+| `tests/test_request_counts.py:264-279` `ids_spread`, `test_more_than_5000_distinct_ids_is_held...` | 5,001 ids exits 3 | Replaced: 5,001 unreviewed ids gives output identical to none; 5,001 rows exits 1 with no request |
+| `tests/test_request_counts.py:616` | `dump_requests` at 5,000 ids | Unchanged |
+| `tests/test_request_report.py:76, :80-85` | report cap, `also` as one government | Unchanged |
+| `docs/tasks/daylight-national.md` security fold-in `us13-counts/tag-stuffing` (B-US13-1) | cap and hold in the job | Superseded by B-US13-6 for the job |
 
 | # | Producer / consumer | Role | How it upholds I-counts after B-US13-5 / D-US13-2 |
 |---|---|---|---|
 | 1 | `site/static/national.js` request form | produces `req-<id>` tags (to Buttondown only) | Posts the email and tags to Buttondown; no count; keeps requested ids on the device only. Unchanged. |
 | 2 | Buttondown (store) | holds every tag | Outside our code; read only with Brian's key (PC) or the counts key (job). V-US13 records how its form treats an existing address. |
-| 3 | `tools/national/counting.py` | tally, floor, change lines, file bytes | New `reviewed_ids(path)`: strict stdlib reader of `requested.yml` id lines. `dump_requests` and `changes` take the reviewed set and raise (dump) on any id outside it, so an unreviewed id cannot be written or printed even by a caller's slip. `tally` still sees every id, in memory only. |
-| 4 | `tools/national/request_counts.py` (counts job) | the only writer of counts | Reads `--requested` before any request (13.4 step 0b); filters new and previous counts to reviewed ids before floor, drop guard, `new`/`jump` and write; summary `k` is reviewed ids only. Key scope: 403 on `/newsletters` and `/emails` (L1). |
+| 3 | `tools/national/counting.py` | tally, floor, change lines, file bytes | New `reviewed_ids(path)`: strict stdlib reader of `requested.yml` id lines. `dump_requests` and `changes` take the reviewed set and raise (dump) on any id outside it, so an unreviewed id cannot be written or printed even by a caller's slip. B-US13-6: the job's `count_reviewed` counts reviewed ids only, no cap (B1, B2); `tally` with its cap is the report's only (B3). |
+| 4 | `tools/national/request_counts.py` (counts job) | the only writer of counts | Reads `--requested` before any request (13.4 step 0b); filters new and previous counts to reviewed ids before floor, drop guard, `new`/`jump` and write; summary `k` is reviewed ids only. Key scope: 403 on `/newsletters` and `/emails` (L1). B-US13-6: counts with `count_reviewed` (no cap); the 5,000 check is on `requested.yml` rows (exit 1, before any request), never on tags. |
 | 5 | `tools/national/request_report.py` (Brian's PC) | the only place unreviewed ids, sub-5 counts and the ignored number appear | Prints them on screen, writes no file. Marks each id at 5 or more with no row "waiting for review"; Brian passes only those ids to the team. |
 | 6 | `tools/national/tag_probe.py` (Brian's PC, one-off) | reads one team address's tag names | No counts; screen only. Unchanged. |
 | 7 | `national-update.yml` `gate` | names `N` | Passes `N`'s sha only; reads no counts. Unchanged. |
