@@ -43,7 +43,8 @@ def _build(out: Path, national) -> Path:
         if national == "absent":
             config.SITE.pop("national", None)
         else:
-            config.SITE["national"] = {"enabled": national}
+            # the shipped block with the switch set: share_url (B-US13-3) rides along, as config/site.yml has it
+            config.SITE["national"] = {**(saved if isinstance(saved, dict) else {}), "enabled": national}
         build_mod.build(FIXTURE, out, internal=True, seats_path=FIXTURE_SEATS, districts_path=FIXTURE_DISTRICTS,
                         target="pages", today=date(2026, 11, 19))
     finally:
@@ -79,7 +80,7 @@ def loaded():
 def test_shipped_switch_is_on():
     """Release task R1 (docs/ops/digest-switch-on.md): the shipped config turns the national pages on. Off is still
     tested below (the `sites` builds patch the switch both ways)."""
-    assert config.SITE["national"] == {"enabled": True}
+    assert config.SITE["national"] == {"enabled": True, "share_url": "https://daylight.gnoshcodes.com/digest/"}
     assert npg.enabled() is True
 
 
@@ -519,24 +520,29 @@ def test_entry_page_embeds_the_page_directory_and_strings(sites, loaded, page_la
     form = re.search(r'<form class="addr-form" id="digest-form" hidden>(.*?)</form>', html, re.S).group(1)
     assert " name=" not in form and "action=" not in form
     # "Tell your neighbors" shares the Digest page's plain address from config, never the page's own location
-    assert cfg["share_url"] == npg.share_url() == config.SITE["alerts"]["site_url"] + "digest/"
+    assert cfg["share_url"] == npg.share_url() == config.SITE["national"]["share_url"]
 
 
-def test_share_url_is_the_plain_digest_address_or_none():
-    """The share address: alerts.site_url + "digest/", absolute https on an allowed host (SHARE_HOSTS), no query,
-    fragment, user or port; anything else (unset, not ending in "/", http, a query or fragment, another host) gives None
-    and the script draws no share button (code review 5c25333, us13-share/host-allowlist)."""
-    assert npg.share_url({"alerts": {"site_url": "https://daylight.gnoshcodes.com/"}}) == \
-        "https://daylight.gnoshcodes.com/digest/"
-    assert npg.share_url({"alerts": {"site_url": "https://daylightdigest.org/"}}) == "https://daylightdigest.org/digest/"
+def nshare(url):
+    return {"national": {"enabled": True, "share_url": url}}
+
+
+def test_share_url_is_the_configured_address_or_none():
+    """The share address is config/site.yml national.share_url (B-US13-3, architecture 13.9): absolute https on an
+    allowed host (SHARE_HOSTS), no query, fragment, user or port. Left out: None and the script draws no share button.
+    Anything else stops the build (code review 5c25333, us13-share/host-allowlist)."""
+    assert npg.share_url(nshare("https://daylight.gnoshcodes.com/digest/")) == "https://daylight.gnoshcodes.com/digest/"
+    assert npg.share_url(nshare("https://daylightdigest.org/")) == "https://daylightdigest.org/"
+    assert npg.share_url({}) is None and npg.share_url({"national": {"enabled": True}}) is None
     for foreign in ("https://example.org/", "https://example.org/records/", "https://daylight.gnoshcodes.com.evil.test/",
                     "https://evil-daylightdigest.org/", "https://sub.daylightdigest.org/"):
-        assert npg.share_url({"alerts": {"site_url": foreign}}) is None, foreign
+        with pytest.raises(npg.NationalBuildError):
+            npg.share_url(nshare(foreign))
     for bad in (None, "", "https://daylight.gnoshcodes.com", "http://daylight.gnoshcodes.com/",
                 "https://daylight.gnoshcodes.com/?x=1/", "https://daylight.gnoshcodes.com/#a/",
                 "https://u:p@daylight.gnoshcodes.com/", "https://daylight.gnoshcodes.com:8443/", 5):
-        assert npg.share_url({"alerts": {"site_url": bad}}) is None, bad
-    assert npg.share_url({}) is None and npg.share_url({"alerts": None}) is None
+        with pytest.raises(npg.NationalBuildError):
+            npg.share_url(nshare(bad))
 
 
 def test_share_url_matches_the_script_rule():
@@ -546,22 +552,23 @@ def test_share_url_matches_the_script_rule():
     assert js and js.group(1).replace("\\/", "/") == "^" + npg.SHARE_RE.pattern + "$"
     for bad in ("https://Daylight.gnoshcodes.com/", "https://daylight.gnoshcodes.com/a_b/",
                 "https://daylight.gnoshcodes.com/a.b/", "https://daylight.gnoshcodes.com/A/"):
-        assert npg.share_url({"alerts": {"site_url": bad}}) is None, bad
-    assert npg.SHARE_RE.fullmatch(npg.share_url({"alerts": {"site_url": "https://daylight.gnoshcodes.com/"}}))
+        with pytest.raises(npg.NationalBuildError):
+            npg.share_url(nshare(bad))
+    assert npg.SHARE_RE.fullmatch(npg.share_url())
 
 
 def test_build_embeds_the_share_url_of_the_site_it_is_given(tmp_path):
     """build_national reads the share address from the `site` it is given (its cfg), not config.SITE
     (us13-share/site-param)."""
     site = _SITE_CTX()
-    site["cfg"] = {**site["cfg"], "alerts": {**(site["cfg"].get("alerts") or {}), "site_url": "https://daylightdigest.org/"}}
+    site["cfg"] = {**site["cfg"], "national": {"enabled": True, "share_url": "https://daylightdigest.org/"}}
     out = tmp_path / "site"
     out.mkdir()
     npg.run(out, build_mod.make_env(), site, councils={"city": ({}, [])}, county_agendas=None,
             built_day=date(2026, 11, 19), counter=None, fixture=True)
     html = (out / "digest" / "index.html").read_text(encoding="utf-8")
     cfg = json.loads(re.search(r'<script type="application/json" id="digest-config">(.*?)</script>', html, re.S).group(1))
-    assert cfg["share_url"] == "https://daylightdigest.org/digest/"
+    assert cfg["share_url"] == "https://daylightdigest.org/"
 
 
 def test_links_file_keys_are_optional_and_checked(tmp_path):

@@ -41,6 +41,9 @@ ID_RE = re.compile(r"^(place|county|cousub|sdu|sds|sde)-([0-9]{5,10})$")
 MEETING_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 
 LEGISTAR_API_HOST = "webapi.legistar.com"
+# requested.yml `checked_url` (architecture 13.5): where a Most requested name and state were checked. Exact hosts.
+CENSUS_HOSTS = frozenset({"census.gov", "www.census.gov", "www2.census.gov", "data.census.gov",
+                          "tigerweb.geo.census.gov", "geocoding.geo.census.gov", "api.census.gov"})
 
 # C0 controls, DEL, C1 controls, the bidi marks, embeddings, overrides and isolates (LRM, RLM, ALM, LRE..RLO,
 # LRI..PDI), invisible characters (soft hyphen, zero-width space/joiners, word joiner and invisible operators, BOM,
@@ -107,6 +110,8 @@ def allowed_url(url, platform: str = "daylight", client: str | None = None) -> s
         hosts = {LEGISTAR_API_HOST} | ({f"{client.lower()}.legistar.com"} if isinstance(client, str) and client
                                        else set())
         return url if host.lower() in hosts else ""
+    if platform == "census":
+        return url if host.lower() in CENSUS_HOSTS else ""
     return ""
 
 

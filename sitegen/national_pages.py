@@ -176,14 +176,16 @@ def _warn(gov: Mapping, state: str, exc: BaseException) -> None:
 # --- the switch -----------------------------------------------------------------------------------------------------
 
 def enabled(cfg: Mapping | None = None) -> bool:
-    """config/site.yml `national: {enabled: true|false}`. Absent: off. Anything but a true/false `enabled` (or another
-    key) stops the build, so a typo never turns the pages on or off silently."""
+    """config/site.yml `national: {enabled: true|false}` (and the optional `share_url`, below). Absent: off. Anything
+    but a true/false `enabled` (or another key) stops the build, so a typo never turns the pages on or off silently."""
     cfg = config.SITE if cfg is None else cfg
     block = cfg.get("national")
     if block is None:
         return False
-    if not isinstance(block, dict) or set(block) != {"enabled"} or not isinstance(block["enabled"], bool):
-        raise NationalBuildError("config/site.yml national: must be {enabled: true} or {enabled: false}")
+    if not isinstance(block, dict) or "enabled" not in block or not set(block) <= {"enabled", "share_url"} \
+            or not isinstance(block["enabled"], bool):
+        raise NationalBuildError("config/site.yml national: must be {enabled: true} or {enabled: false}"
+                                 " (and optionally share_url)")
     return block["enabled"]
 
 
@@ -258,23 +260,24 @@ SHARE_RE = re.compile(r"https://[a-z0-9.-]+/([a-z0-9-]+/)*")
 
 
 def share_url(site: Mapping | None = None) -> str | None:
-    """The address the card's "Tell your neighbors" button shares: the Digest entry page under alerts.site_url of
-    `site` (the site config, config/site.yml or RECORDS_SITE_URL; default config.SITE), absolute, with no query or
-    fragment, e.g. https://daylight.gnoshcodes.com/digest/. None (the script then draws no share button) when the site
-    URL is unset, not a plain https base ending in "/", on a host outside SHARE_HOSTS, or not of SHARE_RE's shape (so
-    every address the build embeds is one national.js accepts). Built from config, never from the page's own
-    location, so nothing a reader's address bar holds can ride along.
-    TODO(B-US13-3): read config/site.yml `national.share_url` (spec AC13.3) once that key exists; today the national
-    block allows only `enabled`, so the address is derived from alerts.site_url."""
-    base = ((site if site is not None else config.SITE).get("alerts") or {}).get("site_url")
-    if not isinstance(base, str) or not base.endswith("/"):
+    """The address the card's "Tell your neighbors" button shares: config/site.yml `national.share_url` of `site` (the
+    site config; default config.SITE), e.g. https://daylight.gnoshcodes.com/digest/ now and https://daylightdigest.org/
+    once its forwarding passes the 13.9 checks (task O-US13). None when the key is left out (the script then draws no
+    share button). A value that is not an https address on SHARE_HOSTS of SHARE_RE's shape (lowercase host, a folder
+    path of [a-z0-9-] parts ending in "/", no user, port, query or fragment: every address the build embeds is one
+    national.js accepts) stops the build, so a typo never drops or redirects the button silently. Built from config,
+    never from the page's own location, so nothing a reader's address bar holds can ride along."""
+    block = (site if site is not None else config.SITE).get("national")
+    if not isinstance(block, dict) or "share_url" not in block:
         return None
-    url = allowed_url(f"{base}{FOLDER}/")
-    if not url:
-        return None
-    u = urlsplit(url)
-    if not SHARE_RE.fullmatch(url) or u.hostname not in SHARE_HOSTS or u.port is not None:
-        return None
+    url = block["share_url"]
+    ok = isinstance(url, str) and SHARE_RE.fullmatch(url) and allowed_url(url) == url
+    if ok:
+        u = urlsplit(url)
+        ok = u.hostname in SHARE_HOSTS and u.port is None and u.netloc == u.hostname
+    if not ok:
+        raise NationalBuildError("config/site.yml national.share_url: must be an https address on "
+                                 + " or ".join(sorted(SHARE_HOSTS)) + " ending in \"/\", with no query or fragment")
     return url
 
 

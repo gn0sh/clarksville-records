@@ -31,17 +31,19 @@ import yaml
 from jinja2.utils import htmlsafe_json_dumps
 
 from . import config
-from .national_guards import BAD_TEXT_RE, GEOID_DIGITS, allowed_url, host_ok_problem, id_layer
+from .national_guards import BAD_TEXT_RE, GEOID_DIGITS, allowed_url, clean_text, host_ok_problem, id_layer
 
 NATIONAL_DIR = config.CONFIG_DIR / "national"
 DIRECTORY_PATH = NATIONAL_DIR / "directory.yml"
 FLAGS_PATH = NATIONAL_DIR / "gov-flags.yml"
 LABELS_PATH = NATIONAL_DIR / "labels.yml"
+REQUESTED_PATH = NATIONAL_DIR / "requested.yml"
 
 DIRECTORY_SCHEMA = "daylight-directory/1"
 FLAGS_SCHEMA = "daylight-govflags/1"
 LABELS_SCHEMA = "daylight-labels/1"
 PAGEDIR_SCHEMA = "daylight-pagedir/1"
+REQUESTED_SCHEMA = "daylight-requested/1"
 
 # Ids (3.1): `<layer>-<GEOID>`. GEOID_DIGITS, ID_RE, id_layer and allowed_url live in sitegen/national_guards.py,
 # shared with the collector (task B14), and are imported above.
@@ -76,7 +78,8 @@ PLATFORM_REQUIRED = {"daylight": {"body", "full_url"}, "legistar": {"client", "b
 LEGISTAR_FINAL_STATUSES = frozenset({"Final", "Final-Revised", "Final-Addendum"})
 
 ENTRY_KEYS = frozenset({"gov", "also", "body_name", "state", "status", "official_url", "checked", "checked_url",
-                        "checked_doc", "items", "platform", "host_ok", "reason", "reason_url", "official_label"} | set(PLATFORM_KEYS))
+                        "checked_doc", "items", "platform", "host_ok", "reason", "reason_url", "official_label",
+                        "opened_after_requests"} | set(PLATFORM_KEYS))
 ENTRY_REQUIRED = ("gov", "body_name", "state", "status", "official_url", "checked")
 CANT_COVER_REQUIRED = ("reason", "reason_url", "checked")
 
@@ -84,6 +87,7 @@ PATH_RE = re.compile(r"^[a-z0-9][a-z0-9/_.-]*$")            # daylight.full_url 
 CLIENT_RE = re.compile(r"^[a-z0-9-]{2,40}$")                 # legistar.client
 BODY_KEY_RE = re.compile(r"^[a-z][a-z0-9_-]{0,39}$")         # daylight.body (the search index body key)
 CHECKED_DOC_RE = re.compile(r"^docs/[A-Za-z0-9_][A-Za-z0-9_/.-]*\.md$")
+MONTH_RE = re.compile(r"^([0-9]{4})-(0[1-9]|1[0-2])$")          # opened_after_requests (13.5), YYYY-MM
 LABEL_KEY_RE = re.compile(r"^(slot|reason|note|official)\.[a-z0-9][a-z0-9-]*$")
 ROOT_RE = re.compile(r"^(\.\./)*$")
 # Controls and bidi overrides never belong in a curated name or label: national_guards.BAD_TEXT_RE.
@@ -428,11 +432,26 @@ def _check_platform(path: Path, where: str, e: dict, today: date | None = None) 
                 _fail(path, where, k, f"host is not a Legistar host for client {client!r}")
 
 
+def _opened_after_requests(path: Path, where: str, e: dict, today: date | None) -> None:
+    """`opened_after_requests: "YYYY-MM"` (13.5, AC13.9): the month a government opened because people asked. Only on
+    a covered entry, only that format, never after the build's month."""
+    value = e["opened_after_requests"]
+    if e.get("status") != "covered":
+        _fail(path, where, "opened_after_requests", "only a covered entry has opened_after_requests")
+    m = MONTH_RE.fullmatch(value) if isinstance(value, str) else None
+    if not m:
+        _fail(path, where, "opened_after_requests", 'must be a month as "YYYY-MM"')
+    now = today if today is not None else date.today()
+    if (int(m.group(1)), int(m.group(2))) > (now.year, now.month):
+        _fail(path, where, "opened_after_requests", "must not be after the build's month")
+
+
 def load_directory(path: Path = DIRECTORY_PATH, labels: Mapping[str, str] | None = None,
                    repo_root: Path = config.REPO_ROOT, today: date | None = None) -> Directory:
     """directory.yml -> Directory, refusing every bad case of architecture 3.2 (NationalConfigError names the entry and
     the key). `labels` defaults to labels.yml beside the file (a can't-cover `reason` must have its label). `today`
-    (default date.today()) is the day no `host_ok` date may be later than (national/r5-self-attested)."""
+    (default date.today()) is the day no `host_ok` date may be later than (national/r5-self-attested), and its month
+    the latest a covered entry's `opened_after_requests` (13.5) may name."""
     path = Path(path)
     if labels is None:
         labels = load_labels(path.parent / "labels.yml")
@@ -506,6 +525,8 @@ def load_directory(path: Path = DIRECTORY_PATH, labels: Mapping[str, str] | None
             for k in ("reason", "reason_url"):
                 if k in e:
                     _fail(path, where, k, "only a cant-cover entry has a reason")
+        if "opened_after_requests" in e:
+            _opened_after_requests(path, where, e, today)
         items = e.get("items", ITEMS_DEFAULT)
         if not isinstance(items, str) or items not in ITEMS:
             _fail(path, where, "items", "must be shown or withheld")
@@ -674,6 +695,81 @@ def embed_json(obj) -> str:
     """JSON text safe inside a <script type="application/json"> element: Jinja's |tojson escaping (<, >, & and '
     as \\u escapes, non-ASCII escaped), keys sorted so a build is stable. Never build the pagedir by string."""
     return str(htmlsafe_json_dumps(obj, sort_keys=True, separators=(",", ":")))
+
+
+# --- requested.yml (architecture 13.5, 13.10; ADR 0016) ---------------------------------------------------------
+
+REQUESTED_ENTRY_KEYS = ("id", "name", "state", "checked", "checked_url")
+MAX_REQUESTED_NAME = 120
+
+
+@dataclass(frozen=True)
+class RequestedPlace:
+    """One reviewed Most requested row: the Census name and state for an id, checked on a census.gov page."""
+    id: str
+    name: str
+    state: str
+    checked: date
+    checked_url: str
+
+
+def load_requested(path: Path = REQUESTED_PATH, directory: Directory | None = None,
+                   today: date | None = None) -> tuple[RequestedPlace, ...]:
+    """requested.yml -> its rows in file order, refusing (NationalConfigError names the file, the row and the key):
+    an unknown or missing key; a bad id or GEOID length; a `state` that is not the id's state; an id that is an `also`
+    id of a directory entry (the entry's own id must be used); a duplicate; a `name` that `clean_text` would change,
+    or longer than 120 characters; a `checked` that is not a date or is after `today`; a `checked_url` that
+    `allowed_url` refuses on the Census hosts. An id may also be a directory entry. `directory` defaults to
+    directory.yml beside the file."""
+    path = Path(path)
+    if directory is None:
+        directory = load_directory(path.parent / "directory.yml", today=today)
+    now = today if today is not None else date.today()
+    doc = _read_yaml(path, REQUESTED_SCHEMA)
+    _unknown(path, "file", doc, {"schema", "places"})
+    places = doc.get("places")
+    if places is None:
+        places = []
+    if not isinstance(places, list):
+        _fail(path, "file", "places", "must be a list")
+    seen: set[str] = set()
+    out = []
+    for n, e in enumerate(places):
+        where = f"places[{n}]"
+        if not isinstance(e, dict):
+            _fail(path, where, "id", "row must be a mapping")
+        if isinstance(e.get("id"), str) and id_layer(e["id"]):
+            where = f"places[{n}] {e['id']}"
+        _plain(path, where, e)
+        _unknown(path, where, e, REQUESTED_ENTRY_KEYS)
+        for k in REQUESTED_ENTRY_KEYS:
+            if k not in e:
+                _fail(path, where, k, "missing")
+        gid = e["id"]
+        if id_layer(gid) is None:
+            _fail(path, where, "id", "bad id (<layer>-<GEOID>, layers " + ", ".join(LAYERS) + ")")
+        if gid in directory.alias:
+            _fail(path, where, "id", f"an also id of {directory.alias[gid]}: use the entry's own id")
+        if gid in seen:
+            _fail(path, where, "id", f"duplicate id {gid}")
+        seen.add(gid)
+        state = e["state"]
+        if not isinstance(state, str) or state not in USPS_FIPS:
+            _fail(path, where, "state", "must be a USPS state code")
+        if _id_fips(gid) != USPS_FIPS[state]:
+            _fail(path, where, "state", f"{state} does not match the state code of {gid}")
+        name = e["name"]
+        if not isinstance(name, str) or not name or len(name) > MAX_REQUESTED_NAME or clean_text(name) != (name, 0):
+            _fail(path, where, "name", f"must be plain text of at most {MAX_REQUESTED_NAME} characters (no control or "
+                  "bidi characters, single spaces, no space at either end)")
+        checked = _date(path, where, "checked", e["checked"])
+        if checked > now:
+            _fail(path, where, "checked", "must not be later than today")
+        url = e["checked_url"]
+        if not allowed_url(url, "census"):
+            _fail(path, where, "checked_url", "must be an https URL on a census.gov host (no user name or other port)")
+        out.append(RequestedPlace(id=gid, name=name, state=state, checked=checked, checked_url=url))
+    return tuple(out)
 
 
 def load_all(folder: Path = NATIONAL_DIR) -> tuple[Directory, GovFlags, dict[str, str]]:
