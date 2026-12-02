@@ -209,15 +209,22 @@ Free URL forwarding at the registrar, from daylightdigest.org to https://dayligh
 preview README, section 3; Brian bought the domain on Nov 20 and it renews automatically). No new repo or hosting, and
 no cost. It goes in only today, because before step 6 the target page doesn't exist. Assumed registrar: Porkbun, like
 gnoshcodes.com. If the domain is somewhere else, say where in the thread and the team rewrites these steps.
-1. On https://porkbun.com, open Account, then Domain Management.
-2. On the daylightdigest.org row, tap **Details**, then **URL Forwarding**.
-3. Add the first entry: Hostname blank; Forward traffic to `https://daylight.gnoshcodes.com/digest/`; Type
-   **Permanent (301)**; Include path **No**; Wildcard **Yes**. Tap **Submit**.
-4. Add a second entry the same way with Hostname `www`. Tap **Submit**.
+Registrar checked 2026-12-02: Porkbun (its email about daylightdigest.org is in the gnoshcodes inbox). Steps checked
+against Porkbun's own help articles 39 "How to Set Up URL Forwarding" (updated Jul 29 2026) and 68 "How to Edit DNS
+Records" (updated Sep 4 2026).
+1. On https://porkbun.com, sign in. If you land elsewhere, tap **ACCOUNT** (top right), then **Domain Management**.
+2. On the daylightdigest.org row, tap **Details** (far right), then the pencil (edit) icon next to **URL Forwarding**.
+3. In **Edit URL Forwarding**: leave **Hostname** blank; **Forward Traffic To** `https://daylight.gnoshcodes.com/digest/`;
+   tick **Wildcard Forwarding** (it covers www too). Tap **Toggle advanced settings**, pick the **301 Permanent**
+   redirect, and leave "Include the requested URI path" unticked. Tap **Submit**.
+4. The rule shows under **Current Forwards**. It starts working within 10 to 15 minutes.
+- If the form shows an error, Porkbun's default parking records (pixie.porkbun.com) are in the way: in **Details**,
+  tap the edit icon next to **DNS Records**, tap the trash can on each pixie.porkbun.com record, **OK**, then step 3
+  again. (A new domain holds only these defaults; nothing else is lost.)
 - Success: opening daylightdigest.org (and www.daylightdigest.org) on the iPhone lands on the Find page,
   https://daylight.gnoshcodes.com/digest/. Forwarding can take a few minutes to start.
 - If Porkbun asks for any payment, stop: a paid forwarding service is hard stop 3.
-- Undo (with the rollback below, or on its own): delete both URL Forwarding entries on the same page.
+- Undo (with the rollback below, or on its own): delete the entry under Current Forwards on the same page.
 
 ## Rollback: switch the Digest off
 The switch is one line. Once the manager has posted the step 4a re-cut, it is ready: branch
