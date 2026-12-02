@@ -1698,6 +1698,18 @@ a `name` must be exactly what `clean_text` returns (no control or bidi character
   later turns `cant-cover` leaves the list (the key is refused there).
 - Site check `digest/request-floor` (`qa/site_checks.py`, `digest/covered.html`): every count printed is an integer
   of 5 or more and every listed id is in `requested.yml`; no count appears on any other page.
+- **As built (B-US13-4, 2026-12-02).** `read_requests(root, today) -> counting.RequestCounts | None` (today: the
+  build day; a `taken` after it is refused). No root (`RECORDS_NATIONAL_DATA` unset, and the tier-2 rebuild) is None
+  with no warning; with a root, the one line is `::warning::National pages: requests.json: <word>`, word one of
+  `missing`, `not-a-file`, `too-large`, `invalid`, `unreadable`. The file is read in the data phase (tier 2 covers
+  it); `requested.yml` is loaded in the load phase (a bad row stops the build), and a row's `state` must have a
+  `state.<st>` page label (checked there; today only `state.TN` exists, so the PR adding the first row elsewhere adds
+  its label). Row markup the site check reads: `<li data-gov="<id>">` and
+  `<span class="digest-count" data-requests="<n>">` (no other page may hold `data-requests`; the check also refuses
+  any file holding `daylight-requests/1`, i.e. a copied counts file). Dates print in the site's one form
+  (`localdates.words`, "November 16, 2026"), not the design's "9 December 2026" example; the "state · status" and
+  "state · slot" lines reuse `body.eyebrow`. `FLOOR` is imported from `tools/national/counting.py`;
+  the site check restates it as `REQUEST_FLOOR` (a test keeps them equal).
 
 ### 13.7 Workflow and protect-main edits (devops-engineer, one PR, fresh security review)
 - `push`: `needs: [gate, collect, counts]`; its `if` gains `!cancelled() && needs.collect.result == 'success'`, so a

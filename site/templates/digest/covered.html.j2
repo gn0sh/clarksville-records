@@ -21,6 +21,41 @@
     {% endfor %}
   </ul>
   {% endfor %}
+  {# US13 (design addendum A1-A3; architecture 13.6): the note and the date sit above the list; every row has the same
+     fields (AC13.10); no count under the floor is ever passed here; each count carries the marker the site check
+     digest/request-floor reads #}
+  <h2>{{ L["covered.h-most"] }}</h2>
+  {% if most is none %}
+  <p>{{ L["covered.most-none-file"] }}</p>
+  {% else %}
+  <p>{{ L["covered.most-what"] }}</p>
+  <p>{{ L["covered.most-note"] }}</p>
+  <p>{{ most.asof }}</p>
+  {% if most.rows %}
+  <ul class="ruled digest-rows digest-most">
+    {% for r in most.rows %}
+    <li data-gov="{{ r.id }}">{% if r.page %}<a href="{{ root }}{{ r.page }}">{{ r.name }}<span class="sr-only">, {{ L["covered.row-link"] }}</span></a>{% else %}<span class="digest-board">{{ r.name }}</span>{% endif %}
+      <span class="eyebrow">{{ r.eyebrow }}</span>
+      <span class="digest-count" data-requests="{{ r.n }}">{{ r.count }}</span></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>{{ L["covered.most-none"] }}</p>
+  {% endif %}
+  {% endif %}
+  <h2>{{ L["covered.h-added"] }}</h2>
+  <p>{{ L["covered.added-what"] }}</p>
+  {% if added %}
+  <ul class="ruled digest-rows digest-added">
+    {% for r in added %}
+    <li><a href="{{ root }}{{ r.page }}">{{ r.board }}<span class="sr-only">, {{ L["covered.row-link"] }}</span></a>
+      <span class="eyebrow">{{ r.eyebrow }}</span>
+      <span class="digest-opened">{{ r.opened }}</span></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>{{ L["covered.added-none"] }}</p>
+  {% endif %}
   <h2>{{ L["covered.h-cant"] }}</h2>
   {% if cant %}
   {% for grp in cant %}

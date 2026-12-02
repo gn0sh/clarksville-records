@@ -146,6 +146,9 @@ STATES = {npg.BUILT, ncopy.COPIED, ncopy.MISSING, *npg.DEGRADED_STATES}
 COUNTS = r"[a-z_]+=[0-9]+(?:, [a-z_]+=[0-9]+)*"
 TYPE = r"[A-Za-z_][A-Za-z0-9_]*"
 LINE_RES = [re.compile(p) for p in (
+    # US13 (architecture 13.6): the Most requested counts line and the requests.json annotation, fixed words only
+    r"sitegen: national: most-requested: [0-9]+ listed, [0-9]+ waiting for review",
+    r"::warning::National pages: requests\.json: (?:missing|not-a-file|too-large|invalid|unreadable)",
     rf"sitegen: national: (?P<id>\S+): guards changed the feed: {COUNTS}",
     rf"sitegen: national: (?P<id>\S+): national-data (?P<state>[a-z-]+); {COUNTS}; review_mismatch=[0-9]+",
     rf"sitegen: national: (?P<id>\S+): bind_feed stripped items: {COUNTS}",
@@ -157,9 +160,14 @@ def national_lines(text: str) -> list[str]:
     return [ln for ln in text.splitlines() if "national" in ln.lower()]
 
 
+REQUESTS_MISSING = "::warning::National pages: requests.json: missing"
+
+
 def assert_clean_lines(text: str) -> list[str]:
     """Every line the national step printed is one of LINE_RES with an id id_layer accepts and a fixed state word:
-    ids, fixed words, exception type names and name=<integer> counts only, never input text."""
+    ids, fixed words, exception type names and name=<integer> counts only, never input text. Returned without the
+    counts file's REQUESTS_MISSING line (checked here like the rest): no root this file makes holds a requests.json
+    (US13, architecture 13.6), and the tests below count the per-government lines."""
     lines = national_lines(text)
     for ln in lines:
         m = next((r.fullmatch(ln) for r in LINE_RES if r.fullmatch(ln)), None)
@@ -168,7 +176,7 @@ def assert_clean_lines(text: str) -> list[str]:
         assert groups.get("id") is None or id_layer(groups["id"]), ln
         assert groups.get("state") is None or groups["state"] in STATES, ln
         assert SENTINEL not in ln
-    return lines
+    return [ln for ln in lines if ln != REQUESTS_MISSING]
 
 
 def test_the_run_log_contract_d_iso_9_reads():
