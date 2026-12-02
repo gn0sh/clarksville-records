@@ -46,7 +46,7 @@
 | 2026-12-02 | software-architect | opus/high | fold security findings into US13 design | done (605ff2b) |
 | 2026-12-02 | ux-designer | sonnet/medium | US13 UX addendum A1-A8 | done (6fe9afc) |
 | 2026-12-02 | frontend-engineer | opus/medium | share button (A4, AC13.3) | done (5c25333; 58/58 unit, browser 1,187 checks) |
-| 2026-12-02 | code-reviewer | opus/medium | share button at 5c25333 | running |
+| 2026-12-02 | code-reviewer | opus/medium | share button at 5c25333 | approve with changes (1 should-fix us13-share/host-allowlist, 5 nits) |
 | 2026-11-30 | code-reviewer | opus/high | PR #98 fresh at 7cb423c | approve with nits (receipt/closed-issue-rereads-empty, receipt/lookup-failure-loses-own-line should-fix) |
 | 2026-11-30 | security-engineer | opus/high | PR #98 fresh at 7cb423c | OK with follow-ups (3 low: branch-workflow-forgery accepted, deferred-lost-before-T, claimed-reads-sent) |
 | 2026-11-30 | backend-engineer | opus/high | FX11 fixes + FAILED causes | done (6617cd4; 9615 passed) |
