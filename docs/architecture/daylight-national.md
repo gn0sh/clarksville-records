@@ -1574,11 +1574,13 @@ fallback; c and d are rejected.
 
 ### 13.3 Counts job (`national-update.yml` job `counts`; devops-engineer)
 - `needs: gate`. `if`: `github.ref == 'refs/heads/main' && needs.gate.outputs.ready == 'yes' && github.run_attempt
-  == '1'` and either `github.event.schedule == '23 16 * * *'` on the **weekly count day only** (Wednesday UTC: the
-  `if` also tests a weekday the gate prints, so the other six daily runs skip `counts` and push carries the file
-  forward; the run has arrived 21:43 to 02:57 UTC, outside the note's window; assumption: devops may use a separate
-  weekly cron line instead if protect-main's schedule check allows it) or a `workflow_dispatch` with the new boolean input `request_counts` true and `github.actor` and
-  `github.triggering_actor` both `gn0sh`. Only `push` and `report` need it (13.7).
+  == '1'` and either `github.event.schedule == '23 16 * * *'` on the **weekly count day only** (Wednesday in site
+  time, America/Chicago, as built by D-US13: the `if` also tests `needs.gate.outputs.countday`, which the gate prints,
+  so the other six daily runs skip `counts` and push carries the file forward; the run has arrived 21:43 to 02:57 UTC,
+  outside the note's window. Site time, not UTC, because those arrivals cross midnight UTC but stay on the scheduled
+  day in Chicago (15:43 to 21:57), so exactly one scheduled run a week counts) or a `workflow_dispatch` with the new boolean input `request_counts`
+  or `counts_accept_drop` true (so accepting a held drop is one tick) and `github.actor` and `github.triggering_actor`
+  both `gn0sh`. Only `push` and `report` need it (13.7).
 - `environment: request-counts` (deployment branch `main` only, type branch); `permissions: {contents: read}`;
   `timeout-minutes: 20`; checkout of `github.sha` with `persist-credentials: false`; a sparse checkout of the gate's
   `N` for the previous `data/national/requests.json` (public, attested, read only). **No pip install, no cache**: the

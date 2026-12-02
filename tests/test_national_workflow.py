@@ -63,22 +63,33 @@ def test_triggers_concurrency_and_least_privilege():
     assert NAT["concurrency"] == {"group": "national-collect", "cancel-in-progress": False}
     assert NAT["permissions"] == {}
     jobs = NAT["jobs"]
-    assert list(jobs) == ["gate", "collect", "push", "report"]
+    assert list(jobs) == ["gate", "collect", "counts", "push", "report"]
     assert jobs["gate"]["permissions"] == {"contents": "read", "attestations": "read"}
     assert jobs["collect"]["permissions"] == {"contents": "read"}
+    assert jobs["counts"]["permissions"] == {"contents": "read"}
     assert jobs["push"]["permissions"] == {"contents": "write", "id-token": "write", "attestations": "write"}
     assert jobs["report"]["permissions"] == {"issues": "write"}
-    assert jobs["collect"]["needs"] == "gate" and jobs["push"]["needs"] == ["gate", "collect"]
-    base = "needs.gate.outputs.ready == 'yes' && github.ref == 'refs/heads/main'"   # main only, never before U3-0
-    assert " ".join(jobs["push"]["if"].split()) == base
+    assert jobs["collect"]["needs"] == "gate" and jobs["counts"]["needs"] == "gate"
+    assert jobs["push"]["needs"] == ["gate", "collect", "counts"]
+    assert jobs["report"]["needs"] == ["gate", "collect", "counts", "push"]
+    # main only, never before U3-0, only after a successful collect; !cancelled() so a skipped, failed or held counts
+    # never stops the national push (architecture 13.7; the truth table is test_the_push_if_runs_whatever_counts_did)
+    assert " ".join(jobs["push"]["if"].split()) == "!cancelled() && " + PUSH_IF
+    assert "always()" not in jobs["push"]["if"] and "success()" not in jobs["push"]["if"]
     # 12.3 #11 (S2b finding 4, S2c finding 1; 12.6): the collect job runs on a scheduled run's first attempt, or when
     # gn0sh both started and triggered it; the truth table is test_the_collect_if_caps_every_route_of_12_6
     assert " ".join(jobs["collect"]["if"].split()) == COLLECT_IF
-    assert "status" not in jobs["push"]["if"] and "always()" not in jobs["push"]["if"]  # implied success(): a
-    #                                                                       skipped collect skips the push too
+    assert " ".join(jobs["counts"]["if"].split()) == COUNTS_IF
     assert "github.ref == 'refs/heads/main'" in jobs["report"]["if"]
 
 
+PUSH_IF = ("needs.gate.outputs.ready == 'yes' && github.ref == 'refs/heads/main' && "
+           "needs.collect.result == 'success'")
+COUNTS_IF = ("needs.gate.outputs.ready == 'yes' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && "
+             "((github.event_name == 'schedule' && github.event.schedule == '23 16 * * *' && "
+             "needs.gate.outputs.countday == 'yes') || (github.event_name == 'workflow_dispatch' && "
+             "(inputs.request_counts || inputs.counts_accept_drop) && github.actor == 'gn0sh' && "
+             "github.triggering_actor == 'gn0sh'))")
 COLLECT_IF = ("needs.gate.outputs.ready == 'yes' && github.ref == 'refs/heads/main' && "
               "((github.event_name == 'schedule' && github.run_attempt == '1') || "
               "(github.actor == 'gn0sh' && github.triggering_actor == 'gn0sh'))")
@@ -216,7 +227,11 @@ def test_on_holds_only_schedule_and_dispatch_and_the_budget_is_capped():
     300, checked 1-360 in the step (test_a_bad_budget_collects_nothing runs the regex on 0 and 361)."""
     on = _on(NAT)
     assert set(on) == {"schedule", "workflow_dispatch"} and len(on["schedule"]) == 2
-    assert set(on["workflow_dispatch"]) == {"inputs"} and set(on["workflow_dispatch"]["inputs"]) == {"budget"}
+    assert set(on["workflow_dispatch"]) == {"inputs"}
+    assert set(on["workflow_dispatch"]["inputs"]) == {"budget", "request_counts", "counts_accept_drop"}
+    for name in ("request_counts", "counts_accept_drop"):                 # ADR 0016: booleans, off unless ticked
+        assert {k: v for k, v in on["workflow_dispatch"]["inputs"][name].items() if k != "description"} == {
+            "type": "boolean", "default": False}
     step = _steps(NAT, "collect")[COLLECT_STEP]
     assert step["env"]["BUDGET"] == "${{ inputs.budget || vars.NATIONAL_REQUEST_BUDGET || '300' }}"
 
@@ -271,6 +286,10 @@ def test_the_job_timeout_and_step_timeouts_keep_the_cli_s_margin():
     assert cli.MARGIN_MINUTES >= before + 6 + 1 + after
     for name in ("gate", "push", "report"):
         assert NAT["jobs"][name]["timeout-minutes"] <= 15
+    counts = NAT["jobs"]["counts"]                                  # architecture 13.3/13.4: 20 minutes, 1,000 cap
+    assert counts["timeout-minutes"] == 20 and all(isinstance(s["timeout-minutes"], int) for s in counts["steps"])
+    assert sum(s["timeout-minutes"] for s in counts["steps"]) <= 20 - 1
+    assert _steps(NAT, "counts")[COUNT_STEP]["timeout-minutes"] >= 10       # 8 to 9 minutes at 1,000 subscribers
     assert all("timeout-minutes" in s for s in NAT["jobs"]["push"]["steps"])
     assert "cache" not in _steps(NAT, "collect")["Set up Python"].get("with", {})   # no post step to wait for
 
@@ -441,6 +460,11 @@ NAT_CHECK_CASES = {
     "yml": ({**SEED_FILES, "data/national/directory.yml": "x\n"}, False),
     "nested-cache": ({**SEED_FILES, "data/national/cache/place-4164900/x/1.json": "{}\n"}, False),
     "newline-name": ({**SEED_FILES, "data/national/bodies/place-4164900.json\nx": "{}\n"}, False),
+    # ADR 0016: the counts job's file, at that one path only
+    "requests": ({**SEED_FILES, "data/national/requests.json": "{}\n"}, True),
+    "requests-in-bodies": ({**SEED_FILES, "data/national/bodies/requests.json": "{}\n"}, False),
+    "requests-other-name": ({**SEED_FILES, "data/national/requests.jsonl": "{}\n"}, False),
+    "requests-folder": ({**SEED_FILES, "data/national/requests.json/x.json": "{}\n"}, False),
 }
 
 
@@ -590,6 +614,9 @@ def _run(tmp_path, work, run, step_env, store=(), gh_fail=False):
            **({"GH_FAIL": "1"} if gh_fail else {})}
     r = subprocess.run(["bash", "-c", run], cwd=work, env=env, capture_output=True, text=True)
     outputs = dict(ln.split("=", 1) for ln in out.read_text().splitlines() if "=" in ln)
+    # the gate's count day (ADR 0016) is written with every verdict; its own tests read it
+    # (test_the_gate_prints_the_count_day_in_site_time)
+    assert outputs.pop("countday", "yes") in ("yes", "no")
     return r, outputs, calls.read_text().splitlines() if calls.exists() else []
 
 
@@ -927,7 +954,9 @@ def test_the_two_workflows_are_not_coupled():
         for s in job["steps"]:
             assert "actions/cache" not in s.get("uses", ""), s.get("name")
             assert "cache" not in (s.get("with") or {}), s.get("name")
-            assert "gh workflow run" not in s.get("run", "") and "dispatches" not in s.get("run", "")
+            # ADR 0016 hold wording: the report issue prints the dispatch command for Brian (an echo, never run)
+            ran = [ln for ln in s.get("run", "").splitlines() if not ln.strip().startswith('echo "')]
+            assert not [ln for ln in ran if "gh workflow run" in ln or "dispatches" in ln], s.get("name")
     pushes = [ln.strip() for j in NAT["jobs"].values() for s in j["steps"] for ln in s.get("run", "").splitlines()
               if "git push" in ln]
     assert pushes == ['git push origin "HEAD:refs/heads/national-data"']
@@ -1313,7 +1342,8 @@ def test_the_report_issue_is_fixed_text_and_job_results_only():
     cond = " ".join(job["if"].split())
     for want in ("always()", "needs.collect.result == 'failure'", "needs.collect.result == 'cancelled'",
                  "needs.push.result == 'failure'", "needs.gate.result == 'failure'",
-                 "needs.collect.outputs.flagged == 'yes'"):
+                 "needs.collect.outputs.flagged == 'yes'", "needs.counts.result == 'failure'",
+                 "needs.counts.result == 'cancelled'"):
         assert want in cond, want
     step = job["steps"][0]
     assert len(job["steps"]) == 1 and "uses" not in step and "${{" not in step["run"]
@@ -1338,12 +1368,557 @@ def test_the_report_issue_restores_the_not_affected_line():
     (f683c2a2), and the comment above the step no longer says it is untrue."""
     step = NAT["jobs"]["report"]["steps"][0]
     body = [ln.strip() for ln in step["run"].splitlines() if ln.strip().startswith("echo ")]
-    assert body[4:] == RESTORED
+    assert body[4:6] == RESTORED
     assert "it is untrue until" not in NAT_PATH.read_text(encoding="utf-8")
 
 
-def test_no_job_names_an_environment():
-    """main-protect I-wf (main-protect-invariant.md note 2026-11-20): national-update.yml reaches neither github-pages
-    nor morning-note; protect-main pins the file and checks this shape too."""
-    assert not [n for n, j in NAT["jobs"].items() if "environment" in j]
+def test_only_the_counts_job_names_an_environment_and_reads_a_secret():
+    """main-protect I-wf (main-protect-invariant.md note 2026-11-20; ADR 0016, architecture 13.7): national-update.yml
+    reaches neither github-pages nor morning-note; exactly one job, counts, names request-counts, and exactly one line
+    reads a secret, the count step's key; protect-main pins the file and checks this shape too."""
+    assert {n: j["environment"] for n, j in NAT["jobs"].items() if "environment" in j} == {"counts": "request-counts"}
     assert all(isinstance(j, dict) and "uses" not in j for j in NAT["jobs"].values())
+    assert re.findall(r"(?<![A-Za-z0-9_])secrets(?![A-Za-z0-9_])", NAT_TEXT) == ["secrets"]
+    assert NAT_TEXT.count("${{ secrets.BUTTONDOWN_COUNTS_KEY }}") == 1
+    assert _steps(NAT, "counts")[COUNT_STEP]["env"]["BUTTONDOWN_API_KEY"] == "${{ secrets.BUTTONDOWN_COUNTS_KEY }}"
+    assert "env" not in NAT["jobs"]["counts"] and "env" not in NAT
+
+
+# ------------------------------------------------------------------------------------------------ counts job (ADR 0016)
+# D-US13: architecture 13.3 (job), 13.4 (interface as built), 13.7 (push, report, protect-main), 13.8 (never zeroed);
+# security review us13-counts/* (docs/reviews/security-us13-request-counts-design.md).
+COUNT_STEP = "Count the requests (read-only key)"
+PREV_STEP = "Read the previous request counts from the gate's national-data head (N)"
+PUT_COUNTS_STEP = "Put the request counts in the national data"
+DOWNLOAD_COUNTS_STEP = "Download the request counts"
+LAUNCH = ("""python -I -S -X pycache_prefix="$pc" -c 'import sys; sys.path.insert(0, sys.argv[1]); from """
+          """tools.national.request_counts import main; sys.exit(main(sys.argv[2:]))' "$ROOT" --out "$OUT\"""")
+REQUESTS = '{"counts":{"place-4752006":7},"floor":5,"schema":"daylight-requests/1","taken":"2026-11-25"}\n'
+
+
+def _counts_ctx(event, attempt="1", actor="gn0sh", triggering="gn0sh", ref="refs/heads/main", ready="yes",
+                schedule=None, countday="yes", request=None, accept=None) -> dict:
+    return {**_route(event, attempt, actor, triggering, ref, ready), "github.event.schedule": schedule,
+            "needs.gate.outputs.countday": countday, "inputs.request_counts": request,
+            "inputs.counts_accept_drop": accept}
+
+
+# us13-counts/membership-oracle (weekly refresh): the 16:23 UTC line on the count day, or gn0sh's dispatch.
+COUNTS_ROUTES = {
+    "schedule-1623-count-day": (_counts_ctx("schedule", actor="bot", triggering="bot", schedule="23 16 * * *"), True),
+    "schedule-1623-other-day": (_counts_ctx("schedule", schedule="23 16 * * *", countday="no"), False),
+    "schedule-1623-no-countday-output": (_counts_ctx("schedule", schedule="23 16 * * *", countday=None), False),
+    "schedule-0423-count-day": (_counts_ctx("schedule", schedule="23 4 * * *"), False),
+    "schedule-rerun-by-gn0sh": (_counts_ctx("schedule", "2", schedule="23 16 * * *"), False),
+    "schedule-rerun-by-another": (_counts_ctx("schedule", "2", triggering="mallory", schedule="23 16 * * *"), False),
+    "schedule-other-ref": (_counts_ctx("schedule", ref="refs/heads/x", schedule="23 16 * * *"), False),
+    "schedule-gate-not-ready": (_counts_ctx("schedule", ready="no", schedule="23 16 * * *"), False),
+    "dispatch-gn0sh-request-counts": (_counts_ctx("workflow_dispatch", countday="no", request=True, accept=False), True),
+    "dispatch-gn0sh-accept-drop-only": (_counts_ctx("workflow_dispatch", countday="no", request=False, accept=True),
+                                        True),
+    "dispatch-gn0sh-neither": (_counts_ctx("workflow_dispatch", request=False, accept=False), False),
+    "dispatch-gn0sh-budget-only": (_counts_ctx("workflow_dispatch"), False),
+    "dispatch-by-another": (_counts_ctx("workflow_dispatch", actor="mallory", triggering="mallory", request=True),
+                            False),
+    "dispatch-gn0sh-rerun-by-another": (_counts_ctx("workflow_dispatch", "2", triggering="mallory", request=True),
+                                        False),
+    "dispatch-gn0sh-rerun-by-gn0sh": (_counts_ctx("workflow_dispatch", "2", request=True), False),
+    "dispatch-other-ref": (_counts_ctx("workflow_dispatch", ref="refs/heads/x", request=True), False),
+    "dispatch-gate-not-ready": (_counts_ctx("workflow_dispatch", ready="no", request=True), False),
+}
+
+
+@pytest.mark.parametrize("route", sorted(COUNTS_ROUTES))
+def test_the_counts_if_runs_weekly_or_on_gn0sh_s_dispatch_only(route):
+    ctx, runs = COUNTS_ROUTES[route]
+    assert _expr(NAT["jobs"]["counts"]["if"], ctx) is runs
+
+
+def test_the_counts_schedule_line_is_one_of_on_s_lines():
+    assert "23 16 * * *" in [c["cron"] for c in _on(NAT)["schedule"]]
+
+
+def _fake_date(bindir, epoch):
+    real = shutil.which("date")
+    (bindir / "date").write_text(f'#!/bin/sh\nexec {real} -d "@{epoch}" "$@"\n')
+    (bindir / "date").chmod(0o755)
+
+
+@pytest.mark.parametrize("utc,countday", [
+    ("2026-12-02T21:43:00Z", "yes"),    # Wednesday's 16:23 line, earliest arrival seen
+    ("2026-12-03T02:57:00Z", "yes"),    # the same run arriving after midnight UTC: still Wednesday in Chicago
+    ("2026-12-02T02:57:00Z", "no"),     # Tuesday's run arriving after midnight UTC (Wednesday UTC)
+    ("2026-12-03T21:43:00Z", "no"),     # Thursday
+    ("2026-07-01T21:43:00Z", "yes"),    # daylight saving time
+    ("2026-07-02T02:57:00Z", "yes"),
+    ("2026-07-02T21:43:00Z", "no"),
+], ids=["wed-2143", "wed-run-thu-0257-utc", "tue-run-wed-0257-utc", "thu", "dst-wed", "dst-wed-late", "dst-thu"])
+def test_the_gate_prints_the_count_day_in_site_time(tmp_path, utc, countday):
+    """architecture 13.3: the 16:23 UTC line has arrived 21:43 to 02:57 UTC, so a UTC weekday would count twice or
+    not at all some weeks; site time keeps exactly one count day a week."""
+    from datetime import datetime
+    epoch = int(datetime.fromisoformat(utc.replace("Z", "+00:00")).timestamp())
+    work, _shas = _world(tmp_path, [SEED_FILES])
+    bindir = tmp_path / "bin"
+    bindir.mkdir(exist_ok=True)
+    _fake_date(bindir, epoch)
+    step = _steps(NAT, "gate")[GATE_STEP]
+    env = {"SHA": _git(work, "rev-parse", "HEAD"), "NATIONAL_DATA_SEED_DIGEST": step["env"]["NATIONAL_DATA_SEED_DIGEST"]}
+    r, outputs, _c = _run(tmp_path, work, step["run"], env)
+    assert r.returncode == 0 and outputs["ready"] == "yes", (r.stdout, r.stderr)
+    raw = dict(ln.split("=", 1) for ln in (tmp_path / "github-output").read_text().splitlines())
+    assert raw["countday"] == countday
+    assert f"Count day (Wednesday, site time): {countday}." in r.stdout
+
+
+def test_the_count_day_zone_is_the_site_zone():
+    site = yaml.safe_load((ROOT / "config" / "site.yml").read_text(encoding="utf-8"))
+    run = _steps(NAT, "gate")[GATE_STEP]["run"]
+    assert f'"$(TZ={site["site_timezone"]} date +%u)" = 3' in run
+    assert NAT["jobs"]["gate"]["outputs"]["countday"] == "${{ steps.check.outputs.countday }}"
+
+
+def test_the_counts_job_shape():
+    """us13 Q3 (the shape protect-main checks too): needs gate, request-counts, contents: read only, no persisted
+    token, no pip install, no cache, no downloaded artifact; uploads only requests.json, one day, only on exit 0."""
+    job = NAT["jobs"]["counts"]
+    assert job["needs"] == "gate" and job["environment"] == "request-counts"
+    assert job["permissions"] == {"contents": "read"} and job["runs-on"] == "ubuntu-24.04"
+    assert job["outputs"] == {"outcome": "${{ steps.count.outputs.outcome }}"}
+    uses = [s["uses"].split("@")[0] for s in job["steps"] if "uses" in s]
+    assert uses == ["actions/setup-python", "actions/checkout", "actions/upload-artifact"]
+    text = yaml.safe_dump(job)
+    for word in ("download-artifact", "actions/cache", "cache:", "pip install", "github.token", "GH_TOKEN",
+                 "GITHUB_TOKEN", "git push", "gh "):
+        assert word not in text, word
+    steps = _steps(NAT, "counts")
+    assert steps["Check out this run's commit"]["with"] == {"ref": "${{ github.sha }}", "path": "code",
+                                                            "persist-credentials": False}
+    for s in job["steps"]:
+        assert "${{" not in s.get("run", ""), s["name"]               # every value comes in through env
+        assert "timeout-minutes" in s
+    assert steps[COUNT_STEP]["env"] == {"BUTTONDOWN_API_KEY": "${{ secrets.BUTTONDOWN_COUNTS_KEY }}",
+                                        "COUNTS_ACCEPT_DROP": "${{ inputs.counts_accept_drop }}",
+                                        "PREV": "${{ steps.previous.outputs.file }}"}
+    assert steps[PREV_STEP]["env"] == {"N": "${{ needs.gate.outputs.sha }}", "SHA": "${{ github.sha }}"}
+    up = steps["Upload the request counts"]
+    assert up["if"] == "steps.count.outputs.outcome == 'written'"
+    assert up["with"] == {"name": "request-counts", "path": "${{ runner.temp }}/request-counts/requests.json",
+                          "retention-days": 1, "if-no-files-found": "error"}
+
+
+def test_the_count_step_launches_the_module_as_the_interface_says():
+    """us13-counts/invocation-path and log-injection (architecture 13.4 interface as built): -I -S, a fresh
+    pycache_prefix on its own line, the checkout root alone on sys.path, --out and --previous only, workflow commands
+    stopped around the output, no file command reachable, the output never captured."""
+    run = _steps(NAT, "counts")[COUNT_STEP]["run"]
+    lines = [ln.strip() for ln in run.splitlines()]
+    assert lines.count(LAUNCH) == 1 and lines.count(LAUNCH + ' --previous "$PREV"') == 1
+    assert sum("python" in ln for ln in lines) == 2
+    assert lines.count("pc=$(mktemp -d) || fail \"could not make the pycache folder.\"") == 1
+    assert lines.count("env -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE -u GITHUB_STEP_SUMMARY \\") == 2
+    assert 'echo "::stop-commands::$token"' in lines and 'echo "::$token::"' in lines
+    assert lines.index('echo "::stop-commands::$token"') < lines.index("rc=$?") < lines.index('echo "::$token::"')
+    for ln in lines:
+        if "python" in ln:
+            assert not re.search(r"[>|]|\$\(|2>|&>", ln.replace('"$(', "")), ln
+    assert 'ROOT="$GITHUB_WORKSPACE/code"' in lines and 'OUT="$RUNNER_TEMP/request-counts"' in lines
+    prev = _steps(NAT, "counts")[PREV_STEP]["run"]
+    assert 'prev=$(mktemp -d "$RUNNER_TEMP/counts-previous.XXXXXXXXXX")' in prev    # outside the checkout
+
+
+def _counts_world(tmp_path, python=None):
+    """GITHUB_WORKSPACE with code/ (a fake checkout root holding tools/national/request_counts.py that reports what
+    it sees), RUNNER_TEMP, a previous file in a counts-previous folder planted with modules that must never load, and
+    a current folder planted the same way."""
+    ws, runner, cwd = tmp_path / "ws", tmp_path / "runner", tmp_path / "cwd"
+    pkg = ws / "code" / "tools" / "national"
+    pkg.mkdir(parents=True)
+    runner.mkdir()
+    cwd.mkdir()
+    (ws / "code" / "tools" / "__init__.py").write_text("")
+    (pkg / "__init__.py").write_text("")
+    (pkg / "request_counts.py").write_text(
+        "import json, os, sys\n"
+        "def main(argv):\n"
+        "    print('REPORT ' + json.dumps({'argv': argv, 'path': sys.path, 'flags': [sys.flags.isolated,\n"
+        "          sys.flags.no_site], 'accept': os.environ.get('COUNTS_ACCEPT_DROP'),\n"
+        "          'key': os.environ.get('BUTTONDOWN_API_KEY'), 'out': 'GITHUB_OUTPUT' in os.environ,\n"
+        "          'summary': 'GITHUB_STEP_SUMMARY' in os.environ, 'pyc': sys.pycache_prefix}))\n"
+        "    print('::warning::injected')\n"
+        "    out = argv[argv.index('--out') + 1]\n"
+        "    open(os.path.join(out, 'requests.json'), 'w').write('{}\\n')\n"
+        "    return 0\n")
+    prev = runner / "counts-previous.abcdefghij"
+    for d in (prev, cwd):
+        d.mkdir(exist_ok=True)
+        (d / "json.py").write_text("raise SystemExit(97)\n")
+        (d / "tools" / "national").mkdir(parents=True)
+        (d / "tools" / "__init__.py").write_text("raise SystemExit(98)\n")
+    (prev / "requests.json").write_text(REQUESTS)
+    return ws, runner, cwd, prev / "requests.json"
+
+
+def _count_run(tmp_path, ws, runner, cwd, prev, accept="", key="k" * 20, bindir=None):
+    out = tmp_path / "github-output"
+    out.write_text("")
+    path = f"{bindir}:{os.environ['PATH']}" if bindir else os.environ["PATH"]
+    env = {**os.environ, "PATH": path, "GITHUB_WORKSPACE": str(ws), "RUNNER_TEMP": str(runner),
+           "GITHUB_OUTPUT": str(out), "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+           "BUTTONDOWN_API_KEY": key, "COUNTS_ACCEPT_DROP": accept, "PREV": prev}
+    env.pop("PYTHONPATH", None)
+    r = subprocess.run(["bash", "-c", _steps(NAT, "counts")[COUNT_STEP]["run"]], cwd=cwd, env=env,
+                       capture_output=True, text=True, timeout=120)
+    return r, dict(ln.split("=", 1) for ln in out.read_text().splitlines() if "=" in ln)
+
+
+@pytest.mark.parametrize("with_prev", [True, False], ids=["previous", "first-count"])
+def test_the_count_step_runs_python_isolated_with_only_the_root_on_sys_path(tmp_path, with_prev):
+    """us13-counts/invocation-path: a json.py or tools/ package beside the previous file or in the current folder
+    never loads; the root is the only folder added to sys.path; the previous file's folder is not on it."""
+    ws, runner, cwd, prev = _counts_world(tmp_path)
+    r, outputs = _count_run(tmp_path, ws, runner, cwd, str(prev) if with_prev else "", accept="true")
+    assert r.returncode == 0 and outputs == {"outcome": "written"}, (r.stdout, r.stderr)
+    rep = json.loads([ln for ln in r.stdout.splitlines() if ln.startswith("REPORT ")][0][len("REPORT "):])
+    root = str(ws / "code")
+    assert rep["path"][0] == root and root not in rep["path"][1:]
+    assert not [p for p in rep["path"] if p.startswith(str(tmp_path)) and p != root], rep["path"]
+    assert str(prev.parent) not in rep["path"] and "" not in rep["path"] and str(cwd) not in rep["path"]
+    assert rep["flags"] == [1, 1] and rep["pyc"] and not rep["pyc"].startswith(root)
+    want = ["--out", str(runner / "request-counts")] + (["--previous", str(prev)] if with_prev else [])
+    assert rep["argv"] == want
+    assert rep["accept"] == "true" and rep["key"] == "k" * 20
+    assert rep["out"] is False and rep["summary"] is False                     # no file command reachable
+    lines = r.stdout.splitlines()
+    start = [i for i, ln in enumerate(lines) if ln.startswith("::stop-commands::")]
+    assert len(start) == 1
+    token = lines[start[0]][len("::stop-commands::"):]
+    end = lines.index(f"::{token}::")
+    assert start[0] < lines.index("::warning::injected") < end                 # printed while commands are stopped
+    assert (runner / "request-counts" / "requests.json").is_file()
+    assert not list((ws / "code").rglob("__pycache__"))                          # pycache_prefix, never beside
+
+
+def _stub_python(bindir, rc, write=True, extra=""):
+    bindir.mkdir(exist_ok=True)
+    find = 'out=""; while [ "$#" -gt 0 ]; do [ "$1" = --out ] && out=$2; shift; done'
+    w = 'printf "{}\\n" > "$out/requests.json"'
+    (bindir / "python").write_text(f"#!/bin/bash\necho 'new place-4752006 7'\n{find}\n{extra}\n{w if write else ''}\n"
+                                   f"exit {rc}\n")
+    (bindir / "python").chmod(0o755)
+
+
+@pytest.mark.parametrize("rc,outcome,ok", [(0, "written", True), (4, "window", True), (3, "held", False),
+                                           (2, "key", False), (5, "buttondown", False), (1, "error", False),
+                                           (130, "error", False)])
+def test_the_count_step_maps_the_exit_codes(tmp_path, rc, outcome, ok):
+    """architecture 13.4 exit codes: 0 written (uploaded); 4 a notice, not a failure; 3, 2, 5 and anything else fail
+    the job (report opens its issue) and nothing is uploaded; push then carries N's file forward."""
+    ws, runner, cwd, prev = _counts_world(tmp_path)
+    _stub_python(tmp_path / "bin", rc, write=(rc == 0))
+    r, outputs = _count_run(tmp_path, ws, runner, cwd, str(prev), bindir=tmp_path / "bin")
+    assert outputs == {"outcome": outcome} and (r.returncode == 0) is ok, (r.stdout, r.stderr)
+    if rc == 4:
+        assert "::notice::" in r.stdout and "::error::" not in r.stdout
+    if rc == 3:
+        assert "people unsubscribing themselves" in r.stdout and "list purge" in r.stdout
+
+
+def test_exit_0_without_exactly_requests_json_is_an_error(tmp_path):
+    ws, runner, cwd, prev = _counts_world(tmp_path)
+    _stub_python(tmp_path / "bin", 0, write=False)
+    r, outputs = _count_run(tmp_path, ws, runner, cwd, str(prev), bindir=tmp_path / "bin")
+    assert r.returncode != 0 and outputs == {"outcome": "error"}
+    ws, runner, cwd, prev = _counts_world(tmp_path / "b")
+    _stub_python(tmp_path / "b" / "bin", 0, extra='touch "$out/other.json"')
+    r, outputs = _count_run(tmp_path / "b", ws, runner, cwd, str(prev), bindir=tmp_path / "b" / "bin")
+    assert r.returncode != 0 and outputs == {"outcome": "error"}, r.stdout
+
+
+@pytest.mark.parametrize("prev", ["/etc/passwd", "{ws}/code/requests.json", "{runner}/other/requests.json",
+                                  "{runner}/counts-previous.x/requests.json.py"])
+def test_the_count_step_refuses_a_previous_file_anywhere_else(tmp_path, prev):
+    ws, runner, cwd, _p = _counts_world(tmp_path)
+    _stub_python(tmp_path / "bin", 0)
+    r, outputs = _count_run(tmp_path, ws, runner, cwd, prev.format(ws=ws, runner=runner), bindir=tmp_path / "bin")
+    assert r.returncode != 0 and outputs == {"outcome": "error"} and "new place" not in r.stdout
+
+
+def test_the_count_step_refuses_an_existing_counts_folder(tmp_path):
+    ws, runner, cwd, prev = _counts_world(tmp_path)
+    (runner / "request-counts").mkdir()
+    _stub_python(tmp_path / "bin", 0)
+    r, outputs = _count_run(tmp_path, ws, runner, cwd, str(prev), bindir=tmp_path / "bin")
+    assert r.returncode != 0 and outputs == {"outcome": "error"} and "new place" not in r.stdout
+
+
+# ---- the previous file: N's requests.json, read from git objects into a folder outside the checkout
+def _prev_world(tmp_path, n_files):
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "-q", "--bare", str(origin))
+    repo, n = _seed_repo(tmp_path, n_files)
+    _git(repo, "push", "-q", f"file://{origin}", "HEAD:refs/heads/national-data")
+    ws = tmp_path / "ws"
+    code = ws / "code"
+    _git(tmp_path, "init", "-q", str(code))
+    (code / "README").write_text("code\n")
+    _git(code, "add", "-A")
+    _git(code, "commit", "-q", "-m", "code")
+    runner = tmp_path / "runner"
+    runner.mkdir()
+    return ws, runner, n, _git(code, "rev-parse", "HEAD"), repo
+
+
+def _prev_run(tmp_path, ws, runner, n, sha):
+    out = tmp_path / "github-output"
+    out.write_text("")
+    env = {**os.environ, "GITHUB_WORKSPACE": str(ws), "RUNNER_TEMP": str(runner), "GITHUB_OUTPUT": str(out),
+           "GITHUB_SERVER_URL": f"file://{tmp_path}", "GITHUB_REPOSITORY": "origin.git", "N": n, "SHA": sha}
+    r = subprocess.run(["bash", "-c", _steps(NAT, "counts")[PREV_STEP]["run"]], cwd=ws, env=env, capture_output=True,
+                       text=True, timeout=60)
+    return r, dict(ln.split("=", 1) for ln in out.read_text().splitlines() if "=" in ln)
+
+
+def test_the_previous_file_is_n_s_and_sits_outside_the_checkout(tmp_path):
+    ws, runner, n, sha, _repo = _prev_world(tmp_path, {**SEED_FILES, "data/national/requests.json": REQUESTS})
+    r, outputs = _prev_run(tmp_path, ws, runner, n, sha)
+    assert r.returncode == 0, (r.stdout, r.stderr)
+    f = Path(outputs["file"])
+    assert f.read_text() == REQUESTS and f.parent.parent == runner and f.parent.name.startswith("counts-previous.")
+    assert sorted(p.name for p in f.parent.iterdir()) == ["requests.json"]
+    assert not str(f).startswith(str(ws))
+
+
+def test_no_previous_file_on_n_is_the_first_count(tmp_path):
+    ws, runner, n, sha, _repo = _prev_world(tmp_path, SEED_FILES)
+    r, outputs = _prev_run(tmp_path, ws, runner, n, sha)
+    assert r.returncode == 0 and outputs == {"file": ""} and "first count" in r.stdout, (r.stdout, r.stderr)
+
+
+@pytest.mark.parametrize("bad", ["sha", "n", "n-not-on-origin"])
+def test_the_previous_step_refuses_a_wrong_commit(tmp_path, bad):
+    ws, runner, n, sha, _repo = _prev_world(tmp_path, SEED_FILES)
+    if bad == "sha":
+        sha = "0" * 40
+    elif bad == "n":
+        n = "not-a-sha"
+    else:
+        n = "1" * 40
+    r, outputs = _prev_run(tmp_path, ws, runner, n, sha)
+    assert r.returncode != 0 and outputs == {}
+
+
+def test_the_previous_step_refuses_a_requests_json_that_is_not_a_regular_file(tmp_path):
+    ws, runner, n, sha, repo = _prev_world(tmp_path, SEED_FILES)
+    os.symlink("health.json", repo / "data" / "national" / "requests.json")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "link")
+    _git(repo, "push", "-q", f"file://{tmp_path / 'origin.git'}", "HEAD:refs/heads/national-data")
+    r, outputs = _prev_run(tmp_path, ws, runner, _git(repo, "rev-parse", "HEAD"), sha)
+    assert r.returncode != 0 and outputs == {} and "not a regular file" in r.stdout
+
+
+# ---- push: the stray file, the counts file or N's carried forward (architecture 13.7, 13.8)
+def _push_counts_world(tmp_path, artifact, seed, counts=None):
+    """_push_world with N built from `seed`, and this run's counts artifact in RUNNER_TEMP/request-counts."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "-q", "--bare", str(origin))
+    repo, n = _seed_repo(tmp_path, seed)
+    _git(repo, "push", "-q", f"file://{origin}", "HEAD:refs/heads/national-data")
+    work = tmp_path / "work"
+    _git(tmp_path, "clone", "-q", "--branch", "national-data", f"file://{origin}", str(work))
+    _git(work, "checkout", "-q", "--detach", n)
+    runner = tmp_path / "runner"
+    for base, files in (("national-data", artifact), ("request-counts", counts)):
+        if files is None:
+            continue
+        (runner / base).mkdir(parents=True)
+        for rel, text in files.items():
+            (runner / base / rel).parent.mkdir(parents=True, exist_ok=True)
+            (runner / base / rel).write_text(text)
+    return work, origin, runner, n
+
+
+def _push_through(tmp_path, work, runner, n, counts, outcome):
+    """Validate, put the counts, commit: the push job's steps in order (the downloads are the folders above)."""
+    r, _o = _push_run(tmp_path, work, runner, VALIDATE_STEP, {})
+    assert r.returncode == 0, (r.stdout, r.stderr)
+    r, _o = _push_run(tmp_path, work, runner, PUT_COUNTS_STEP, {"N": n, "COUNTS": counts, "OUTCOME": outcome})
+    if r.returncode != 0:
+        return r, None
+    r2, outputs = _push_run(tmp_path, work, runner, COMMIT_STEP, {"N": n})
+    assert r2.returncode == 0, (r2.stdout, r2.stderr)
+    return r, outputs
+
+
+FORGED = '{"counts":{"place-4752006":999999},"floor":5,"schema":"daylight-requests/1","taken":"2026-12-01"}\n'
+NEW = '{"counts":{"place-4752006":9},"floor":5,"schema":"daylight-requests/1","taken":"2026-12-02"}\n'
+
+
+@pytest.mark.parametrize("counts,outcome", [("skipped", ""), ("failure", "held"), ("failure", "key"),
+                                            ("failure", "buttondown"), ("failure", "error"), ("success", "window"),
+                                            ("cancelled", ""), ("", "")],
+                         ids=["skipped", "held", "key", "buttondown", "error", "window", "cancelled", "no-result"])
+def test_push_carries_n_s_requests_json_forward_and_drops_a_forged_one(tmp_path, counts, outcome):
+    """us13-counts/push-stray-file and 13.8: the collect artifact's requests.json (forged) is deleted first; with no
+    counts written this run, N's file is carried forward unchanged, so counts are never zeroed or replaced."""
+    seed = {**SEED_FILES, "data/national/requests.json": REQUESTS}
+    work, _o, runner, n = _push_counts_world(tmp_path, {**GOOD_ARTIFACT, "requests.json": FORGED}, seed)
+    r, outputs = _push_through(tmp_path, work, runner, n, counts, outcome)
+    assert r.returncode == 0 and "carried forward" in r.stdout, (r.stdout, r.stderr)
+    sha = outputs["sha"]
+    assert _git(work, "show", f"{sha}:data/national/requests.json") + "\n" == REQUESTS
+    assert "requests.json" not in _git(work, "diff-tree", "-r", "--no-commit-id", "--name-only", n, sha)
+
+
+def test_push_writes_this_run_s_counts_and_never_the_forged_file(tmp_path):
+    seed = {**SEED_FILES, "data/national/requests.json": REQUESTS}
+    work, _o, runner, n = _push_counts_world(tmp_path, {**GOOD_ARTIFACT, "requests.json": FORGED}, seed,
+                                             counts={"requests.json": NEW})
+    r, outputs = _push_through(tmp_path, work, runner, n, "success", "written")
+    assert r.returncode == 0 and "this run's counts" in r.stdout, (r.stdout, r.stderr)
+    assert _git(work, "show", f"{outputs['sha']}:data/national/requests.json") + "\n" == NEW
+
+
+def test_a_forged_requests_json_folder_or_link_in_the_collect_artifact_is_deleted(tmp_path):
+    work, _o, runner, n = _push_counts_world(tmp_path, GOOD_ARTIFACT, SEED_FILES)
+    (runner / "national-data" / "requests.json").mkdir()
+    (runner / "national-data" / "requests.json" / "x.json").write_text("{}")
+    r, outputs = _push_through(tmp_path, work, runner, n, "skipped", "")
+    assert r.returncode == 0 and "none written" in r.stdout, (r.stdout, r.stderr)
+    assert "requests.json" not in _git(work, "ls-tree", "-r", "--name-only", outputs["sha"])
+    work, _o, runner, n = _push_counts_world(tmp_path / "b", GOOD_ARTIFACT, SEED_FILES)
+    os.symlink("/etc/passwd", runner / "national-data" / "requests.json")
+    r, _x = _push_run(tmp_path / "b", work, runner, VALIDATE_STEP, {})
+    assert r.returncode == 0 and not os.path.lexists(runner / "national-data" / "requests.json"), r.stdout
+
+
+def test_no_requests_json_on_n_and_none_counted_writes_none(tmp_path):
+    work, _o, runner, n = _push_counts_world(tmp_path, {**GOOD_ARTIFACT, "requests.json": FORGED}, SEED_FILES)
+    r, outputs = _push_through(tmp_path, work, runner, n, "failure", "held")
+    assert r.returncode == 0 and "none written" in r.stdout
+    assert "requests.json" not in _git(work, "ls-tree", "-r", "--name-only", outputs["sha"])
+
+
+@pytest.mark.parametrize("counts", [{"requests.json": NEW, "other.json": "{}"}, {"other.json": NEW},
+                                    {"requests.json": "x" * (256 * 1024 + 1)}],
+                         ids=["two-files", "wrong-name", "over-256-kb"])
+def test_push_refuses_a_counts_artifact_that_is_not_one_small_requests_json(tmp_path, counts):
+    work, _o, runner, n = _push_counts_world(tmp_path, GOOD_ARTIFACT, SEED_FILES, counts=counts)
+    r, outputs = _push_through(tmp_path, work, runner, n, "success", "written")
+    assert r.returncode != 0 and outputs is None and "::error::" in r.stdout
+
+
+def test_push_accepts_exactly_256_kb(tmp_path):
+    work, _o, runner, n = _push_counts_world(tmp_path, GOOD_ARTIFACT, SEED_FILES,
+                                             counts={"requests.json": "x" * (256 * 1024)})
+    r, _outputs = _push_through(tmp_path, work, runner, n, "success", "written")
+    assert r.returncode == 0, r.stdout
+
+
+def test_push_refuses_a_counts_link(tmp_path):
+    work, _o, runner, n = _push_counts_world(tmp_path, GOOD_ARTIFACT, SEED_FILES, counts={})
+    os.symlink("/etc/passwd", runner / "request-counts" / "requests.json")
+    r, outputs = _push_through(tmp_path, work, runner, n, "success", "written")
+    assert r.returncode != 0 and outputs is None
+
+
+def test_the_push_steps_order_and_the_counts_download():
+    steps = _steps(NAT, "push")
+    names = list(steps)
+    assert names.index("Download the national data") < names.index(VALIDATE_STEP) < names.index(
+        DOWNLOAD_COUNTS_STEP) < names.index(PUT_COUNTS_STEP) < names.index(COMMIT_STEP)
+    val = steps[VALIDATE_STEP]["run"]
+    assert val.index('rm -rf -- "$dir/requests.json"') < val.index("bad=0")       # deleted before anything else
+    dl = steps[DOWNLOAD_COUNTS_STEP]
+    assert dl["if"] == "needs.counts.result == 'success' && needs.counts.outputs.outcome == 'written'"
+    assert dl["with"] == {"name": "request-counts", "path": "${{ runner.temp }}/request-counts"}
+    assert steps[PUT_COUNTS_STEP]["env"] == {"N": "${{ needs.gate.outputs.sha }}", "COUNTS": "${{ needs.counts.result }}",
+                                             "OUTCOME": "${{ needs.counts.outputs.outcome }}"}
+
+
+PUSH_ROUTES = {
+    "counts-success": ({"needs.collect.result": "success"}, True),
+    "counts-skipped": ({"needs.collect.result": "success"}, True),
+    "counts-failed": ({"needs.collect.result": "success"}, True),
+    "collect-skipped": ({"needs.collect.result": "skipped"}, False),
+    "collect-failed": ({"needs.collect.result": "failure"}, False),
+    "gate-not-ready": ({"needs.collect.result": "success", "needs.gate.outputs.ready": "no"}, False),
+    "other-ref": ({"needs.collect.result": "success", "github.ref": "refs/heads/x"}, False),
+}
+
+
+@pytest.mark.parametrize("route", sorted(PUSH_ROUTES))
+def test_the_push_if_runs_whatever_counts_did(route):
+    """architecture 13.7: push needs a ready gate, main and a successful collect; counts' result never enters it (the
+    `!cancelled()` prefix is GitHub's: a cancelled run pushes nothing)."""
+    cond = " ".join(NAT["jobs"]["push"]["if"].split())
+    assert cond.startswith("!cancelled() && ") and "counts" not in cond
+    over, runs = PUSH_ROUTES[route]
+    ctx = {"needs.gate.outputs.ready": "yes", "github.ref": "refs/heads/main", **over}
+    assert _expr(cond[len("!cancelled() && "):], ctx) is runs
+
+
+# ---- report: the hold wording (us13-counts/hold-wording) and the counts outcomes
+_ISSUE_GH = '''#!/bin/bash
+if [ "$1 $2" = "issue list" ]; then exit 0; fi
+if [ "$1 $2" = "issue create" ]; then
+  while [ "$#" -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" "$ISSUE_BODY"; shift; done; exit 0
+fi
+exit 9
+'''
+
+
+def _report(tmp_path, counts, outcome):
+    bindir = tmp_path / "bin"
+    bindir.mkdir(exist_ok=True)
+    (bindir / "gh").write_text(_ISSUE_GH)
+    (bindir / "gh").chmod(0o755)
+    runner = tmp_path / "runner"
+    runner.mkdir(exist_ok=True)
+    step = NAT["jobs"]["report"]["steps"][0]
+    env = {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "RUNNER_TEMP": str(runner),
+           "GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": REPO, "GITHUB_RUN_ID": "1",
+           "ISSUE_BODY": str(tmp_path / "body"), "NATIONAL_TITLE": step["env"]["NATIONAL_TITLE"],
+           "GATE": "success", "COLLECT": "success", "PUSH": "success", "FLAGGED": "no", "COUNTS": counts,
+           "OUTCOME": outcome}
+    r = subprocess.run(["bash", "-c", step["run"]], env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, (r.stdout, r.stderr)
+    return (tmp_path / "body").read_text()
+
+
+def test_the_report_step_reads_the_counts_result_and_outcome_through_env():
+    step = NAT["jobs"]["report"]["steps"][0]
+    assert step["env"]["COUNTS"] == "${{ needs.counts.result }}"
+    assert step["env"]["OUTCOME"] == "${{ needs.counts.outputs.outcome }}"
+
+
+def test_a_held_count_says_purges_and_self_unsubscribes_and_gives_the_dispatch(tmp_path):
+    body = _report(tmp_path, "failure", "held")
+    flat = " ".join(body.split())
+    assert "counts: failure; request counts: held." in flat
+    assert "Request counts held (exit 3)" in flat
+    assert "a list purge or people unsubscribing themselves can cause a drop" in flat
+    assert ("open https://github.com/gn0sh/clarksville-records/actions/workflows/national-update.yml, click Run "
+            "workflow, tick counts_accept_drop, click Run workflow") in flat
+    assert ("gh workflow run national-update.yml --repo gn0sh/clarksville-records --ref main -f "
+            "counts_accept_drop=true") in flat
+    assert "never zeroed" in flat
+
+
+@pytest.mark.parametrize("outcome,says", [("key", "Request counts failed (exit 2)"),
+                                          ("buttondown", "Request counts failed (exit 5)"),
+                                          ("error", "Request counts failed: see the run's log."),
+                                          ("::error::x", "request counts: unknown."), ("", "request counts: unknown.")])
+def test_the_report_names_each_counts_outcome_in_fixed_words(tmp_path, outcome, says):
+    body = _report(tmp_path, "failure", outcome)
+    assert says in " ".join(body.split()) and "::error::x" not in body
+
+
+def test_the_report_says_nothing_of_counts_when_counts_did_not_fail(tmp_path):
+    for i, (counts, outcome) in enumerate((("success", "written"), ("success", "window"), ("skipped", ""))):
+        sub = tmp_path / str(i)
+        sub.mkdir()
+        assert "request counts" not in _report(sub, counts, outcome).lower()
