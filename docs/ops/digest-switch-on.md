@@ -220,14 +220,16 @@ Records" (updated Sep 4 2026).
 1. On https://porkbun.com, sign in. If you land elsewhere, tap **ACCOUNT** (top right), then **Domain Management**.
 2. On the daylightdigest.org row, tap **Details** (far right), then the pencil (edit) icon next to **URL Forwarding**.
 3. In **Edit URL Forwarding**: leave **Hostname** blank; **Forward Traffic To** `https://daylight.gnoshcodes.com/digest/`;
-   tick **Wildcard Forwarding** (it covers www too). Tap **Toggle advanced settings**, pick the **301 Permanent**
-   redirect, and leave "Include the requested URI path" unticked. Tap **Submit**.
+   tick **Wildcard Forwarding** (it covers www too). Leave the redirect type at the default **302** (the live
+   setting; easy to undo, browsers don't cache it). Under **Toggle advanced settings**, leave "Include the requested
+   URI path" unticked. Tap **Submit**.
 4. The rule shows under **Current Forwards**. It starts working within 10 to 15 minutes.
 - If the form shows an error, Porkbun's default parking records (pixie.porkbun.com) are in the way: in **Details**,
   tap the edit icon next to **DNS Records**, tap the trash can on each pixie.porkbun.com record, **OK**, then step 3
   again. Leave any other record alone.
 - Success: opening daylightdigest.org (and www.daylightdigest.org) on the iPhone lands on the Find page,
-  https://daylight.gnoshcodes.com/digest/. Forwarding can take a few minutes to start.
+  https://daylight.gnoshcodes.com/digest/, and http and https on both names answer 302 to /digest/. Forwarding can
+  take a few minutes to start.
 - If Porkbun asks for any payment, stop: a paid forwarding service is hard stop 3.
 - Undo (with the rollback below, or on its own): delete the entry under Current Forwards on the same page.
 
