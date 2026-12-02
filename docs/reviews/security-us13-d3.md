@@ -13,3 +13,8 @@ S3 confirmed as defence in depth; the stated rationale is overstated (GitHub: th
 2. Low `us13-counts/secret-reach-triggers` (test_secret_reach.py:97-173; 13.15): `on:` unconstrained; adding pull_request_target/issue_comment would let outsiders start the counts job with the key. Fix: S4, `on:` keys exactly {schedule, workflow_dispatch} in both files.
 3. Info `us13-counts/secret-reach-s3-rationale`: reword S3 in 13.15 per the GitHub docs; mark ADR 0017 accepted.
 Needs verification: residual PyYAML vs GitHub parser differences (mitigated by byte/token rules, strict S1, GitHub rejecting unknown keys).
+
+---
+## Delta at f4c8075 (same reviewer, 2026-12-02): **APPROVE**
+- secret-reach-triggers CLOSED (test_secret_reach.py:121-132, cases :446-470, real files :473-477). pin-after-the-fact CLOSED as a process control (preflight.md:46-51; 13.15 change-process row), enforced by the manager. s3-rationale CLOSED; ADR 0017 accepted. 146 passed in 12.63s. Pins unchanged.
+- Nit `us13-counts/secret-reach-s4-nonscalar-key` (:123-124): non-scalar top-level key raised AttributeError (fails closed). Fixed by manager: S4 reads scalar keys only; _walk reports the rest.

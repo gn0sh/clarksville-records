@@ -120,8 +120,9 @@ def problems(data: bytes, kind: str) -> list:
     _walk(root, (), out, scalars)
     # S4: `on:` is a plain-spelled mapping whose keys are exactly TRIGGERS (a string or list form, or any other
     # event such as pull_request_target, issue_comment, pull_request, push or workflow_run, lets someone else start it)
-    on_keys = [k.value for k, _ in root.value if k.value.lower() == "on"]
-    plain = all(k.style is None for k, _ in root.value if k.value == "on")
+    keys = [k for k, _ in root.value if isinstance(k, yaml.ScalarNode)]  # non-scalar keys: reported by _walk
+    on_keys = [k.value for k in keys if k.value.lower() == "on"]
+    plain = all(k.style is None for k in keys if k.value == "on")
     if on_keys != ["on"] or not plain:
         out.append(f"S4: the top-level on: key is {on_keys} (plain: {plain}), expected exactly one plain 'on'")
     else:
