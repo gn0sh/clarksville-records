@@ -116,7 +116,7 @@ REQUIRED_PAGE_LABELS = (
     "requested.title", "requested.h1", "requested.body", "requested.cant", "requested.back",
     "index.how-link", "covered.how-link",
     "how.title", "how.h1", "how.address", "how.device-intro", "how.key-list", "how.key-requested",
-    "how.key-counted", "how.device-after", "how.requests", "how.requests-2", "how.count", "how.count-2", "how.visits", "how.back",
+    "how.key-counted", "how.device-after", "how.requests", "how.requests-2", "how.requests-3", "how.count", "how.count-2", "how.visits", "how.back",
     "body.title", "body.eyebrow", "body.coming-up", "body.official-record", "body.newest", "body.no-records",
     "body.no-time", "body.tz", "body.as-posted", "body.agenda", "body.agenda-for",
     "body.not-posted", "body.incomplete", "body.withheld", "body.cut", "body.item-page", "body.no-meetings",

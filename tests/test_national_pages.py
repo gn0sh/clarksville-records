@@ -710,6 +710,19 @@ def test_how_page_exists_only_with_the_switch_on_and_lists_the_three_keys(sites)
         assert 'href="how.html"' in sites["on"][rel].decode(), rel
 
 
+def test_disclosure_labels_are_on_their_pages(sites, page_labels):
+    """us13-counts/disclosure-copy: the 5-request threshold is said on the How it works page (how.requests-3) and
+    shipped to the form script (form.counts); neither promises coverage."""
+    how = sites["on"]["digest/how.html"].decode()
+    assert "Once a government has 5 or more confirmed requests" in how
+    assert "Smaller numbers are never shown" in how and "Requests are not checked" in how
+    assert 'href="covered.html">What we cover</a>' in how
+    index = sites["on"]["digest/index.html"].decode()
+    assert "Once 5 or more people have confirmed a request for a government" in index   # embedded for national.js
+    for k in ("form.counts", "how.requests-3"):
+        assert not re.search(r"\b(will|promise|guarantee)\b", page_labels[k], re.I), k
+
+
 def test_how_page_describes_the_counter_only_while_it_is_on(loaded, page_labels, tmp_path):
     """national/privacy-claims: the "Just count me" and page-visit paragraphs print exactly when `counter` is set."""
     directory, flags, labels = loaded

@@ -1008,6 +1008,7 @@
       }
       f.appendChild(put(el("p", "hint"), "form.privacy-1", cfg.privacyUrl, null, true));
       f.appendChild(el("p", "hint", S("form.privacy-2")));
+      f.appendChild(put(el("p", "hint"), "form.counts", cfg.covered));
       var send = el("button", "more-btn digest-send", S("form.send"));
       send.setAttribute("type", "submit");
       var cancel = button(S("form.cancel"), "more-btn");
