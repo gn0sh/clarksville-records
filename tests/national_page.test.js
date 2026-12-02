@@ -27,7 +27,7 @@ const BLOCKS = JSON.parse(execFileSync(process.env.PYTHON || 'python3', ['-c', [
   'note = morning_page.settings() or {}',
   'cfg = {"schema": "daylight-digest-config/1", "frame": "geo-frame.html", "covered": "covered.html",',
   '       "requested": "requested.html", "form_action": note.get("form_action"),',
-  '       "privacy_url": note.get("privacy_url"), "morning": "alerts.html#note"}',
+  '       "privacy_url": note.get("privacy_url"), "morning": "alerts.html#note", "share_url": npg.share_url()}',
   'print(json.dumps({"pagedir": n.embed_json(pd), "strings": n.embed_json(st), "config": n.embed_json(cfg),',
   '                  "find": L["index.find"], "lookedUp": L["lookup.looked-up"]}))',
 ].join('\n')], { cwd: ROOT, encoding: 'utf8' }));
@@ -176,6 +176,8 @@ function makePage(o) {
     addEventListener(t, fn) { assert.strictEqual(t, 'message'); listeners.add(fn); },
     removeEventListener(t, fn) { listeners.delete(fn); },
   };
+  // o.navigator: the share sheet and clipboard the "Tell your neighbors" button may use (unset: neither exists)
+  if (o.navigator) { win.navigator = o.navigator; }
   Object.defineProperty(win, 'location', { get: () => ({ href: 'https://example.test/digest/' }),
     set: (v) => locationWrites.push(v) });
   // o.top: 'self' (the top page), 'other' (framed by another page) or 'throws' (reading top throws); unset: neither
@@ -1244,6 +1246,206 @@ test('official link label: official_label county-site shows the labels.yml text;
   assert.strictEqual(plain.textContent, STR['lookup.official']);
   assert.ok(plain.textContent.includes("the government's own site"));
   assert.ok(!plain.textContent.includes("county's site"));
+});
+
+// --- "Tell your neighbors" (share button after acting) ------------------------------------------------------------
+const SHARE = CFG.share_url;
+const shareBtns = (n) => buttonNamed(n, STR['share.button']);
+const shareMsg = (card) => cls(cls(card, 'digest-share')[0], 'digest-msg')[0];
+const shareLink = (card) => cls(card, 'digest-share-link')[0];
+function sharePage(nav, o) {
+  const p = makePage(Object.assign({ navigator: nav }, o || {}));
+  p.submit('x');
+  p.answer(SALEM);
+  return p;
+}
+
+test('share: the config address is the plain Digest page (absolute https, no query, fragment or id)', () => {
+  assert.ok(/^https:\/\/[a-z0-9.-]+\/([a-z0-9-]+\/)*digest\/$/.test(SHARE), SHARE);
+  const u = new URL(SHARE);
+  assert.strictEqual(u.search + u.hash, '');
+  assert.ok(!/(place|county|cousub|sdu|sds|sde)-\d/.test(SHARE));
+  for (const k of ['share.button', 'share.title', 'share.text', 'share.text-plain', 'share.copied', 'share.copy-failed']) { assert.ok(STR[k], k); }
+  assert.ok(STR['share.text'].includes('{name}'));
+  // no promise of coverage, numbers or dates in the new words
+  const words = ['share.button', 'share.title', 'share.text', 'share.text-plain', 'share.copied', 'share.copy-failed'].map((k) => STR[k]).join(' ');
+  assert.ok(!/\d|will (add|open|cover)|guarantee|promise|soon|by (january|february|march|april|may|june|july|august|september|october|november|december)/i.test(words), words);
+});
+
+test('share: hidden before acting; never on a Covered card; none without a share_url in the config', () => {
+  const p = sharePage({ share: () => Promise.resolve() });
+  none(shareBtns(p.list), 'before acting');
+  none(cls(p.list, 'digest-share-link'));
+  const q = makePage({ navigator: { share: () => Promise.resolve() },
+    storage: new FakeStorage({ [REQ]: JSON.stringify({ v: 1, ids: ['place-4715160', 'county-47125', 'sdu-4703030'] }),
+      [CNT]: JSON.stringify({ v: 1, ids: ['place-4715160', 'county-47125'] }) }) });
+  q.submit(ADDRESS);
+  q.answer(PUBLIC_SQ);
+  const cards = q.cards();
+  assert.deepStrictEqual(cards.map((c) => c.getAttribute('data-status')), ['covered', 'covered', 'cant-cover']);
+  none(shareBtns(cards[0]), 'covered city');
+  none(shareBtns(cards[1]), 'covered county');
+  assert.strictEqual(shareBtns(cards[2]).length, 1, 'the Can\'t cover card that was requested shows it');
+  for (const bad of [null, '', 'http://daylight.gnoshcodes.com/digest/', 'https://daylight.gnoshcodes.com/digest/?x=1',
+    'https://daylight.gnoshcodes.com/digest/#a', 'https://daylight.gnoshcodes.com/digest/index.html', 'javascript:alert(1)']) {
+    const r = makePage({ config: { share_url: bad }, navigator: { share: () => Promise.resolve() },
+      storage: new FakeStorage({ [REQ]: JSON.stringify({ v: 1, ids: ['county-41047'] }) }) });
+    r.submit('x');
+    r.answer(SALEM);
+    none(shareBtns(r.list), 'share_url ' + bad);
+    none(cls(r.list, 'digest-share'), 'share_url ' + bad);
+  }
+});
+
+test('share: shown after a request is sent (own card and each ticked card), and on return (returning)', async () => {
+  const { p, card, f } = openSalem({ navigator: { share: () => Promise.resolve() } });
+  tags(f, 'input')[0].value = 'team@example.com';
+  tags(f, 'input').filter((i) => i.getAttribute('value') === 'req-sdu-4110040')[0].checked = true;
+  fire(f, 'submit');
+  none(shareBtns(card), 'not while sending');
+  await tick();
+  const b = shareBtns(card)[0];
+  assert.ok(b, 'the button shows after Sent');
+  assert.strictEqual(b.tagName, 'BUTTON');
+  assert.strictEqual(b.getAttribute('type'), 'button');
+  assert.ok(b.getAttribute('class').split(' ').includes('digest-share-btn'));
+  assert.ok(b.getAttribute('class').split(' ').includes('more-btn'));
+  assert.strictEqual(b.textContent, STR['share.button'] + ': Marion County');
+  assert.strictEqual(shareBtns(p.card('Salem-Keizer School District 24J')).length, 1, 'ticked card');
+  none(shareBtns(p.card('Salem city')), 'unticked card');
+  const msg = shareMsg(card);
+  assert.strictEqual(msg.getAttribute('role'), 'status');
+  assert.strictEqual(msg.textContent, '');
+  // a second Sent redraw (Use a different email, send again) never adds a second button
+  const g = buttonNamed(card, STR['form.different'])[0];
+  fire(g, 'click');
+  const f2 = tags(card, 'form')[0];
+  tags(f2, 'input')[0].value = 'team@example.com';
+  fire(f2, 'submit');
+  await tick();
+  assert.strictEqual(shareBtns(card).length, 1);
+  // coming back: the returning state shows it too
+  const q = makePage({ storage: p.storage, navigator: {} });
+  q.submit('x');
+  q.answer(SALEM);
+  assert.strictEqual(shareBtns(q.card('Marion County')).length, 1);
+  none(shareBtns(q.card('Salem city')));
+});
+
+test('share: shown after "Just count me" (not after a failed count), and on return (counted)', async () => {
+  let fail = true;
+  const p = sharePage({}, { count: { available: true, send: () => (fail ? Promise.reject(new Error('x')) : Promise.resolve()) } });
+  const card = p.card('Salem city');
+  fire(buttonNamed(card, STR['count.button'])[0], 'click');
+  await tick();
+  none(shareBtns(card), 'a failed count is not acting');
+  fail = false;
+  fire(buttonNamed(card, STR['count.button'])[0], 'click');
+  await tick();
+  assert.strictEqual(shareBtns(card).length, 1);
+  none(shareBtns(p.card('Marion County')));
+  const q = makePage({ storage: p.storage, navigator: {} });
+  q.submit('x');
+  q.answer(SALEM);
+  assert.strictEqual(shareBtns(q.card('Salem city')).length, 1);
+  // the card order: request area, counter, then the share area
+  const kids = q.card('Salem city').children.map((c) => c.getAttribute('class'));
+  assert.ok(kids.indexOf('digest-share') > kids.indexOf('digest-count') && kids.indexOf('digest-count') > kids.indexOf('digest-request'), kids.join());
+});
+
+function actedPage(nav) {
+  const p = makePage({ navigator: nav, storage: new FakeStorage({ [REQ]: JSON.stringify({ v: 1, ids: ['county-41047'] }) }) });
+  p.submit('x');
+  p.answer(SALEM);
+  const card = p.card('Marion County');
+  return { p, card, b: shareBtns(card)[0] };
+}
+
+test('share: with a share sheet, one call with the title, the filled text and the plain address; nothing else happens', async () => {
+  const calls = [], copies = [];
+  const { p, card, b } = actedPage({ share: (d) => { calls.push(d); return Promise.resolve(); },
+    clipboard: { writeText: (t) => { copies.push(t); return Promise.resolve(); } } });
+  const storeBefore = JSON.stringify([...p.storage.m]), writesBefore = p.storage.writes.length;
+  const n = p.doc.focusLog.length;
+  fire(b, 'click');
+  await tick();
+  assert.strictEqual(calls.length, 1);
+  assert.deepStrictEqual(Object.keys(calls[0]).sort(), ['text', 'title', 'url']);
+  assert.strictEqual(calls[0].title, STR['share.title']);
+  assert.strictEqual(calls[0].text, STR['share.text'].replace('{name}', 'Marion County'));
+  assert.strictEqual(calls[0].url, SHARE);
+  const u = new URL(calls[0].url);
+  assert.strictEqual(u.search + u.hash, '');
+  assert.ok(!JSON.stringify(calls[0]).includes('41047'), 'no government id');
+  assert.ok(!JSON.stringify(calls[0]).includes('example.test'), 'not the page location');
+  none(copies, 'no clipboard when the sheet worked');
+  assert.strictEqual(shareMsg(card).textContent, '');
+  assert.strictEqual(shareLink(card).hidden, true);
+  none(p.posts, 'no post');
+  none(p.counts, 'no count');
+  assert.strictEqual(JSON.stringify([...p.storage.m]), storeBefore);
+  assert.strictEqual(p.storage.writes.length, writesBefore, 'no storage write');
+  none(p.focusesSince(n), 'focus stays on the button');
+});
+
+test('share: cancelling the sheet (AbortError) is not an error: no message, no clipboard', async () => {
+  const copies = [];
+  const { card, b } = actedPage({ share: () => { const e = new Error('cancel'); e.name = 'AbortError'; return Promise.reject(e); },
+    clipboard: { writeText: (t) => { copies.push(t); return Promise.resolve(); } } });
+  fire(b, 'click');
+  await tick();
+  await tick();
+  none(copies);
+  assert.strictEqual(shareMsg(card).textContent, '');
+  assert.strictEqual(shareMsg(card).hasAttribute('data-state'), false);
+  assert.strictEqual(shareLink(card).hidden, true);
+});
+
+test('share: no share sheet, or a sheet that fails: text + address go to the clipboard and "Copied" is announced', async () => {
+  for (const nav of [
+    (cb) => ({ clipboard: cb }),
+    (cb) => ({ share: () => { const e = new Error('no'); e.name = 'NotAllowedError'; return Promise.reject(e); }, clipboard: cb }),
+    (cb) => ({ share: () => { throw new TypeError('bad'); }, clipboard: cb }),
+  ]) {
+    const copies = [];
+    const { p, card, b } = actedPage(nav({ writeText: (t) => { copies.push(t); return Promise.resolve(); } }));
+    const n = p.doc.focusLog.length;
+    fire(b, 'click');
+    await tick();
+    await tick();
+    assert.deepStrictEqual(copies, [STR['share.text'].replace('{name}', 'Marion County') + ' ' + SHARE]);
+    const msg = shareMsg(card);
+    assert.strictEqual(msg.textContent, STR['share.copied']);
+    assert.strictEqual(msg.getAttribute('data-state'), 'copied');
+    assert.strictEqual(msg.getAttribute('role'), 'status');
+    assert.strictEqual(shareLink(card).hidden, true);
+    none(p.focusesSince(n), 'focus stays on the button');
+    none(p.posts);
+    none(p.counts);
+  }
+});
+
+test('share: no sheet and no clipboard (or the clipboard refuses): the address is shown as selectable text', async () => {
+  for (const nav of [undefined, {}, { clipboard: { writeText: () => Promise.reject(new Error('denied')) } },
+    { clipboard: { writeText: () => { throw new Error('denied'); } } }]) {
+    const { card, b } = actedPage(nav);
+    fire(b, 'click');
+    await tick();
+    await tick();
+    const msg = shareMsg(card);
+    assert.strictEqual(msg.textContent, STR['share.copy-failed']);
+    assert.strictEqual(msg.getAttribute('data-state'), 'copy-failed');
+    const link = shareLink(card);
+    assert.strictEqual(link.hidden, false);
+    assert.strictEqual(link.tagName, 'P');
+    assert.strictEqual(link.textContent, SHARE);
+    // a second tap redraws the same lines, never a second copy
+    fire(b, 'click');
+    await tick();
+    await tick();
+    assert.strictEqual(cls(card, 'digest-share-link').length, 1);
+    assert.strictEqual(shareLink(card).textContent, SHARE);
+  }
 });
 
 // --- source rules -----------------------------------------------------------------------------------------------------
