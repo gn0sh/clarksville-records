@@ -296,9 +296,12 @@ promise of coverage for any number of requests, and no dates.
   requested by email or tapped "just count me" for that body (in this browser session). Before that it is not in the page.
 - AC13.2 Tapping it opens the device share sheet (Web Share API) where the browser has one, otherwise copies the link
   to the clipboard and shows the fixed line "Link copied." Both paths work with no account and no cookie.
-- AC13.3 The shared link is the plain Digest address (`daylightdigest.org`) only: no query string, tracking
-  parameter, body ID or person ID (check the shared URL and the network log). The share text is one fixed label with
-  no promise and no date. Share taps are not counted or logged anywhere.
+- AC13.3 The shared link is the plain Digest address from `national.share_url` only (today
+  `https://daylight.gnoshcodes.com/digest/`; `https://daylightdigest.org/` once its forwarding passes the 13.9 checks,
+  task O-US13): no query string, tracking parameter, body ID or person ID (check the shared URL and the network log).
+  The share text is one fixed label (`share.text`) with no promise and no date; it fills in only the body's public
+  Census name from the card, which the person chose to share (manager decision 2026-12-02; `share.text-plain` is the
+  fallback when no name is available). Share taps are not counted or logged anywhere.
 - AC13.4 The What we cover page has a "Most requested" list: governments ordered by confirmed email requests, highest
   first, ties by state then name (the one allowed ordering by request count; see Non-goals). Each row shows the
   government, its status and the count as a number.

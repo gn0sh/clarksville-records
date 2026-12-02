@@ -870,3 +870,119 @@ Checked against spec v2.1 (request by email as the main path; weekly email and f
 **Recommend:** a small Focus Group (3 personas: the skeptic, the large-text retiree, the unincorporated parent) on
 the entry page copy, the Not covered yet card with its confirmation, and one real coming-up page, before M1 goes
 live. Record results as hypotheses.
+## US13 addendum: Most requested, Added because you asked, share text, disclosure (ux-designer, 2026-12-02)
+
+Satisfies AC13.4, 13.5, 13.7 and 13.9 (page copy and states), AC13.1 to 13.3 (share wording), AC13.10 (neutral rows) and
+security finding `us13-counts/disclosure-copy`. Builder behaviour is architecture 13.6 and 13.8; this section adds
+only words and layout. Voice as the rest of the Digest: plain, short, honest, no promise, no date promised, no count
+promised. A count is called interest, never people, never verified (AC13.7).
+
+### A1. What we cover: page order (wireframe in words)
+Top to bottom, one column, the existing ruled-list style. New parts are marked NEW.
+1. `h1` What we cover; the count sentence; the share-estimate sentence when it exists (unchanged).
+2. One line on how a government is added; link "Find the governments for your address" (unchanged).
+3. `h2` Covered: state `h3` groups, rows as today (unchanged).
+4. NEW `h2` Most requested. Under it, in this order: one plain line saying what the list is; the AC13.7 note; "Counts as of {date}."; then the list or an empty line. The note and date sit above the list so nobody reads a count without them.
+5. NEW `h2` Added because you asked. One line, then the list or "None yet."
+6. `h2` Can't cover (unchanged).
+7. Closing line (unchanged).
+
+Why this order: Covered is the answer to "do you have my place". Most requested and Added because you asked are
+both about asking, so they sit together, with the list of what was opened after asking last of the three so the
+section ends on something concrete. Can't cover stays after them so a "Can't cover" row in Most requested can be
+read next to its reason.
+
+Most requested row (every government, same four fields, no bars, no icons, no bold on the count, no rank number shown):
+```
+Salem city, Oregon                (name; a link to its coming-up page only if Covered)
+Oregon . Not covered yet          (state . status, same words as the lookup cards)
+7 requests
+```
+Added because you asked row: name, state . slot, then "Opened February 2027". No count, no day.
+
+Mobile (360px): both lists are one column of ruled rows, each row three short lines as above, count on its own line
+(never a right-aligned number, so large text cannot push it off screen). Heading, line, note and date are full-width
+paragraphs; nothing scrolls sideways, nothing is a table or a chart. Desktop: same, in the page's reading column.
+
+### A2. Labels (exact YAML to add under "What we cover" in `config/national/page-labels.yml`)
+All keys are new and unused. `{n}` is an integer of 5 or more (so there is no `-one` form); `{date}` and `{month}`
+are words filled by the builder ("9 December 2026", "February 2027", escaped).
+```yaml
+  # US13 (design addendum): Most requested and Added because you asked
+  covered.h-most: Most requested
+  covered.most-what: Governments with 5 or more confirmed email requests, most first. A count shows interest, nothing more.
+  covered.most-note: A spot on this list is not a promise. Some places we can't read, and we promise no dates.
+  covered.most-asof: "Counts as of {date}."
+  covered.most-row-count: "{n} requests"
+  covered.most-none-file: Counts are not available yet.
+  covered.most-none: No government has 5 or more requests yet.
+  covered.h-added: Added because you asked
+  covered.added-what: Governments we opened after people asked for them.
+  covered.added-opened: "Opened {month}"
+  covered.added-none: None yet.
+```
+Row status words reuse `lookup.status-covered`, `lookup.status-not-yet`, `lookup.status-cant`; the slot reuses the
+existing slot labels. The AC13.7 sentence is the spec's wording word for word.
+
+### A3. State table
+| State | Shows | Not shown |
+|---|---|---|
+| Counts file read, 1 or more reviewed rows at 5+ | `covered.h-most`, `covered.most-what`, `covered.most-note`, `covered.most-asof`, the rows | any count under 5; unreviewed ids (AC13.5) |
+| File read, no reviewed row at 5+ | heading, `covered.most-what`, note, as-of, then `covered.most-none` | any row or zero |
+| No file, refused or unreadable | heading, then `covered.most-none-file` only | note, as-of, rows, any zero (13.8) |
+| File read but old (over 14 days) | as the first row, the old date printed as is | a "stale" warning (honest by date alone) |
+| Added list has 1 or more rows | `covered.h-added`, `covered.added-what`, rows newest month first | counts, days, promises |
+| Added list empty | heading, `covered.added-what`, `covered.added-none` | an empty list element |
+| "Just count me" taps | nowhere on this page (AC13.6) | |
+Static page: no loading, error or disabled state; no script is needed for any of it.
+
+### A4. Share text (AC13.1 to 13.3)
+The button, copied line and failure line may already be in flight from the frontend engineer; their keys win if
+they differ only in wording, and the manager picks one set. Proposed final wording:
+```yaml
+  share.button: Tell your neighbors
+  share.title: Daylight Digest
+  share.text: I asked Daylight Digest to add {name}. It lays out what local governments have coming up, from their own agendas. You can ask for yours too.
+  share.text-plain: I asked Daylight Digest to add my local government. It lays out what local governments have coming up, from their own agendas. You can ask for yours too.
+  share.copied: Link copied.
+  share.copy-failed: We couldn't copy the link.
+```
+No promise, no date, no count, no "will". The link is the plain Digest address only (AC13.3).
+**Spec note:** AC13.3 says "one fixed label". `share.text` puts the government's public name in the text the
+person chose to share; that is not an ID and does not leave the device unless the person shares it, but it does tell
+the recipient roughly where the sender lives. **Recommended: ship `share.text-plain` (matches the AC as written) and
+adopt `share.text` only if the PM amends AC13.3 to allow the body name.** If `share.text` is adopted the name is the
+card's own name and the builder escapes it.
+
+### A5. Disclosure copy (finding `us13-counts/disclosure-copy`)
+Say it where the request is made and where the how-it-works detail lives. New keys, so the reviewed `form.privacy-1`
+and `how.requests-2` stay as approved. Add `form.counts` right after `form.privacy-2` in the form, and `how.requests-3`
+right after `how.requests-2`.
+```yaml
+  form.counts: Once 5 or more people have confirmed a request for a government, its name and the number of requests are shown to everyone on [What we cover]. Smaller numbers are never shown. No email address ever is.
+  how.requests-3: "Once a government has 5 or more confirmed requests, its name and its number of requests are shown for everyone on [What we cover]. Smaller numbers are never shown, and no email address ever is. The counts are updated from time to time and the page says their date. Requests are not checked, so a count shows interest and nothing more. Taps on \"No email? Just count me\" are not part of it."
+```
+`[What we cover]` is the label's one link (same `[text]` rule as the other labels). In the form, "5 or more people" reads
+as the plain threshold; the page itself never calls requesters verified or real (AC13.7), which `how.requests-3`
+backs with "not checked". The wording does not say who sees a small place's count; it says smaller numbers are
+never shown, which is the rule (AC13.5).
+Note for the writer and QA: the accepted membership-oracle risk (architecture 13.13) is not described to the public
+here; if the PM wants it disclosed, add a sentence to `how.requests-3`, not the form.
+
+### A6. Accessibility
+- Order for keyboard and screen readers follows the page order above. Both lists are `ul` with no visible numbers (the order is by count, said in `covered.most-what`, so no rank number is needed or shown).
+- Each row reads as one thing: "Salem city, Oregon. Oregon. Not covered yet. 7 requests." Government names that are links keep the "coming up" accessible name already used.
+- `{date}` and `{month}` go in `<time datetime>` with the words as text. Empty-state lines are plain paragraphs, not live regions (static page).
+- No colour or icon carries meaning; status is a word. Contrast and 24px targets are the existing ones.
+
+### A7. Neutrality check (AC13.10)
+Nothing here names an official, a vote, a race or a win. Rows have the same fields for every government. No
+chart, no bar, no ranking word ("top", "leading", "winning"). "Most requested" is the spec's heading and the one
+allowed ordering by request count.
+
+### A8. Proposed spec changes
+- AC13.3: allow the government's public name in the share text (A4), or keep the fixed label. Recommended: keep fixed.
+- None other.
+
+**Recommend:** a small Focus Group (3 personas: the skeptic, the large-text retiree, the unincorporated parent) on
+`covered.most-what` plus the note, `form.counts` and `share.text-plain`. Record results as hypotheses.
