@@ -149,10 +149,17 @@ git cherry-pick 3c33e7f672d0cb0d1a336ca80657a2197e346ef3
 If the cherry-pick conflicts, stop: the rollback needs a real review. Then three checks, each with exact output:
 - a. `git diff --name-only <switch-on squash sha> HEAD` prints exactly `config/site.yml` and
   `tests/test_national_pages.py`.
-- b. `git diff 6ebb87f7d5b46b2bd334cbe7346ac7c0d5a37527 HEAD -- config/site.yml tests/test_national_pages.py`
-  prints nothing: the two files are the reviewed rollback's.
-- c. `git diff 129b1f9690dbbd62bb4987d26f8926122059f194 <switch-on squash sha> -- config/site.yml
-  tests/test_national_pages.py` prints nothing: `main` didn't change them on its own way in.
+- b. The re-cut changes exactly the lines the reviewed rollback changes. This prints nothing:
+  ```
+  diff <(git diff <switch-on squash sha> HEAD | grep '^[+-]' | grep -v '^+++\|^---') \
+       <(git show 3c33e7f672d0cb0d1a336ca80657a2197e346ef3 | grep '^[+-]' | grep -v '^+++\|^---')
+  ```
+- c. `git diff <switch-on squash sha> HEAD -- config/site.yml` changes only the `national:` line and the comment
+  just above it (read it; check b already pins their text).
+- Why b and c changed (Dec 1 2026, security info finding rollback-recut/runbook-check-bc-wording): the old checks
+  compared whole files with the reviewed rollback's, so they print `main`'s later edits elsewhere in
+  `config/site.yml` (the morning_note block, #98) and can never pass once `main` moves. The changed-lines form
+  printed nothing for 6ad69b31..4a09fc24 (PR #111).
 
 Any check that fails stops the step, and the rollback needs a real review. When all pass, the team pushes the
 branch, opens a new switch-off PR (closing #103 unmerged), and posts the three commands and their output as a comment on it (the

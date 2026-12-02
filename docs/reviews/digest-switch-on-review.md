@@ -109,4 +109,19 @@ Verdicts: prep OK WITH LOWS; flip OK WITH LOWS; rollback BLOCKED (H1). Release: 
   switch-on/escalation-clock). Fixed in 10c23e3 (merge only 14:00-03:30 UTC, outside the 00:00-08:00 CT arm
   window; step 5's rebuild-only run at once). Re-review APPROVE with one low (switch-on/rebuild-queue), fixed in
   1c173af (window ends 03:30 UTC; re-dispatch a cancelled rebuild). Final delta: APPROVE, nothing open.
-- Full suite at this commit: recorded in the thread ledger and the ask (a later commit would move the head).
+- Full suites (manager, no xdist): #109 at 68122d0: 9625 passed, 604 skipped, 0 errors (1:07:10). #102 at d9fd16a,
+  REQUIRE_BROWSER=1: 9625 passed, 604 skipped, 0 errors (1:07:56). Recorded here after the merge, since a commit
+  before it would have moved the reviewed heads.
+
+## Switch-on and rollback re-cut (Dec 1 2026)
+- Brian typed "OK merge #109 68122d0 and switch on the Digest #102 d9fd16a" (5:10 PM CT). Merged via
+  merge-reviewed.ps1 on the big PC: #109 squash 23001ac2 (rule suite 5498504520 bypass), #102 squash 6ad69b31
+  (rule suite 5498506586 bypass). Rebuild run 46767461815 (collect=false): deploy green, site checks PASS digest/*.
+- Step 6 (PC part): /digest/ 200 with the address form, front-page Digest line present, / 200. The lookup in a
+  real browser waits on Brian's iPhone check.
+- Step 4a: claude/digest-switch-off-recut 4a09fc24 = 3c33e7f6 cherry-picked clean onto 6ad69b31 (PR #111; #103
+  closed unmerged). Check a PASS. Checks b and c as then worded could not print nothing, because main had edited
+  config/site.yml's morning_note block since the reviewed rollback; so the re-cut got a real review instead
+  (docs/reviews/digest-switch-off-recut-review.md on that branch: code APPROVE, security APPROVE with follow-ups).
+  The changed-lines form of the check (runbook step 4a, now) prints nothing for 6ad69b31..4a09fc24.
+- Full suite at a951e61 (PR #111 head), REQUIRE_BROWSER=1: 9624 passed, 605 skipped, 0 errors (1:00:21).
