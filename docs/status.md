@@ -16,7 +16,7 @@
   on rollback also `gh workflow disable national-update.yml` (security L1).
 - Waiting on Brian: iPhone Safari lookup check (works/broken). Default: stays live. Runbook step 7 (daylightdigest.org
   forwarding) waits for "works".
-- Uptime: /digest/ added to gn0sh/gnosh-uptime (PR #45). Better Stack: not added (needs Brian's account; not asked).
+- Uptime: /digest/ added to gn0sh/gnosh-uptime (PR #45). Better Stack already watches the same host (daylight.gnoshcodes.com), so no new Better Stack monitor (it would need Brian's account).
 - Ledger of every run: /mnt/project-files/daylight-expansion/national-status.md (project files).
 
 ## Waiting on the CEO
