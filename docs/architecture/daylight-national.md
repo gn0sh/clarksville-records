@@ -1589,7 +1589,8 @@ fallback; c and d are rejected.
   expression. It runs the module the note job's way (us13-counts/invocation-path; interface as built in 13.4):
   `python -I -S -X pycache_prefix=<new empty folder> -c 'import sys; sys.path.insert(0, sys.argv[1]); from
   tools.national.request_counts import main; sys.exit(main(sys.argv[2:]))' <checkout root> --out <dir>
-  [--previous <N's file>]`, with `COUNTS_ACCEPT_DROP: ${{ inputs.counts_accept_drop }}` in the step's `env:`.
+  (--previous <N's file> | --no-previous)`: `--no-previous` only when `N` holds no `data/national/requests.json`
+  (us13-counts/zero-out-guard; a test pins that every launch passes exactly one), with `COUNTS_ACCEPT_DROP: ${{ inputs.counts_accept_drop }}` in the step's `env:`.
 - Upload: artifact `request-counts` with only `requests.json`, `retention-days: 1`, and only on exit 0.
 
 ### 13.4 `tools/national/request_counts.py` (backend-engineer; contract)
@@ -1600,29 +1601,36 @@ import). In order:
    `site_timezone` by a test) is in `[00:00, 10:00)`, the note's arm window through `latest_send`, so the read never
    shares Buttondown's 600/minute limit with a send (bounds pinned to `morning_note` by a test).
 0. **Key-scope check (us13-counts/key-scope-unenforced):** before reading any subscriber, `GET /v1/newsletters` must
-   answer 403 (the scoped key is refused there); any other answer exits 2 "key too broad" with nothing else read.
+   answer 403 (the scoped key is refused there); a 5xx there exits 5 (an outage, not a scope); any other answer
+   exits 2 "key too broad"; either way nothing else is read.
 2. Read every regular subscriber (`type == "regular"`) by id through the adapter (addresses dropped at its
-   boundary, as today). Pacing: a new constructor argument `min_interval` (default unchanged), 0.5 s here: at most
+   boundary, as today). The site-time guard is checked again before each read by id (us13-counts/note-window):
+   reaching `00:00` mid-read exits 4 with nothing written. Pacing: a new constructor argument `min_interval` (default unchanged), 0.5 s here: at most
    2 requests a second, leaving 480/minute for anything else on the account.
 3. Per subscriber, the set of `req-<id>` ids that match the id regex **and** the layer's exact GEOID length (a stdlib
    copy of `national_guards.id_layer`'s rule; a test keeps them equal). Any other `req-` tag is only counted as
-   "ignored" (a number). **Tag cap (us13-counts/tag-stuffing):** a subscriber with more than 20 valid `req-` ids is
-   counted as ignored for all of them; more than 5,000 distinct ids in total exits 3 (held), nothing written. The
+   "ignored" (a number). **Tag cap (us13-counts/tag-stuffing):** a subscriber whose valid `req-` ids name more than
+   20 distinct governments (an `also` id is its entry's government in the report) is counted as ignored for all of
+   them; more than 5,000 distinct ids in total exits 3 (held), nothing written. The
    previous file is read with the builder's rules (13.12 q4): invalid exits 3. One count per subscriber per id (AC5.5). No directory lookup in this job (YAML would need
    PyYAML in the key job); aliases are merged at build time (13.6).
 4. **Floor before anything is written:** keep only ids with `n >= 5` (`FLOOR`, pinned to the builder's by a test).
 5. **Zero-out guard:** if the previous file holds at least one id and the new set is empty, or the new sum is under
    half the previous sum, write nothing and exit 3 ("held: drop"), unless the dispatch input `counts_accept_drop` is
    true (gn0sh only). Last counts and their date stay.
-6. Write `requests.json` (13.5). Print only `request counts: <k> governments at 5 or more; taken <date>; ignored req-
-   tags: <n>`, one `new <id> <n>` line per id absent from the previous file, and one `jump <id> <prev> -> <n>` line per
+6. Write `requests.json` (13.5). Print only `request counts: <k> governments at 5 or more; taken <date>` (no ignored
+   count: the job's log is public, us13-counts/membership-oracle, 13.13; Brian's `request_report.py` prints it), one `new <id> <n>` line per id absent from the previous file, and one `jump <id> <prev> -> <n>` line per
    id that rose by at least `max(5, prev)`. Every id and count printed is at or above the floor (the public file's
    values) and passed validation (us13-counts/log-injection: nothing unvalidated is ever printed; one catch-all with
    fixed text and no traceback; the workflow step wraps output in `::stop-commands::` and takes inputs through `env:`).
-- **Interface as built (B-US13-1, 2026-12-02).** `main(argv, env, opener, *, now=None, sleep=None)`; `now`
-  and `sleep` are for tests. Arguments: `--out DIR` (required; an existing folder, `DIR/requests.json` is
-  created on exit 0 only and never overwritten) and `--previous FILE` (give it only when `N` holds the file; a
-  given path that is missing, a link or not a regular file exits 3, like an invalid file). Environment:
+- **Interface as built (B-US13-1, 2026-12-02; code review fixes the same day).** `main(argv, env, opener, *,
+  now=None, sleep=None, clock=None)`; `now` (a fixed time), `clock` (a callable, read at the start and before each
+  read by id) and `sleep` are for tests. Arguments: `--out DIR` (required; an existing folder, `DIR/requests.json`
+  is created on exit 0 only and never overwritten: written to a temporary file in the same folder, linked into place
+  with `os.link`, the temporary file removed; on any failure neither is left behind) and exactly one of
+  `--previous FILE` (when `N` holds the file; a given path that is missing, a link or not a regular file exits 3,
+  like an invalid file) or `--no-previous` (when `N` holds none); neither or both exits 1
+  (us13-counts/zero-out-guard). `--help` prints the usage and exits 1 (exit 0 always means a written file). Environment:
   `BUTTONDOWN_API_KEY`; `COUNTS_ACCEPT_DROP` exactly `true` accepts a held drop, `false` or empty does not,
   anything else exits 1. Bad arguments exit 1 (never argparse's 2). Errors and holds are one fixed line on
   stderr; the summary, `drop accepted (counts_accept_drop)`, `new` and `jump` lines are on stdout, exit 0 only.
@@ -1630,7 +1638,8 @@ import). In order:
   builder reads it with `counting.parse_requests`, the rule the previous file is held to.
   `python -I -S -c "import tools.national.request_counts"` needs the root on `sys.path` (`-I` drops the current
   folder), as in the launch line above; the test runs it that way.
-- Exit codes: 0 written; 2 key missing or refused; 3 held; 4 note window; 5 Buttondown error, 429 beyond the
+- Exit codes: 0 written; 2 key missing, refused or too broad; 3 held; 4 note window; 5 Buttondown error (a 5xx at
+  `/newsletters` included), 429 beyond the
   adapter's three waits, or more than `MAX_SUBSCRIBERS`; 1 anything else. Fixed error text (the adapter's method,
   path template and status class), never a body, id or address.
 - **API pacing:** listing pages plus one GET per confirmed subscriber: about 100 requests, under a minute, at the free
@@ -1738,7 +1747,8 @@ Picked:
    (`docs/platform-facts.md:305-306`), so a count is requests received from regular subscribers, not confirmed
    requests. See 13.13 (membership oracle, accepted risk).
 5. Finding 11's Buttondown firewall check stays open (Q2), unchanged here.
-6. **Tag-stuffing cap** (13.4 step 3): a subscriber with more than 20 valid `req-` ids counts for none of them.
+6. **Tag-stuffing cap** (13.4 step 3): a subscriber whose valid `req-` ids name more than 20 distinct governments
+   counts for none of them.
 Rejected: a per-day cap on displayed growth (the shown number would stop being the count: against AC13.4 and the
 honesty rules); a per-subscriber tag cap (AC5.5 allows any number, and it does not stop many mailboxes naming one
 place); hiding counts above a ceiling (same honesty problem).
@@ -1781,4 +1791,6 @@ accepted risk in ADR 0016. **Pre-ship check** (task V-US13): verify whether the 
 differently for an existing and a new address (`docs/platform-facts.md:305-306` says an existing address sees
 "successfully subscribed" with no confirmation email, which suggests it does not distinguish them) and record the
 result in `docs/platform-facts.md`. If the form already distinguishes them, the count oracle adds little; if not, the
-accepted risk stands as written.
+accepted risk stands as written. **Log (code review 2026-12-02):** the counts job's public log no longer prints the
+exact number of ignored `req-` tags (a probe with an invalid id would have moved it by exactly one at the next
+refresh); it is printed only by Brian's `request_report.py` on his PC (13.4 step 6).
