@@ -251,13 +251,15 @@ already in progress separately in `site/static/national.js`.
 | R-US13 Batched deploy | devops-engineer | Q-US13 | no | **yes: deploy (hard stop 1)** |
 | V-US13 Pre-ship check, widened 2026-12-02 (`us13-counts/membership-oracle` M1 b, `us13-counts/key-scope-unenforced` L1): with Brian's own test addresses on the live form, (1) does a `req-` tag land on an **existing** confirmed subscriber (read it on Brian's PC with `request_report.py` or `tag_probe.py --dry-run`, then remove the test tag); (2) does the form answer differently (status, redirect target, page text, email) for an existing and a new address; (3) in Buttondown Settings -> API -> Keys, list the categories and confirm the counts key is Subscribers: Read and every other category None, and whether Emails is its own category. (4) after (1), is that subscriber's `type` still `regular` (architecture 13.13 V-US13 addition). Record all four in `docs/platform-facts.md`, apply the 13.13 decision rule, note the result in ADR 0016 | qa-engineer (writes the steps), Brian (does them) | none | yes | **yes: rides ask 4** (test addresses only) |
 | B-US13-5 I-counts fix (architecture 13.14; security M1 fix a, L1, L3): reviewed-only file and logs, strict `requested.yml` id reader, `/emails` 403, build log without the waiting number, `load_requested` parity and alias refusal, `request_report.py` "waiting for review" mark, copy rewording | backend-engineer (opus/high: data integrity, a family on its third hit) | none (B-US13-1..4 merged on the branch) | yes (with D-US13-2) | no |
-| D-US13-2 protect-main allowlist for `daily-update.yml` (security L2) and the counts launch's `--requested` argument | devops-engineer | B-US13-5 interface (`--requested`) | yes (with B-US13-5) | no |
+| D-US13-2 protect-main allowlist for `daily-update.yml` (security L2; *allowlist superseded by D-US13-3*) and the counts launch's `--requested` argument | devops-engineer | B-US13-5 interface (`--requested`) | yes (with B-US13-5) | no |
 | B-US13-6 I-counts part B (architecture 13.13 P4/P5, 13.14 part B; security delta cap-decrement Medium and 5000-hold Low, option a): the job counts each regular subscriber once per reviewed id with no cap (`counting.count_reviewed`); the 5,000 check moves to `requested.yml` rows (exit 1 before any request); the cap stays in `request_report.py` only | backend-engineer (opus/high: data integrity, family `us13-counts/membership-oracle` past the loop rule) | B-US13-5 merged | yes (with V-US13) | no |
+| D-US13-3 I-secret-reach (architecture 13.15, ADR 0017; security D-US13-2 F1-F4, plus S3): pin `daily-update.yml`'s blob sha in both `protect-main` twins; remove the daily allowlist scanner outputs; new `tests/test_secret_reach.py` checks both workflow files with PyYAML under byte and token rules | devops-engineer (opus/high: security, family `us13-counts/secret-reach` past the loop rule) | D-US13-2 merged | yes (with B-US13-6) | no |
 | O-US13 Switch `national.share_url` to `https://daylightdigest.org/` after the 13.9 checks pass; add the domain to `gnosh-uptime` | devops-engineer | Brian's forwarding step | yes | no (his step 7 is already in the switch-on runbook) |
 
 Suggested order: SEC-US13 and U-US13 and B-US13-3 at once -> B-US13-1 and F-US13-1 -> B-US13-2, B-US13-4 and D-US13 in
 parallel -> S-US13 -> **B-US13-5 and D-US13-2 in parallel -> security delta re-review of both (fresh for D-US13-2:
-CI and protect-main)** -> B-US13-6 -> delta security re-review of B-US13-6 -> ask 4 (with V-US13) -> Q-US13 -> R-US13. Ask 4 (the key) waits for B-US13-5 to merge, so
+CI and protect-main)** -> B-US13-6 and D-US13-3 in parallel -> delta security re-review of B-US13-6 and fresh security
+review of D-US13-3 (protect-main, a secret's reach) -> ask 4 (with V-US13) -> Q-US13 -> R-US13. Ask 4 (the key) waits for B-US13-5 to merge, so
 no counts file is ever written by pre-fix code (I-counts row 9).
 - **B-US13-5** Done when (tests, each named for its key):
   - `us13-counts/membership-oracle`: a fake opener with ids A (row, 6), B (no row, 9), C (row, 3): the written file
@@ -307,6 +309,50 @@ no counts file is ever written by pre-fix code (I-counts row 9).
   allowed name is NOT OK; each of these is a NOT OK test (`${{ format(...) }}`, `"morn\x69ng-note"`, a third
   environment, a third secret); the counts launch in `national-update.yml` must pass `--requested
   "$ROOT/config/national/requested.yml"` (NOT OK test without it); pins move in the same PR.
+- **D-US13-3** Done when (architecture 13.15 and its consumer table; ADR 0017; tests named for their keys; owner
+  devops-engineer, both twins in one PR, run in its own worktree):
+  - **Pin, both twins** (`us13-counts/secret-reach`): `scripts/protect-main.sh` holds `daily_blob=<40 hex>` and
+    `.ps1` holds `$dailyBlob = '<40 hex>'`, each once, read with the same call and messages as the national pin
+    (`gh api ".../daily-update.yml?ref=$wref" --jq .sha`; `.ps1` `Lines ... '.sha'`), in both modes and with
+    `--main`. A test keeps both equal to `git hash-object .github/workflows/daily-update.yml` and to `_blob` of the
+    file (as `test_the_national_pin_is_this_checkouts_file_in_both_twins`). NOT OK text: "main's daily-update.yml is
+    not the reviewed one (blob X, reviewed Y): a changed daily-update.yml needs its pin moved in a reviewed PR
+    (architecture 13.15, ADR 0017); if main has not changed, pull main and run this again". A refused or empty `.sha`
+    read is NOT OK.
+  - **Stub tests, NOT OK with the pin message** (main serves each file; the stub answers its true `.sha`):
+    `docs/reviews/repro-d-us13-2/evil2.yml` (F1: the lone CR is in this file, not `evil1.yml` as the review text
+    says) and `evil1.yml` (F2 dash-block and F3 case); and the real file with exactly one change each: a lone CR in a
+    `run: |` line (F1), U+0085, U+2028, U+2029, a leading BOM, `      - run: |` followed by a step `env:` holding
+    `"${{ \x73ecrets.OTHER }}"` (F2), `${{ SECRETS.OTHER }}` and `environment: Request-Counts` (F3), a job-level
+    `uses: ./.github/workflows/national-update.yml` (S3). The real file is OK.
+  - **Scanner removal** (both twins): `denv`, `dsec`, `esc` and `rc` are gone from `wf_awk` and `WfShape`, with their
+    four NOT OK lines and the "environments ... secrets ... backslashes" echo; a test asserts each string is absent
+    from both scripts. The test groups at `tests/test_protect_main.py:1280-1326` and `:1328-1457` are replaced by
+    the pin cases above. The workflow group (`:1145-1278`) serves the real `daily-update.yml` on every OK path; its
+    synthetic-shape cases expect their own shape line plus the pin NOT OK. National checks, `sec`, `envs` and `juses`
+    are unchanged.
+  - **`tests/test_secret_reach.py` (new; the property, on both checkout files):** one function
+    `problems(data: bytes, kind: "daily"|"national") -> list[str]`, empty on the real `daily-update.yml` and
+    `national-update.yml`. It FAILs, each as its own named test case: any byte outside 0x20-0x7E and LF (lone CR,
+    CRLF, tab, U+0085, U+2028, U+2029, BOM, any byte >= 0x80; F1, F4); any anchor, alias, tag, merge key `<<`,
+    directive or second document (`yaml.scan` tokens); a key twice in one mapping (a loader that refuses duplicates;
+    PyYAML keeps the last silently); S1: an environment other than `github-pages` in `deploy` and `morning-note` in
+    `note` for daily, other than `request-counts` once in `counts` for national, in plain, mapping (`name:`), quoted,
+    escaped (`"request\x2dcounts"`), flow (`{name: ...}`) or expression (`${{ format('{0}-counts', 'request') }}`)
+    form; S2: `secrets` (any case) in any key or value except a whole value `${{ secrets.NAME }}` with NAME on the
+    file's list (`secrets: inherit`, `toJSON(secrets)`, `secrets['X']`, `${{ Secrets.Buttondown_Counts_Key }}`,
+    `${{ SECRETS.OTHER }}`, a top-level `env:` secret), and `request-counts` or `buttondown_counts_key` (any case)
+    anywhere else; S3: any job-level `uses:` (local and `owner/repo/...@sha`). Both repro files FAIL. Names are compared
+    after parsing, so escapes are already decoded.
+  - **Twins:** the `.ps1` runs every stub test above under `pwsh_twin` where `pwsh` is installed; where it is not, the
+    PR says "`.ps1` stub tests not run: no pwsh" with the skip count, and the static parity test (pin string, call,
+    messages present in both) runs anyway.
+  - Both script headers describe the daily pin and point to 13.15; `docs/ops/preflight.md` output pasted in the PR
+    (full `pytest -q tests/test_protect_main.py tests/test_secret_reach.py tests/test_workflow_lock.py` counts). Fresh
+    security review (touches `protect-main` and a secret's reach); L2 and F1-F4 close only on its approve.
+  - **Process note for every later `daily-update.yml` PR** (other threads): move both pins in the same PR; the pin test
+    and `test_secret_reach.py` must pass in its preflight. A diff touching `environment`, `secrets`, job-level `uses:`
+    or `permissions` also gets security-engineer.
 - **B-US13-1** Done when: a fake opener test shows only GETs (a PATCH or POST is refused before any request); counts
   one per subscriber per id; only `type == "regular"` counted; an id under 5 never appears in the file, the log or an
   exception; an empty or halved set exits 3 with nothing written unless `counts_accept_drop`; site times 00:00-09:59

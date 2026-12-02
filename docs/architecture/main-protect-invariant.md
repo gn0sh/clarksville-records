@@ -160,6 +160,14 @@ repository-level Actions secret (one there would reach any job of any workflow o
 file. Until Brian creates `request-counts` and its key (tasks, asks 4), `protect-main` reads that environment as NOT
 OK; that is expected and clears with his step c.
 
+**Amendment 2026-12-02 (b) (I-secret-reach, `docs/architecture/daylight-national.md` 13.15, ADR 0017, task
+D-US13-3).** `protect-main` also pins `daily-update.yml`'s blob sha, both twins, both modes, with the same read, compare
+and messages as the national pin. Its line-scanner allowlist for environments, secrets and backslashes (L2, D-US13-2)
+is removed: the security review of D-US13-2 bypassed it four ways (F1-F4). What holds instead: the pin on Brian's PC,
+plus `tests/test_secret_reach.py`, which reads both checkout files with PyYAML under byte and token rules and checks
+S1-S3 (including no job-level `uses:` in `daily-update.yml`, which this check never covered). Every PR that edits
+`daily-update.yml` moves the pin in both twins.
+
 ## Every consumer, and how it upholds the invariant
 | # | Consumer | How it upholds it |
 |---|---|---|

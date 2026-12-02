@@ -1748,6 +1748,8 @@ a `name` must be exactly what `clean_text` returns (no control or bidi character
   exactly job `counts`, and read exactly one secret, `BUTTONDOWN_COUNTS_KEY`, there; no other job may name an
   environment or read a secret. `request-counts` is checked like the other two environments (custom policy, exactly
   `main`, type branch). The blob-sha pin moves to the new file in the same PR.
+- `daily-update.yml` (I-secret-reach, 13.15, task D-US13-3): pinned by blob sha like `national-update.yml`; its
+  secret-reach property is checked in the test suite with a real YAML parser, not by `protect-main`'s line scanner.
 
 ### 13.8 Failure behaviour (counts are never zeroed)
 | Case | What happens |
@@ -1947,3 +1949,84 @@ after B-US13-6** (grep of tools/national, sitegen, qa, tests, workflows at 37ef3
 | 18 | Actions logs of both workflows | public | Hold only #8's and #14's lines. |
 | 19 | Team docs, threads, issues, `docs/status.md` | team record | May name an unreviewed id only as a row PR (#17); never a count under 5 or the ignored number. |
 | 20 | GoatCounter `count-<id>` events | separate "Just count me" tally | Never merged with request counts (`how.count-2`); outside this invariant. |
+
+### 13.15 Invariant I-secret-reach: only national-update.yml's counts job can reach the counts key (us13-counts/secret-reach)
+Stated before D-US13-3 (loop rule: the family was hit by the code security review, L2 in
+`docs/reviews/security-us13-implementation.md`, then by the D-US13-2 review, F1-F4 in
+`docs/reviews/security-us13-d2.md`). Scope: the workflow files on `main` (I-wf: exactly `daily-update.yml` and
+`national-update.yml`, `docs/architecture/main-protect-invariant.md`), read the way GitHub reads them.
+
+**I-secret-reach.** For each workflow file W on `main`, as GitHub's YAML parser and expression engine read it:
+- **S1 environments.** No job names the environment `request-counts` (in any spelling: any case, a YAML escape, a
+  quoted or flow form, an expression), except `national-update.yml` job `counts`, once, as plain
+  `environment: request-counts`. `daily-update.yml` names only `github-pages` (job `deploy`) and `morning-note` (job
+  `note`), exactly those spellings.
+- **S2 secrets.** The identifier `secrets` (any case, anywhere: a key such as `secrets: inherit`, `secrets.X`,
+  `secrets['X']`, `toJSON(secrets)`) appears only as a whole value of the exact form `${{ secrets.NAME }}`, NAME in
+  W's list: `daily-update.yml` `BUTTONDOWN_API_KEY` and `MORNING_NOTE_CANARY_IDS`; `national-update.yml`
+  `BUTTONDOWN_COUNTS_KEY`, once, in job `counts`. `BUTTONDOWN_COUNTS_KEY` and `request-counts` (any case) appear in
+  no other key or value of either file.
+- **S3 reusable workflows.** No job calls a reusable workflow (job-level `uses:`), in either file. New here, not in
+  L2 or F1-F4: a called workflow's job may name `environment: request-counts` and is then given the caller's
+  environment secrets (GitHub docs, "Reusing workflows": environment secrets are taken from the environment named in
+  the called job). `national-update.yml` already holds this (I-wf property 4); `daily-update.yml` was never checked
+  for it. Judgment from the docs, confidence medium-high; security-engineer confirms in D-US13-3's review.
+- **Fail closed on any reading the checker cannot make exactly as GitHub does.** The bytes are printable ASCII
+  (0x20-0x7E) and LF only: no CR at all, no tab, no byte at or above 0x80 (so no lone CR, U+0085, U+2028, U+2029 or
+  BOM, which YAML 1.1 and 1.2 parsers split differently, F1/F4). The document holds no anchor, alias, tag, merge key
+  `<<`, directive or second document, and no key twice in one mapping (parsers differ on each). Anything else is
+  FAIL, never "skip".
+
+Not in scope: triggers, permissions and the gate (I-wf, I-prov); the `morning-note` key's own reach (only
+`daily-update.yml` names that environment, as designed).
+
+**Pin it or parse it (decided: pin, and check the property in CI with a real parser).**
+- *Parse it (steelman).* `protect-main` checks the property on the live file on `main`, not on a copy someone
+  reviewed; no other thread has to touch `protect-main`. `daily-update.yml` changed 10 times since 2026-11-01
+  (morning note, clock, switch-on), owned by other threads; a pin adds two lines to each such PR and, if forgotten,
+  makes Brian's next `-Check` (and the `v1pp-probe` guard, ask 4 step c) say NOT OK. F1-F4's fixes are known and
+  small (byte allowlist, `bi = ind + 2`, case-insensitive match, `.ps1` splits on LF only).
+- *Pin it (steelman).* The awk and PowerShell scanners are two hand-written YAML subsets that must agree with each
+  other and with GitHub's parser; the family has been hit twice and the class is open-ended. Writing this section
+  found a third hole of a new kind (S3: `daily-update.yml`'s allowlist never looked at job-level `uses:`), and flow
+  maps, quoted keys (`"environment":`) and anchors are untested shapes. `national-update.yml` already relies on a pin
+  for exactly this reason (`main-protect/nat-shape-heuristic-bypass`), with tests that keep both twins' pin equal to
+  `git hash-object` of the checkout's file. A pin compare is one string compare, identical in both twins, and reads
+  no YAML on Brian's PC (which has PowerShell 5.1 and no Python we can rely on).
+- *Why pin wins.* The pin turns "main's file has the property" into two checks that are each exact: (1) on Brian's
+  PC, main's blob sha equals the pinned one (identity, both twins, no parsing); (2) in the test suite, the pinned
+  file, which the same test ties to the checkout's bytes, passes I-secret-reach under PyYAML (already a test
+  dependency) plus the byte and token rules above. A real YAML parser in CI replaces two hand parsers on the PC. The
+  coupling cost is loud, not silent: a PR that edits `daily-update.yml` without moving the pin fails its own preflight
+  (pin-equality test), and two such PRs conflict on the pin line, which forces the rebase we want. The cost of "parse
+  it", a third hit after merge with the key live, is worse than two extra lines per workflow PR.
+- *What happens to the scanners.* For `daily-update.yml` the allowlist outputs (`denv`, `dsec`, `esc`, `rc`) and their
+  four NOT OK lines are removed from both twins: a check with known bypasses that the docs call a guard is worse than
+  none. The I-prov shape checks (gate step, `push` needs `gate`, writes) stay as readable heuristics behind the pin,
+  as for `national-update.yml`. Their CR handling still differs between twins (F4), but no pinned file can hold a CR
+  (the byte rule), so the twins agree on every file that can pass.
+
+**Consumers** (at 09709d3; D-US13-3 changes the ones marked *):
+| Consumer | Where | Today | After D-US13-3 |
+|---|---|---|---|
+| `scripts/protect-main.sh` header* | :24-32 (daily, L2 text), :43-45 (pin text) | L2 allowlist described | Describes the daily pin and points here |
+| `protect-main.sh` `wf_awk`* | :361-412 (`esc` :368, `denv` :370-377, `dsec` :378-379, `rc` :384, END :405-412) | allowlist scanner | Those outputs removed; the rest unchanged (national uses `sec`, `envs`, `juses`) |
+| `protect-main.sh` daily block* | :413-451 (secret-reach :419-436) | `drc` and three allowlist NOT OK lines | Removed; shape checks stay |
+| `protect-main.sh` pins* | :494-500 | `nat_blob` only | Adds `daily_blob=<sha>` and its read/compare, same form and messages as the national pin |
+| `scripts/protect-main.ps1` header* | :34-42, :53-55 | as `.sh` | as `.sh` |
+| `protect-main.ps1` `WfShape`* | :448-516 (fields :451, `esc` :465, `denv` :467-475, `dsec` :478-481, `rc` :485, :511-513) | as `.sh` | as `.sh` |
+| `protect-main.ps1` daily block* | :517-556 (secret-reach :527-542; reader :518 is `gh api` captured as lines, F4) | as `.sh` | as `.sh` |
+| `protect-main.ps1` pins* | :606-620 | `$natBlob` only | Adds `$dailyBlob`, same form |
+| `tests/test_protect_main.py`* | :1145-1278 workflow group (POST_WF, PRE_WF, CRLF, this checkout's workflow, `.ps1` parity) | serve synthetic workflows and expect OK | OK paths serve the real `daily-update.yml`; synthetic-shape tests expect their shape line and the pin NOT OK |
+| `tests/test_protect_main.py`* | :1280-1326 request-counts group, :1328-1457 L2 allowlist group | text and allowlist cases | Replaced by pin NOT OK cases (each hostile file, F1-F4 repros) and the new CI test file |
+| `tests/test_protect_main.py`* | :1836-1891 national pin group | national only | Same tests for the daily pin; the stub already answers `.sha` truthfully (`_blob`) |
+| New `tests/test_secret_reach.py`* | none | none | I-secret-reach on both checkout files under PyYAML plus byte and token rules; fixtures for each hostile shape |
+| `tests/test_workflow_lock.py` | :48 counts-key lock, CI lock of the branch file | unchanged | unchanged |
+| `scripts/v1pp-probe.{sh,ps1}` step 0 | `.sh`:98-99 | runs `protect-main --check` | Unchanged code; NOT OK if Brian's checkout is behind `main` (message says to pull) |
+| `scripts/cutover-data-off-main.{sh,ps1}` steps 4-5 | `.sh`:198-199, :810-851 | `--pre-cutover`, then `--check --main` | Unchanged code. The cutover is merged (8d69778) and will not re-run; a re-run would need a pin move first. Rollback does not call `protect-main`; after a rollback `-Check` says NOT OK on the daily pin until a reviewed PR moves it (fail closed, intended) |
+| `docs/ops/morning-note.md` 4 item 6/6a (:453, :474) | runbook | "prints OK" | Unchanged text; the pin message itself names the fix |
+| `docs/tasks/daylight-national.md` ask 4 step c | Brian's `-Check` | "should print OK" | Unchanged; D-US13-3 merges before ask 4 |
+| `docs/architecture/main-protect-invariant.md` I-wf | :113-163 | national pinned | Amendment 2026-12-02 (b): both files pinned |
+| **The `daily-update.yml` change process** (other threads: Clarksville daily, morning note, clock) | every PR that edits the file | edit the workflow only | Same PR moves `daily_blob` (`.sh`) and `$dailyBlob` (`.ps1`) to `git hash-object .github/workflows/daily-update.yml`; preflight shows the pin and `test_secret_reach.py` passing. Code review checks the pin move; a diff that touches `environment`, `secrets`, job-level `uses:` or `permissions` also gets security-engineer (playbook: CI diffs touching secrets) |
+
+Decision record: ADR 0017. Task: D-US13-3 (`docs/tasks/daylight-national.md`).
