@@ -52,6 +52,8 @@
 | 2026-12-02 | code-reviewer | opus/high | delta at 75accd1 | approve (all us13-counts/* closed) |
 | 2026-12-02 | backend-engineer | opus/high | B-US13-4 page lists | done (34a4afe..aa01d41; 49 new tests, real-data build PASS); missed browser regression from 603f029 |
 | 2026-12-02 | technical-writer | sonnet/medium | opening playbook docs/ops/national-opening-playbook.md | done (dde690d; only Legistar has an adapter; 3 unverified steps) |
+| 2026-12-02 | devops-engineer | opus/high | D-US13-2 L2 allowlist + --requested check | done (db6623f; 518 + 683 passed; .ps1 text-only) |
+| 2026-12-02 | backend-engineer | opus/high | B-US13-5 oracle fix (a) + L1 + L3 | running |
 | 2026-12-02 | software-architect | opus/high | us13-counts invariant + consumers (loop rule), 13.13 rewrite | done (5dcd151; I-counts 13.14, 20 consumers; B-US13-5, D-US13-2; residual open pending V-US13) |
 | 2026-12-02 | code-reviewer | opus/high | D-US13 delta at 2d121cb | approve |
 | 2026-12-02 | security-engineer | opus/high | S-US13 fresh code review at 58c9180 | OK with follow-ups (M1 us13-counts/membership-oracle medium; L1-L3 low) |
