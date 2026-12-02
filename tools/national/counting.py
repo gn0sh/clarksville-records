@@ -1,21 +1,30 @@
-"""Counting "Request it" tags, shared by the weekly counts job (`request_counts.py`) and Brian's report
-(`request_report.py`); and the one reader and writer of `data/national/requests.json` (architecture
-daylight-national 13.4 and 13.5, ADR 0016; security review docs/reviews/security-us13-request-counts-design.md).
+"""Counting "Request it" tags, for the weekly counts job (`request_counts.py`: `count_reviewed`) and for Brian's report
+(`request_report.py`: `tally`); and the one reader and writer of `data/national/requests.json` (architecture
+daylight-national 13.4, 13.5 and 13.14, ADR 0016; security reviews docs/reviews/security-us13-request-counts-design.md
+and docs/reviews/security-us13-b5-delta.md).
 
 Standard library only, and no `sitegen` import: the counts job runs under `python -I -S` and installs nothing.
 The id rule is a copy of `sitegen.national_guards.id_layer`'s (a test keeps the two equal). The builder
 (`sitegen/national_pages.py` `read_requests`, B-US13-4) reads the file with `parse_requests` and the counts job
 validates the previous file with it too (13.12 q4), so the two cannot drift.
 
-Counting rules (AC5.5; 13.10):
-- only subscribers whose `type` is "regular" count, each once per id, whatever else it tagged;
-- a `req-` tag counts only when the rest is a well-formed id (the layer's exact GEOID length); any other `req-` tag
-  is only a number ("ignored"), never kept, printed or stored;
+The counts job's rules (`count_reviewed`; I-counts part B, architecture 13.14, B1 and B2):
+- only subscribers whose `type` is "regular" count, each once per reviewed id it tagged, whatever else it tagged;
+- a `req-` tag counts only when the rest is a reviewed id (a row in requested.yml, so it passed the id rule); any
+  other tag (an unreviewed or invalid id, hostile text) is skipped before anything else: never kept, counted or stored;
+- no cap and no "ignored" number (B1): adding tags to a subscriber never lowers a count and changes no other id's
+  count (us13-counts/membership-oracle, cap-decrement); and no unreviewed tag can change the job's outputs (B2).
+
+Brian's report's rules only (`tally`; AC5.5, 13.10; I-counts B3: they can lower or reveal a count through other
+ids, so the job never runs them):
+- regular subscribers only, each once per id; a `req-` tag that is not a well-formed id (the layer's exact GEOID
+  length) is only a number ("ignored"), never kept, printed or stored;
 - a subscriber with valid ids for more than MAX_IDS_PER_SUBSCRIBER distinct governments counts for none of them
   (us13-counts/tag-stuffing): its valid ids are added to "ignored". Governments, not tags: in the report an entry's
   `also` ids are one government, so aliases never push a real subscriber over the cap;
-- with `known` (the report: every directory id and `also` id mapped to its entry's id) a known id counts under its
-  entry; a valid id not in the directory goes to `others` (13.11), and the cap applies to both together.
+- with `known` (every directory id and `also` id mapped to its entry's id) a known id counts under its entry; a
+  valid id not in the directory goes to `others` (13.11), and the cap applies to both together.
+So a reviewed id's published count can exceed the report's count of it (the job has no cap).
 
 Invariant I-counts (architecture 13.14): only reviewed ids (a row in config/national/requested.yml) at FLOOR or more
 ever leave the counts job. `reviewed_ids` is the job's strict reader of that file (the builder's `load_requested`
@@ -37,8 +46,8 @@ from collector.safe_json import parse_json
 PREFIX = "req-"
 SCHEMA = "daylight-requests/1"
 FLOOR = 5                       # no id under this many requests is written, printed or shown (AC13.8)
-MAX_IDS_PER_SUBSCRIBER = 20     # more valid req- ids on one subscriber: counted for none (us13-counts/tag-stuffing)
-MAX_IDS = 5_000                 # more distinct ids in one read: the counts job is held (exit 3)
+MAX_IDS_PER_SUBSCRIBER = 20     # Brian's report only (`tally`): more valid req- ids on one subscriber count for none
+MAX_IDS = 5_000                 # most ids in requests.json, and most rows the counts job accepts in requested.yml
 MAX_FILE = 262_144              # bytes of requests.json (256 KB)
 MAX_COUNT = 10_000_000          # a count larger than this is not one a 1,000-subscriber read can give
 
@@ -133,8 +142,32 @@ class Tally:
     capped: int = 0             # subscribers over MAX_IDS_PER_SUBSCRIBER
 
 
+def count_reviewed(rows, reviewed) -> Counter:
+    """The counts job's count (I-counts part B: B1 monotone, B2 blind to unreviewed data), over the adapter's reduced
+    subscribers ({"id", "type", "tags", "metadata"}): for each `type == "regular"` subscriber and each distinct tag
+    name `req-r` with r in `reviewed`, +1 to r. Any other tag is skipped before any other step, so it is never kept,
+    counted or stored. No cap, no "ignored", no other key: the keys are a subset of `reviewed` (and an entry of
+    `reviewed` failing the id rule is never one)."""
+    reviewed = frozenset(r for r in reviewed if id_layer(r) is not None)
+    counts: Counter = Counter()
+    for row in rows:
+        if not isinstance(row, dict) or row.get("type") != "regular":
+            continue
+        tags = row.get("tags")
+        if not isinstance(tags, list):
+            continue
+        hit = set()
+        for name in tags:
+            if isinstance(name, str) and name.startswith(PREFIX) and name[len(PREFIX):] in reviewed:
+                hit.add(name[len(PREFIX):])
+        counts.update(hit)
+    return counts
+
+
 def tally(rows, known: dict[str, str] | None = None) -> Tally:
-    """Counts over the adapter's reduced subscribers ({"id", "type", "tags", "metadata"})."""
+    """Brian's report only (`request_report.py`; I-counts B3): the counts job must never call it, because its cap
+    lowers a subscriber's counts when other ids are added. Counts over the adapter's reduced subscribers ({"id",
+    "type", "tags", "metadata"})."""
     t = Tally()
     for row in rows:
         if not isinstance(row, dict) or row.get("type") != "regular":
