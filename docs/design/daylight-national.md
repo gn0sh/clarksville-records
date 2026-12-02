@@ -959,11 +959,11 @@ Say it where the request is made and where the how-it-works detail lives. New ke
 and `how.requests-2` stay as approved. Add `form.counts` right after `form.privacy-2` in the form, and `how.requests-3`
 right after `how.requests-2`.
 ```yaml
-  form.counts: Once 5 or more people have confirmed a request for a government, its name and the number of requests are shown to everyone on [What we cover]. Smaller numbers are never shown. No email address ever is.
-  how.requests-3: "Once a government has 5 or more confirmed requests, its name and its number of requests are shown for everyone on [What we cover]. Smaller numbers are never shown, and no email address ever is. The counts are updated from time to time and the page says their date. Requests are not checked, so a count shows interest and nothing more. Taps on \"No email? Just count me\" are not part of it."
+  form.counts: Once a government has 5 or more requests and we have checked its name, its name and the number of requests are shown to everyone on [What we cover]. Smaller numbers are never shown. No email address ever is.
+  how.requests-3: "Once a government has 5 or more requests and we have checked its name, its name and its number of requests are shown for everyone on [What we cover]. Smaller numbers are never shown, and no email address ever is. The counts are updated from time to time and the page says their date. Requests are not checked, so a count shows interest and nothing more. Taps on \"No email? Just count me\" are not part of it."
 ```
-`[What we cover]` is the label's one link (same `[text]` rule as the other labels). In the form, "5 or more people" reads
-as the plain threshold; the page itself never calls requesters verified or real (AC13.7), which `how.requests-3`
+`[What we cover]` is the label's one link (same `[text]` rule as the other labels). In the form, "5 or more requests and we have checked its name"
+reads as the plain threshold (a count shows only after review, I-counts); the page itself never calls requesters verified or real (AC13.7), which `how.requests-3`
 backs with "not checked". The wording does not say who sees a small place's count; it says smaller numbers are
 never shown, which is the rule (AC13.5).
 Note for the writer and QA: the accepted membership-oracle risk (architecture 13.13) is not described to the public
