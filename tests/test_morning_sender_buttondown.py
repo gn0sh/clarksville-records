@@ -979,3 +979,36 @@ def test_the_run_time_budget_counts_the_round_trip():
         assert "round trip" in text and "about 23" in text
     assert "x 0.2 s = about 11 minutes" not in src and "x 0.2 s = about 11 minutes, inside" not in site
 
+
+
+# ------------------------------------------------------------------------------- US13 counts job (B-US13-1)
+def test_min_interval_slows_the_pace_and_never_speeds_it_up():
+    clock = [100.0]
+    sleeps = []
+    http = FakeHTTP([{"id": f"s{i}", "type": "regular", "metadata": {}} for i in range(2)], page_size=2)
+    c = bd.Buttondown(KEY, opener=http, sleep=sleeps.append, monotonic=lambda: clock[0], min_interval=0.5)
+    c.subscribers()
+    assert len(http.requests) == 3 and sleeps == [pytest.approx(0.5)] * 2
+    for bad in (0, 0.1, bd.MIN_INTERVAL - 0.01, 61, True, "0.5", float("nan")):
+        with pytest.raises(ValueError):
+            bd.Buttondown(KEY, opener=http, min_interval=bad)
+
+
+@pytest.mark.parametrize("status", [200, 401, 403, 404, 500])
+def test_newsletters_status_is_one_get_and_never_reads_the_body(status):
+    class Unreadable(Resp):
+        def read(self, n=-1):
+            raise AssertionError("the body was read")
+    http = FakeHTTP(faults={("GET", "/newsletters"): [Unreadable(status, {"detail": "person1@example.com"})]})
+    assert client(http, read_only=True).newsletters_status() == status
+    assert [(m, u) for m, u, *_ in http.requests] == [("GET", f"{BASE}/newsletters")]
+
+
+def test_newsletters_status_obeys_429_and_connection_errors_fail_closed():
+    http = FakeHTTP(faults={("GET", "/newsletters"): [Resp(429, {}, headers={"Retry-After": "3"}), OSError("x")]})
+    c = client(http)
+    with pytest.raises(deliver.RateLimited):
+        c.newsletters_status()
+    with pytest.raises(deliver.ProviderError) as e:
+        c.newsletters_status()
+    assert str(e.value) == "GET /newsletters: the connection failed"
