@@ -40,6 +40,13 @@
 ## Run ledger
 | Date | Role | Model/effort | Task | Outcome |
 |---|---|---|---|---|
+| 2026-12-02 | product-manager | sonnet/medium | US13 spec amendment (Most requested, share) | done (acaa7ad) |
+| 2026-12-02 | software-architect | opus/high | US13 arch section 13, ADR 0016, tasks | done (e8cb053) |
+| 2026-12-02 | security-engineer | opus/high | US13 counts design | approve with changes (8 findings us13-counts/*) |
+| 2026-12-02 | software-architect | opus/high | fold security findings into US13 design | done (605ff2b) |
+| 2026-12-02 | ux-designer | sonnet/medium | US13 UX addendum A1-A8 | done (6fe9afc) |
+| 2026-12-02 | frontend-engineer | opus/medium | share button (A4, AC13.3) | done (5c25333; 58/58 unit, browser 1,187 checks) |
+| 2026-12-02 | code-reviewer | opus/medium | share button at 5c25333 | running |
 | 2026-11-30 | code-reviewer | opus/high | PR #98 fresh at 7cb423c | approve with nits (receipt/closed-issue-rereads-empty, receipt/lookup-failure-loses-own-line should-fix) |
 | 2026-11-30 | security-engineer | opus/high | PR #98 fresh at 7cb423c | OK with follow-ups (3 low: branch-workflow-forgery accepted, deferred-lost-before-T, claimed-reads-sent) |
 | 2026-11-30 | backend-engineer | opus/high | FX11 fixes + FAILED causes | done (6617cd4; 9615 passed) |
