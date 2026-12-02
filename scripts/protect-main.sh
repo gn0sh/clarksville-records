@@ -27,6 +27,9 @@
 #   may hold pull-requests: write or set its permissions inline, and the workflow's own permissions are {}.
 #   --pre-cutover: cutover step 4 only, before the cutover merge. Main must then still hold the old step
 #   "Open and merge the data pull request", and the post-cutover checks wait for the next run without it.
+#   In both modes (us13-counts/secret-reach L2): daily-update.yml may name only the environments github-pages and
+#   morning-note, each a bare name, and read only the secrets BUTTONDOWN_API_KEY and MORNING_NOTE_CANARY_IDS, and
+#   holds no backslash outside a block scalar (a YAML escape could spell a key or a name the reader never sees).
 # Main's .github/workflows/national-update.yml is read too (ADR 0013 decision 6; main-protect-invariant.md note
 #   2026-11-20), in both modes: the gate step ("Check the national-data head") in job gate and only there, push must
 #   need gate, push must be the only job with attestations: write, contents: write and id-token: write, the only other
@@ -35,7 +38,8 @@
 #   job, counts, names an environment, request-counts, and exactly one line reads a secret, the count step's
 #   BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }} in job counts; counts needs gate only, holds contents:
 #   read and nothing else, and uses only actions/checkout, actions/setup-python and actions/upload-artifact (no
-#   download-artifact, no cache).
+#   download-artifact, no cache). I-counts (architecture 13.14): every launch of the counts module passes
+#   --requested "$ROOT/config/national/requested.yml" once, the run's own checkout.
 #   Those shape checks are a heuristic (main-protect/nat-shape-heuristic-bypass): what holds is the pin, its blob sha
 #   must equal the reviewed one (a test keeps the pin equal to git hash-object of this checkout's file), so any change
 #   to national-update.yml is NOT OK here until a reviewed PR updates this script.
@@ -354,10 +358,26 @@ else unread "main's .github/workflows/ folder"; fi
 gate_step="Check main's history and the records-data head"
 old_step="Open and merge the data pull request"
 # one line per key; lists are job names joined by commas. Comment lines and trailing comments are dropped.
-wf_awk='{ sub(/\r$/, "") }
+wf_awk='BEGIN { rq = "\"$ROOT\" --out \"$OUT\" --requested \"$ROOT/config/national/requested.yml\" --" }
+{ sub(/\r$/, "") }
 /^[ \t]*#/ { next }
 { sub(/[ \t]+#.*$/, ""); sub(/[ \t]+$/, "") }
 /^[^ \t]/ { injobs = ($0 ~ /^jobs:$/) }
+{ match($0, /^ */); ind = RLENGTH; w = (injobs && job != "") ? job : "top"
+  if (inblk && ($0 == "" || ind > bi)) blk = 1; else { blk = 0; inblk = 0 } }
+!blk && /[\\]/ { esc = esc "," w }
+!blk && /^[ \t]*(- )?[A-Za-z0-9_-]+:[ \t]+[|>][-+0-9]*$/ { inblk = 1; bi = ind }
+envm != "" && !blk && $0 != "" && ind <= 4 { if (envn == "") denv = denv "," envm ":not-bare"; envm = "" }
+!blk && /environment/ { if ($0 ~ /^    environment:$/ && w != "top") { envm = w; envn = "" }
+  else if ($0 ~ /^    environment:[ \t]/) { v = $0; sub(/^    environment:[ \t]*/, "", v)
+    denv = denv "," w ":" ((v ~ /^[A-Za-z0-9_-]+$/) ? v : "not-bare") }
+  else denv = denv "," w ":not-bare" }
+envm != "" && !blk && $0 != "" && ind > 4 { if ($0 ~ /^      name:/) { v = $0; sub(/^      name:[ \t]*/, "", v)
+    envn = (v ~ /^[A-Za-z0-9_-]+$/) ? v : "not-bare"; denv = denv "," envm ":" envn }
+  else if ($0 !~ /^      url:/) denv = denv "," envm ":not-bare" }
+/(^|[^A-Za-z0-9_])secrets([^A-Za-z0-9_]|$)/ { v = $0; sub(/^[ \t]+[A-Za-z0-9_]+: /, "", v)
+  dsec = dsec "," w ":" ((v == "${{ secrets.BUTTONDOWN_API_KEY }}" || v == "${{ secrets.MORNING_NOTE_CANARY_IDS }}") \
+    ? substr(v, 13, length(v) - 15) : "other") }
 /^permissions:/ { top = $0 }
 /(^|[^A-Za-z0-9_])secrets([^A-Za-z0-9_]|$)/ { sec = sec "," ((injobs && job != "") ? job : "top") ":" \
   (($0 == "          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}") ? "BUTTONDOWN_COUNTS_KEY" : "other") }
@@ -380,7 +400,11 @@ job == "counts" && /^    needs:/ { cn = $0; sub(/^    needs:[ \t]*/, "", cn) }
 /^[ \t]+(- )?name:/ { n = $0; sub(/^[ \t]+(- )?name:[ \t]*/, "", n)
   if (n == gs) gate = gate "," job; if (n == os) oldpr = oldpr "," job }
 job == "push" && /^    needs:/ { pn = $0; sub(/^    needs:[ \t]*/, "", pn) }
-END { printf "top=%s\ngate=%s\nattw=%s\ncontw=%s\nprw=%s\ninl=%s\noldpr=%s\npn=%s\n", top, substr(gate, 2),
+job == "counts" && /tools[.]national[.]request_counts import main/ { t = $0
+  claunch = claunch "," ((gsub(/--requested/, "", t) == 1 && index($0, rq)) ? "requested" : "no-requested") }
+END { if (envm != "" && envn == "") denv = denv "," envm ":not-bare"
+  printf "denv=%s\ndsec=%s\nesc=%s\nclaunch=%s\n", substr(denv, 2), substr(dsec, 2), substr(esc, 2), substr(claunch, 2)
+  printf "top=%s\ngate=%s\nattw=%s\ncontw=%s\nprw=%s\ninl=%s\noldpr=%s\npn=%s\n", top, substr(gate, 2),
   substr(attw, 2), substr(contw, 2), substr(prw, 2), substr(inl, 2), substr(oldpr, 2), pn
   printf "idw=%s\nwr=%s\nenvs=%s\njuses=%s\nsec=%s\n", substr(idw, 2), substr(wr, 2), substr(envs, 2),
   substr(juses, 2), substr(sec, 2)
@@ -396,6 +420,20 @@ if wf=$(read_at gh api "repos/$repo/contents/.github/workflows/daily-update.yml?
   # request-counts environment or its key; daily-update.yml naming either (outside a comment) could reach the key.
   drc=$(wfget rc)
   [ -z "$drc" ] || problem "main's daily-update.yml may not name the request-counts environment or BUTTONDOWN_COUNTS_KEY (found in '$drc'): only national-update.yml's counts job may (ADR 0016)"
+  # us13-counts/secret-reach L2 (security-us13-implementation.md), in both modes: an allowlist, not a denylist, so a
+  # YAML escape or a ${{ }} expression can't spell request-counts or its key past the text check above. Environments:
+  # only github-pages and morning-note, each a bare name on its environment: (or environment: name:) line; secrets:
+  # only BUTTONDOWN_API_KEY and MORNING_NOTE_CANARY_IDS, each as `KEY: ${{ secrets.NAME }}`; no backslash outside a
+  # block scalar (a double-quoted escape could spell a key or a name that the reader never sees).
+  denv=$(wfget denv); dsec=$(wfget dsec); desc=$(wfget esc)
+  echo "Main's daily-update.yml environments: '$denv'; secrets '$dsec'; backslashes outside block scalars in '$desc'"
+  dbad=""
+  for x in ${denv//,/ }; do case "${x#*:}" in github-pages|morning-note) ;; *) dbad="$dbad,$x" ;; esac; done
+  [ -z "$dbad" ] || problem "main's daily-update.yml may name only the environments github-pages and morning-note, each as a bare name (no \${{, quote or escape), not '${dbad#,}'"
+  dbad=""
+  for x in ${dsec//,/ }; do case "${x#*:}" in BUTTONDOWN_API_KEY|MORNING_NOTE_CANARY_IDS) ;; *) dbad="$dbad,$x" ;; esac; done
+  [ -z "$dbad" ] || problem "main's daily-update.yml may read only the secrets BUTTONDOWN_API_KEY and MORNING_NOTE_CANARY_IDS, each as KEY: \${{ secrets.NAME }} on its own line, not '${dbad#,}'"
+  [ -z "$desc" ] || problem "main's daily-update.yml may hold no backslash outside a block scalar (a YAML escape could spell a hidden key or name; found in '$desc')"
   if [ "$pre" = 1 ]; then
     echo "--pre-cutover: main's daily-update.yml is checked as before the cutover (it still opens data pull requests); after the cutover merge, run this again without --pre-cutover"
     [ -n "$op" ] || problem "--pre-cutover, but main's daily-update.yml no longer has the data pull request step (the cutover is merged): run this again without --pre-cutover"
@@ -447,10 +485,15 @@ if wfn=$(read_at gh api "repos/$repo/contents/.github/workflows/national-update.
   done
   [ -n "$ncu" ] && [ -z "$ncbad" ] || problem "job counts in main's national-update.yml may use only actions/checkout, actions/setup-python and actions/upload-artifact (no download-artifact, no cache), not '${ncbad#,}'"
   [ -z "$ncc" ] || problem "job counts in main's national-update.yml may use no cache"
+  # I-counts (architecture 13.14 row 8): every launch of the counts module passes --requested, once, as this run's own
+  # checkout's "$ROOT/config/national/requested.yml" (never N, national-data or an artifact).
+  ncl=$(nget claunch)
+  echo "Main's national-update.yml counts launches: '$ncl'"
+  [ -n "$ncl" ] && [[ ",$ncl," != *,no-requested,* ]] || problem "every launch of tools.national.request_counts in job counts of main's national-update.yml must pass --requested \"\$ROOT/config/national/requested.yml\" once, right after --out \"\$OUT\" (I-counts, architecture 13.14)"
 else unread "main's .github/workflows/national-update.yml"; fi
 # main-protect/nat-shape-heuristic-bypass: the regexes above can be fooled by YAML they do not model (other indents,
 # quoted keys, flow style), so the file itself is pinned: its blob sha on main must be the reviewed one.
-nat_blob=725619af6d740267341a50c4be152fd5235808ea   # git hash-object .github/workflows/national-update.yml (a test keeps them equal)
+nat_blob=c68de95d0cb3b8e02e2d922646148d4e880a2a1c   # git hash-object .github/workflows/national-update.yml (a test keeps them equal)
 if nsha=$(read_at gh api "repos/$repo/contents/.github/workflows/national-update.yml?ref=$wref" --jq .sha); then
   echo "Main's national-update.yml blob: ${nsha:-none} (reviewed: $nat_blob)"
   [ "$nsha" = "$nat_blob" ] || problem "main's national-update.yml is not the reviewed one (blob ${nsha:-none}, reviewed $nat_blob): a changed national-update.yml needs a reviewed protect-main update (main-protect-invariant.md, I-wf)"

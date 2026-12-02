@@ -398,6 +398,8 @@ jobs:
       # GITHUB_PATH, GITHUB_STATE or GITHUB_STEP_SUMMARY. Its output goes straight to the log, never into a file.
       # us13-counts/zero-out-guard: it always gets exactly one of --previous N's file or --no-previous (N holds none);
       # the module exits 1 on neither, so the drop guard is never off by a missing argument.
+      # I-counts (architecture 13.14 row 8): --requested is always this run's own checkout's requested.yml (the
+      # reviewed list on main), never N, national-data or an artifact; protect-main checks the launch lines pass it.
       # Exit codes (architecture 13.4): 0 written; 4 note window (a notice, not a failure); 3 held, 2 key missing,
       # refused or too broad, 5 Buttondown error, anything else an error: the step fails, nothing is uploaded, and push
       # carries N's file forward.
@@ -426,10 +428,10 @@ jobs:
           echo "::stop-commands::$token"
           if [ -n "$PREV" ]; then
             env -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE -u GITHUB_STEP_SUMMARY \
-              python -I -S -X pycache_prefix="$pc" -c 'import sys; sys.path.insert(0, sys.argv[1]); from tools.national.request_counts import main; sys.exit(main(sys.argv[2:]))' "$ROOT" --out "$OUT" --previous "$PREV"
+              python -I -S -X pycache_prefix="$pc" -c 'import sys; sys.path.insert(0, sys.argv[1]); from tools.national.request_counts import main; sys.exit(main(sys.argv[2:]))' "$ROOT" --out "$OUT" --requested "$ROOT/config/national/requested.yml" --previous "$PREV"
           else
             env -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE -u GITHUB_STEP_SUMMARY \
-              python -I -S -X pycache_prefix="$pc" -c 'import sys; sys.path.insert(0, sys.argv[1]); from tools.national.request_counts import main; sys.exit(main(sys.argv[2:]))' "$ROOT" --out "$OUT" --no-previous
+              python -I -S -X pycache_prefix="$pc" -c 'import sys; sys.path.insert(0, sys.argv[1]); from tools.national.request_counts import main; sys.exit(main(sys.argv[2:]))' "$ROOT" --out "$OUT" --requested "$ROOT/config/national/requested.yml" --no-previous
           fi
           rc=$?
           echo "::$token::"

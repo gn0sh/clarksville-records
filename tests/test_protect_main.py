@@ -154,7 +154,13 @@ jobs:
         id: count
         env:
           BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}   # the one secret
-        run: true
+        run: |
+          ROOT="$GITHUB_WORKSPACE/code"
+          if [ -n "$PREV" ]; then
+            python -I -S -c 'import sys; sys.path.insert(0, sys.argv[1]); from tools.national.request_counts import main; sys.exit(main(sys.argv[2:]))' "$ROOT" --out "$OUT" --requested "$ROOT/config/national/requested.yml" --previous "$PREV"
+          else
+            python -I -S -c 'import sys; sys.path.insert(0, sys.argv[1]); from tools.national.request_counts import main; sys.exit(main(sys.argv[2:]))' "$ROOT" --out "$OUT" --requested "$ROOT/config/national/requested.yml" --no-previous
+          fi
       - name: Upload the request counts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
   push:
@@ -1317,6 +1323,189 @@ def test_protect_main_ps1_checks_daily_update_for_request_counts_the_same_way():
     # both modes: the check sits before the --pre-cutover branch in each twin
     assert sh.index("drc=$(wfget rc)") < sh.index('if [ "$pre" = 1 ]; then')
     assert ps1.index("$drc = $w.rc") < ps1.index("if ($PreCutover) {")
+
+
+# us13-counts/secret-reach L2 (docs/reviews/security-us13-implementation.md; D-US13-2): daily-update.yml is held to an
+# allowlist in both modes: environments github-pages and morning-note only, each a bare name; secrets
+# BUTTONDOWN_API_KEY and MORNING_NOTE_CANARY_IDS only, each as `KEY: ${{ secrets.NAME }}`; no backslash outside a
+# block scalar (a YAML escape could spell a key or a name the line reader never sees).
+_DENV_SAYS = ("main's daily-update.yml may name only the environments github-pages and morning-note, each as a bare "
+              "name (no ${{, quote or escape), not '{}'")
+_DSEC_SAYS = ("main's daily-update.yml may read only the secrets BUTTONDOWN_API_KEY and MORNING_NOTE_CANARY_IDS, each "
+              "as KEY: ${{ secrets.NAME }} on its own line, not '{}'")
+_DESC_SAYS = ("main's daily-update.yml may hold no backslash outside a block scalar (a YAML escape could spell a hidden "
+              "key or name; found in '{}')")
+_L2_OK_LINE = ("Main's daily-update.yml environments: 'deploy:github-pages,note:morning-note'; secrets "
+               "'note:MORNING_NOTE_CANARY_IDS,note:BUTTONDOWN_API_KEY,note:MORNING_NOTE_CANARY_IDS'; backslashes "
+               "outside block scalars in ''")
+
+
+def _say(text, found):
+    return text.replace("{}", found)
+
+
+def _l2(base):
+    """base with the real file's two environments (deploy: the mapping form; note: the bare form), its three secret
+    lines, and backslashes inside a run block scalar."""
+    return (base.replace("  deploy:\n    needs: [gate, update, push]\n",
+                         "  deploy:\n    needs: [gate, update, push]\n    environment:\n      name: github-pages\n"
+                         "      url: ${{ steps.deployment.outputs.page_url }}\n")
+            + "  note:\n    needs: deploy\n    environment: morning-note\n    permissions:\n      contents: read\n"
+              "    steps:\n      - name: Canary\n        env:\n"
+              "          CANARY_IDS: ${{ secrets.MORNING_NOTE_CANARY_IDS }}\n"
+              "        run: |\n          printf '%s\\n' \"a\\x41\" | tr -d '\\000'\n"
+              "      - name: Send\n        env:\n          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_API_KEY }}\n"
+              "          MORNING_NOTE_CANARY_IDS: ${{ secrets.MORNING_NOTE_CANARY_IDS }}\n        run: true\n")
+
+
+_ENV_LINE = "    environment: morning-note\n"
+_KEY_LINE = "          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_API_KEY }}\n"
+_L2_BAD = [
+    ("env-format-expression", lambda w: w.replace(_ENV_LINE, "    environment: ${{ format('request-{0}', 'counts') }}\n"),
+     _say(_DENV_SAYS, "note:not-bare")),
+    ("env-name-expression", lambda w: w.replace("      name: github-pages\n",
+                                                "      name: ${{ format('{0}-pages', 'github') }}\n"),
+     _say(_DENV_SAYS, "deploy:not-bare")),
+    ("env-yaml-escape", lambda w: w.replace(_ENV_LINE, '    environment: "morn\\x69ng-note"\n'),
+     _say(_DENV_SAYS, "note:not-bare")),
+    ("env-quoted", lambda w: w.replace(_ENV_LINE, "    environment: 'morning-note'\n"),
+     _say(_DENV_SAYS, "note:not-bare")),
+    ("third-environment", lambda w: w.replace(_ENV_LINE, "    environment: staging\n"),
+     _say(_DENV_SAYS, "note:staging")),
+    ("env-flow-map", lambda w: w.replace(_ENV_LINE, "    environment: {name: morning-note}\n"),
+     _say(_DENV_SAYS, "note:not-bare")),
+    ("env-map-no-name", lambda w: w.replace("      name: github-pages\n", ""), _say(_DENV_SAYS, "deploy:not-bare")),
+    ("env-map-other-key", lambda w: w.replace("      name: github-pages\n",
+                                              "      name: github-pages\n      deployment: false\n"),
+     _say(_DENV_SAYS, "deploy:not-bare")),
+    ("env-other-indent", lambda w: w.replace("      - name: Send\n", "      - name: Send\n        environment: x\n"),
+     _say(_DENV_SAYS, "note:not-bare")),
+    ("env-at-top", lambda w: w.replace("permissions: {}\n", "permissions: {}\nenvironment: morning-note\n"),
+     _say(_DENV_SAYS, "top:not-bare")),
+    ("quoted-escaped-key", lambda w: w.replace(_ENV_LINE, '    "environm\\x65nt": morning-note\n'),
+     _say(_DESC_SAYS, "note")),
+    ("third-secret", lambda w: w.replace(_KEY_LINE, _KEY_LINE + "          OTHER: ${{ secrets.OTHER_KEY }}\n"),
+     _say(_DSEC_SAYS, "note:other")),
+    ("secret-format-expression", lambda w: w.replace("${{ secrets.BUTTONDOWN_API_KEY }}",
+                                                     "${{ secrets[format('BUTTONDOWN_{0}_KEY', 'API')] }}"),
+     _say(_DSEC_SAYS, "note:other")),
+    ("secret-and-more", lambda w: w.replace("${{ secrets.BUTTONDOWN_API_KEY }}",
+                                            "${{ secrets.BUTTONDOWN_API_KEY || secrets.X }}"),
+     _say(_DSEC_SAYS, "note:other")),
+    ("secrets-tojson", lambda w: w.replace("${{ secrets.BUTTONDOWN_API_KEY }}", "${{ toJSON(secrets) }}"),
+     _say(_DSEC_SAYS, "note:other")),
+    ("secret-yaml-escape", lambda w: w.replace(_KEY_LINE, '          BUTTONDOWN_API_KEY: "${{ s\\x65crets.X }}"\n'),
+     _say(_DESC_SAYS, "note")),
+]
+
+
+@pytest.mark.parametrize("pre", [False, True], ids=["post-cutover", "pre-cutover"])
+@pytest.mark.parametrize("change,says", [(c, s_) for _, c, s_ in _L2_BAD], ids=[i for i, _, _ in _L2_BAD])
+def test_protect_main_daily_update_environments_and_secrets_are_an_allowlist(tmp_path, change, says, pre):
+    """L2: each is NOT OK, in both modes; none names request-counts or its key, so the text check alone missed it."""
+    base = _l2(PRE_WF if pre else POST_WF)
+    bad = change(base)
+    assert bad != base and "request-counts" not in bad and "BUTTONDOWN_COUNTS_KEY" not in bad
+    args = ("--pre-cutover", "--apps", "claude") if pre else ("--apps", "claude")
+    r, _ = _pm(tmp_path, _pm_state(wf=bad), args=args)
+    _not_ok(r, says)
+
+
+def test_protect_main_daily_update_allowlist_ok_lines(tmp_path):
+    """The two environments (mapping and bare forms) and the three secret lines pass; backslashes inside a run block
+    scalar, and anything in a comment, count for nothing; CRLF reads the same."""
+    wf = _l2(POST_WF).replace("  push:\n", "  # environment: staging ${{ secrets.X }} \\x41\n  push:\n")
+    assert "\\x41" in wf and "\\000" in wf
+    r, _ = _pm(tmp_path, _pm_state(wf=wf.replace("\n", "\r\n")))
+    _ok(r)
+    assert _L2_OK_LINE in r.stdout, r.stdout
+
+
+def test_protect_main_daily_update_allowlist_on_this_checkouts_workflow(tmp_path):
+    wf = (ROOT / ".github" / "workflows" / "daily-update.yml").read_text(encoding="utf-8")
+    args = ("--apps", "claude") if f"- name: {GATE_STEP}" in wf else ("--pre-cutover", "--apps", "claude")
+    r, _ = _pm(tmp_path, _pm_state(wf=wf), args=args)
+    _ok(r)
+    assert _L2_OK_LINE in r.stdout, r.stdout
+
+
+def test_protect_main_ps1_holds_the_same_daily_update_allowlist():
+    sh, ps1 = PM_SH.read_text(encoding="utf-8"), PM_PS1.read_text(encoding="utf-8")
+    for ln in ["Main's daily-update.yml environments: '$denv'; secrets '$dsec'; backslashes outside block scalars in "
+               "'$desc'",
+               "main's daily-update.yml may name only the environments github-pages and morning-note, each as a bare "
+               "name (no ",
+               "{, quote or escape), not '",
+               "main's daily-update.yml may read only the secrets BUTTONDOWN_API_KEY and MORNING_NOTE_CANARY_IDS, each "
+               "as KEY: ",
+               "{ secrets.NAME }} on its own line, not '",
+               "main's daily-update.yml may hold no backslash outside a block scalar (a YAML escape could spell a "
+               "hidden key or name; found in '$desc')",
+               "github-pages", "^[A-Za-z0-9_-]+$", ":not-bare", "^      url:",
+               "^      name:", "${{ secrets.BUTTONDOWN_API_KEY }}", "${{ secrets.MORNING_NOTE_CANARY_IDS }}",
+               "^[ \\t]*(- )?[A-Za-z0-9_-]+:[ \\t]+[|>][-+0-9]*$"]:
+        assert ln in sh, ln
+        assert ln in ps1, ln
+    assert "\\${{, quote or escape" in sh and "`${{, quote or escape" in ps1
+    assert "substr(v, 13, length(v) - 15)" in sh and "$v.Substring(12, $v.Length - 15)" in ps1
+    assert "!blk && /[\\\\]/ { esc = esc" in sh and "$ln.Contains('\\')) { $r.esc += $wj }" in ps1
+    # both modes: before the --pre-cutover branch in each twin
+    assert sh.index("denv=$(wfget denv)") < sh.index('if [ "$pre" = 1 ]; then')
+    assert ps1.index("$denv = $w.denv") < ps1.index("if ($PreCutover) {")
+
+
+# D-US13-2 (I-counts, architecture 13.14 row 8): every launch of the counts module in national-update.yml passes
+# --requested "$ROOT/config/national/requested.yml" once (the run's own checkout); checked by shape, under the pin.
+_REQ = ' --requested "$ROOT/config/national/requested.yml"'
+_LAUNCH_SAYS = ("every launch of tools.national.request_counts in job counts of main's national-update.yml must pass "
+                "--requested \"$ROOT/config/national/requested.yml\" once, right after --out \"$OUT\" (I-counts, "
+                "architecture 13.14)")
+_LAUNCH_BAD = [
+    ("one-launch-without", lambda w: w.replace(_REQ + " --previous", " --previous")),
+    ("both-launches-without", lambda w: w.replace(_REQ, "")),
+    ("from-n", lambda w: w.replace(_REQ, ' --requested "$RUNNER_TEMP/counts-n/config/national/requested.yml"')),
+    ("from-an-artifact", lambda w: w.replace(_REQ, ' --requested "$RUNNER_TEMP/request-counts/requested.yml"')),
+    ("twice", lambda w: w.replace(_REQ + " --no-previous", _REQ + ' --no-previous --requested "$PREV"')),
+    ("no-launch", lambda w: "\n".join(ln for ln in w.split("\n") if "request_counts import main" not in ln)),
+]
+
+
+@pytest.mark.parametrize("change", [c for _, c in _LAUNCH_BAD], ids=[i for i, _ in _LAUNCH_BAD])
+def test_protect_main_not_ok_when_a_counts_launch_lacks_the_checkouts_requested(tmp_path, change):
+    """Served with the reviewed pin's sha, so the shape check itself (not the pin) catches each."""
+    for i, base in enumerate((REAL_NAT, NAT_WF)):
+        bad = change(base)
+        assert bad != base
+        sub = tmp_path / str(i)
+        sub.mkdir()
+        r, _ = _pm(sub, _pm_state(wfn=bad, wfn_sha=NAT_BLOB))
+        _not_ok(r, _LAUNCH_SAYS)
+        assert "1 problem(s) above" in r.stdout, r.stdout
+
+
+def test_protect_main_counts_launches_ok_line(tmp_path):
+    for i, wfn in enumerate((REAL_NAT, NAT_WF)):
+        sub = tmp_path / str(i)
+        sub.mkdir()
+        r, _ = _pm(sub, _pm_state(wfn=wfn, wfn_sha=NAT_BLOB))
+        _ok(r)
+        assert "Main's national-update.yml counts launches: 'requested,requested'" in r.stdout, r.stdout
+
+
+def test_protect_main_ps1_checks_the_counts_launch_the_same_way():
+    sh, ps1 = PM_SH.read_text(encoding="utf-8"), PM_PS1.read_text(encoding="utf-8")
+    rq = '"$ROOT" --out "$OUT" --requested "$ROOT/config/national/requested.yml" --'
+    assert 'rq = "' + rq.replace('"', '\\"') + '"' in sh and "$rq = '" + rq + "'" in ps1
+    assert "tools[.]national[.]request_counts import main" in sh and "tools[.]national[.]request_counts import main" in ps1
+    assert 'gsub(/--requested/, "", t) == 1 && index($0, rq)' in sh
+    assert "([regex]::Matches($ln, '--requested')).Count -eq 1 -and $ln.Contains($rq)" in ps1
+    assert "Main's national-update.yml counts launches: '$ncl'" in sh
+    assert "Main's national-update.yml counts launches: '$ncl'" in ps1
+    head = ("every launch of tools.national.request_counts in job counts of main's national-update.yml must pass "
+            "--requested ")
+    assert head in sh and head in ps1
+    assert '\\"\\$ROOT/config/national/requested.yml\\" once, right after --out \\"\\$OUT\\" (I-counts' in sh
+    assert '`"`$ROOT/config/national/requested.yml`" once, right after --out `"`$OUT`" (I-counts' in ps1
 
 
 # ---------------------------------------------------------------------------------------------- S1 security review

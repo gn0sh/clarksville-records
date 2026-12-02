@@ -1391,8 +1391,16 @@ COUNT_STEP = "Count the requests (read-only key)"
 PREV_STEP = "Read the previous request counts from the gate's national-data head (N)"
 PUT_COUNTS_STEP = "Put the request counts in the national data"
 DOWNLOAD_COUNTS_STEP = "Download the request counts"
+# D-US13-2 (I-counts, architecture 13.14 row 8): --requested is this run's own checkout's requested.yml, never N,
+# national-data or an artifact.
+REQUESTED_ARG = '--requested "$ROOT/config/national/requested.yml"'
 LAUNCH = ("""python -I -S -X pycache_prefix="$pc" -c 'import sys; sys.path.insert(0, sys.argv[1]); from """
-          """tools.national.request_counts import main; sys.exit(main(sys.argv[2:]))' "$ROOT" --out "$OUT\"""")
+          """tools.national.request_counts import main; sys.exit(main(sys.argv[2:]))' "$ROOT" --out "$OUT" """
+          + REQUESTED_ARG)
+# B-US13-5 adds --requested to the module in parallel; until it lands in this checkout, the test that runs the real
+# module under the step expects the module's exit-1 'bad arguments' (marked; the mark lifts itself once it lands).
+REAL_MODULE_HAS_REQUESTED = "--requested" in (ROOT / "tools" / "national" / "request_counts.py").read_text(
+    encoding="utf-8")
 REQUESTS = '{"counts":{"place-4752006":7},"floor":5,"schema":"daylight-requests/1","taken":"2026-11-25"}\n'
 
 
@@ -1585,7 +1593,9 @@ def test_the_count_step_runs_python_isolated_with_only_the_root_on_sys_path(tmp_
     assert not [p for p in rep["path"] if p.startswith(str(tmp_path)) and p != root], rep["path"]
     assert str(prev.parent) not in rep["path"] and "" not in rep["path"] and str(cwd) not in rep["path"]
     assert rep["flags"] == [1, 1] and rep["pyc"] and not rep["pyc"].startswith(root)
-    want = ["--out", str(runner / "request-counts")] + (["--previous", str(prev)] if with_prev else ["--no-previous"])
+    want = (["--out", str(runner / "request-counts"), "--requested", str(ws / "code" / "config" / "national" /
+                                                                          "requested.yml")]
+            + (["--previous", str(prev)] if with_prev else ["--no-previous"]))
     assert rep["argv"] == want
     assert rep["accept"] == "true" and rep["key"] == "k" * 20
     assert rep["out"] is False and rep["summary"] is False                     # no file command reachable
@@ -1613,6 +1623,25 @@ def test_the_count_step_always_passes_exactly_one_of_previous_or_no_previous():
     assert lines[a - 2] == 'if [ -n "$PREV" ]; then' and lines[b - 2] == "else" and lines[b + 1] == "fi"
 
 
+def test_the_count_step_passes_the_checkouts_requested_list_on_every_launch():
+    """D-US13-2 (I-counts, architecture 13.14 row 8): every launch passes --requested once, as the checkout's
+    "$ROOT/config/national/requested.yml" ($ROOT is this run's own checkout, checked to be github.sha), never a file
+    from N, national-data or an artifact; the job downloads no artifact and the previous step reads only requests.json."""
+    run = _steps(NAT, "counts")[COUNT_STEP]["run"]
+    lines = [ln.strip() for ln in run.splitlines()]
+    launches = [ln for ln in lines if "tools.national.request_counts import main" in ln]
+    assert len(launches) == 2
+    for ln in launches:
+        assert ln.startswith(LAUNCH) and ln.count("--requested") == 1 and ln.count(REQUESTED_ARG) == 1, ln
+    assert 'ROOT="$GITHUB_WORKSPACE/code"' in lines
+    assert _steps(NAT, "counts")["Check out this run's commit"]["with"]["path"] == "code"
+    prev = _steps(NAT, "counts")[PREV_STEP]["run"]
+    assert "requested.yml" not in prev
+    assert not [s_ for s_ in NAT["jobs"]["counts"]["steps"] if "download-artifact" in str(s_.get("uses", ""))]
+
+
+@pytest.mark.xfail(not REAL_MODULE_HAS_REQUESTED, strict=True,
+                   reason="waits on B-US13-5: tools/national/request_counts.py has no --requested yet")
 @pytest.mark.parametrize("with_prev", [True, False], ids=["previous", "first-count"])
 def test_the_count_step_gives_the_real_module_one_of_the_flags(tmp_path, with_prev):
     """The real request_counts.py under the step: the argument check passes for both branches (it then stops at the
@@ -1624,6 +1653,8 @@ def test_the_count_step_gives_the_real_module_one_of_the_flags(tmp_path, with_pr
         shutil.copytree(ROOT / d, ws / "code" / d, ignore=shutil.ignore_patterns("__pycache__"))
     for f in ("__init__.py", "safe_json.py"):
         shutil.copy(ROOT / "collector" / f, ws / "code" / "collector" / f)
+    (ws / "code" / "config" / "national").mkdir(parents=True)
+    shutil.copy(ROOT / "config" / "national" / "requested.yml", ws / "code" / "config" / "national" / "requested.yml")
     r, outputs = _count_run(tmp_path, ws, runner, cwd, str(prev) if with_prev else "", key="")
     assert outputs in ({"outcome": "key"}, {"outcome": "window"}), (r.stdout, r.stderr)
     assert "bad arguments" not in r.stdout + r.stderr

@@ -37,6 +37,9 @@
 #   may hold pull-requests: write or set its permissions inline, and the workflow's own permissions are {}.
 #   -PreCutover: cutover step 4 only, before the cutover merge. Main must then still hold the old step
 #   "Open and merge the data pull request", and the post-cutover checks wait for the next run without it.
+#   In both modes (us13-counts/secret-reach L2): daily-update.yml may name only the environments github-pages and
+#   morning-note, each a bare name, and read only the secrets BUTTONDOWN_API_KEY and MORNING_NOTE_CANARY_IDS, and
+#   holds no backslash outside a block scalar (a YAML escape could spell a key or a name the reader never sees).
 # Main's .github/workflows/national-update.yml is read too (ADR 0013 decision 6; main-protect-invariant.md note
 #   2026-11-20), in both modes: the gate step ("Check the national-data head") in job gate and only there, push must
 #   need gate, push must be the only job with attestations: write, contents: write and id-token: write, the only other
@@ -45,7 +48,8 @@
 #   job, counts, names an environment, request-counts, and exactly one line reads a secret, the count step's
 #   BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }} in job counts; counts needs gate only, holds contents:
 #   read and nothing else, and uses only actions/checkout, actions/setup-python and actions/upload-artifact (no
-#   download-artifact, no cache).
+#   download-artifact, no cache). I-counts (architecture 13.14): every launch of the counts module passes
+#   --requested "$ROOT/config/national/requested.yml" once, the run's own checkout.
 #   Those shape checks are a heuristic (main-protect/nat-shape-heuristic-bypass): what holds is the pin, its blob sha
 #   must equal the reviewed one (a test keeps the pin equal to git hash-object of this checkout's file), so any change
 #   to national-update.yml is NOT OK here until a reviewed PR updates this script.
@@ -443,7 +447,10 @@ $oldStep = 'Open and merge the data pull request'
 # lists are job names joined by commas. Comment lines and trailing comments are dropped.
 function WfShape($lines, [string]$gs) {   # $gs: the workflow's gate step name
     $r = [ordered]@{ top = ''; gate = @(); attw = @(); contw = @(); prw = @(); inl = @(); oldpr = @(); pn = ''
-        idw = @(); wr = @(); envs = @(); juses = @(); sec = @(); cn = ''; cperm = @(); cuses = @(); ccache = @(); rc = @() }
+        idw = @(); wr = @(); envs = @(); juses = @(); sec = @(); cn = ''; cperm = @(); cuses = @(); ccache = @(); rc = @()
+        denv = @(); dsec = @(); esc = @(); claunch = @() }
+    $rq = '"$ROOT" --out "$OUT" --requested "$ROOT/config/national/requested.yml" --'
+    $inBlk = $false; $blk = $false; $bi = 0; $envm = ''; $envn = ''
     $inJobs = $false
     $job = ''
     $pblk = ''
@@ -452,9 +459,26 @@ function WfShape($lines, [string]$gs) {   # $gs: the workflow's gate step name
         if ($ln -cmatch '^[ \t]*#') { continue }
         $ln = ($ln -creplace '[ \t]+#.*$', '') -creplace '[ \t]+$', ''
         if ($ln -cmatch '^[^ \t]') { $inJobs = ($ln -cmatch '^jobs:$') }
+        $ind = $ln.Length - $ln.TrimStart(' ').Length
+        $wj = $(if ($inJobs -and $job) { $job } else { 'top' })
+        if ($inBlk -and ($ln -ceq '' -or $ind -gt $bi)) { $blk = $true } else { $blk = $false; $inBlk = $false }
+        if (-not $blk -and $ln.Contains('\')) { $r.esc += $wj }
+        if (-not $blk -and $ln -cmatch '^[ \t]*(- )?[A-Za-z0-9_-]+:[ \t]+[|>][-+0-9]*$') { $inBlk = $true; $bi = $ind }
+        if ($envm -and -not $blk -and $ln -cne '' -and $ind -le 4) { if (-not $envn) { $r.denv += ($envm + ':not-bare') }; $envm = '' }
+        if (-not $blk -and $ln.Contains('environment')) {
+            if ($ln -ceq '    environment:' -and $wj -cne 'top') { $envm = $wj; $envn = '' }
+            elseif ($ln -cmatch '^    environment:[ \t]+(.*)$') { $v = $Matches[1]; $r.denv += ($wj + ':' + $(if ($v -cmatch '^[A-Za-z0-9_-]+$') { $v } else { 'not-bare' })) }
+            else { $r.denv += ($wj + ':not-bare') }
+        }
+        if ($envm -and -not $blk -and $ln -cne '' -and $ind -gt 4) {
+            if ($ln -cmatch '^      name:[ \t]*(.*)$') { $v = $Matches[1]; $envn = $(if ($v -cmatch '^[A-Za-z0-9_-]+$') { $v } else { 'not-bare' }); $r.denv += ($envm + ':' + $envn) }
+            elseif ($ln -cnotmatch '^      url:') { $r.denv += ($envm + ':not-bare') }
+        }
         if ($ln -cmatch '^permissions:') { $r.top = $ln }
         if ($ln -cmatch '(^|[^A-Za-z0-9_])secrets([^A-Za-z0-9_]|$)') {
             $who = $(if ($inJobs -and $job) { $job } else { 'top' })
+            $v = $ln -creplace '^[ \t]+[A-Za-z0-9_]+: ', ''
+            $r.dsec += ($who + ':' + $(if ($v -ceq '${{ secrets.BUTTONDOWN_API_KEY }}' -or $v -ceq '${{ secrets.MORNING_NOTE_CANARY_IDS }}') { $v.Substring(12, $v.Length - 15) } else { 'other' }))
             $what = $(if ($ln -ceq '          BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_COUNTS_KEY }}') { 'BUTTONDOWN_COUNTS_KEY' } else { 'other' })
             $r.sec += ($who + ':' + $what)
         }
@@ -480,8 +504,13 @@ function WfShape($lines, [string]$gs) {   # $gs: the workflow's gate step name
             if ($n -ceq $oldStep) { $r.oldpr += $job }
         }
         if ($job -ceq 'push' -and $ln -cmatch '^    needs:[ \t]*(.*)$') { $r.pn = $Matches[1] }
+        if ($job -ceq 'counts' -and $ln -cmatch 'tools[.]national[.]request_counts import main') {
+            $r.claunch += $(if (([regex]::Matches($ln, '--requested')).Count -eq 1 -and $ln.Contains($rq)) { 'requested' } else { 'no-requested' })
+        }
     }
+    if ($envm -and -not $envn) { $r.denv += ($envm + ':not-bare') }
     foreach ($k in @('gate', 'attw', 'contw', 'prw', 'inl', 'oldpr', 'idw', 'wr', 'envs', 'juses', 'sec', 'cperm', 'cuses', 'ccache', 'rc')) { $r[$k] = ($r[$k] -join ',') }
+    foreach ($k in @('denv', 'dsec', 'esc', 'claunch')) { $r[$k] = ($r[$k] -join ',') }
     return $r
 }
 $wfOk = $false
@@ -499,6 +528,18 @@ if (-not $wfOk -or $wf.Count -eq 0) { Unread "main's .github/workflows/daily-upd
     # request-counts environment or its key; daily-update.yml naming either (outside a comment) could reach the key.
     $drc = $w.rc
     if ($drc) { Problem "main's daily-update.yml may not name the request-counts environment or BUTTONDOWN_COUNTS_KEY (found in '$drc'): only national-update.yml's counts job may (ADR 0016)" }
+    # us13-counts/secret-reach L2 (security-us13-implementation.md), in both modes: an allowlist, not a denylist, so a
+    # YAML escape or a ${{ }} expression can't spell request-counts or its key past the text check above. Environments:
+    # only github-pages and morning-note, each a bare name on its environment: (or environment: name:) line; secrets:
+    # only BUTTONDOWN_API_KEY and MORNING_NOTE_CANARY_IDS, each as `KEY: ${{ secrets.NAME }}`; no backslash outside a
+    # block scalar (a double-quoted escape could spell a key or a name that the reader never sees).
+    $denv = $w.denv; $dsec = $w.dsec; $desc = $w.esc
+    Write-Host "Main's daily-update.yml environments: '$denv'; secrets '$dsec'; backslashes outside block scalars in '$desc'"
+    $dbad = @($denv -split ',' | Where-Object { $_ -and @('github-pages', 'morning-note') -cnotcontains ($_ -creplace '^[^:]*:', '') }) -join ','
+    if ($dbad) { Problem "main's daily-update.yml may name only the environments github-pages and morning-note, each as a bare name (no `${{, quote or escape), not '$dbad'" }
+    $dbad = @($dsec -split ',' | Where-Object { $_ -and @('BUTTONDOWN_API_KEY', 'MORNING_NOTE_CANARY_IDS') -cnotcontains ($_ -creplace '^[^:]*:', '') }) -join ','
+    if ($dbad) { Problem "main's daily-update.yml may read only the secrets BUTTONDOWN_API_KEY and MORNING_NOTE_CANARY_IDS, each as KEY: `${{ secrets.NAME }} on its own line, not '$dbad'" }
+    if ($desc) { Problem "main's daily-update.yml may hold no backslash outside a block scalar (a YAML escape could spell a hidden key or name; found in '$desc')" }
     if ($PreCutover) {
         Write-Host "-PreCutover: main's daily-update.yml is checked as before the cutover (it still opens data pull requests); after the cutover merge, run this again without -PreCutover"
         if (-not $op) { Problem "-PreCutover, but main's daily-update.yml no longer has the data pull request step (the cutover is merged): run this again without -PreCutover" }
@@ -556,10 +597,15 @@ if (-not $wfnOk -or $wfn.Count -eq 0) { Unread "main's .github/workflows/nationa
     }
     if (-not $ncu -or $ncbad.Count -gt 0) { Problem ("job counts in main's national-update.yml may use only actions/checkout, actions/setup-python and actions/upload-artifact (no download-artifact, no cache), not '" + ($ncbad -join ',') + "'") }
     if ($ncc) { Problem "job counts in main's national-update.yml may use no cache" }
+    # I-counts (architecture 13.14 row 8): every launch of the counts module passes --requested, once, as this run's own
+    # checkout's "$ROOT/config/national/requested.yml" (never N, national-data or an artifact).
+    $ncl = $nw.claunch
+    Write-Host "Main's national-update.yml counts launches: '$ncl'"
+    if (-not $ncl -or (',' + $ncl + ',').Contains(',no-requested,')) { Problem "every launch of tools.national.request_counts in job counts of main's national-update.yml must pass --requested `"`$ROOT/config/national/requested.yml`" once, right after --out `"`$OUT`" (I-counts, architecture 13.14)" }
 }
 # main-protect/nat-shape-heuristic-bypass: the regexes above can be fooled by YAML they do not model (other indents,
 # quoted keys, flow style), so the file itself is pinned: its blob sha on main must be the reviewed one.
-$natBlob = '725619af6d740267341a50c4be152fd5235808ea'   # git hash-object .github/workflows/national-update.yml (a test keeps them equal)
+$natBlob = 'c68de95d0cb3b8e02e2d922646148d4e880a2a1c'   # git hash-object .github/workflows/national-update.yml (a test keeps them equal)
 $nsha = $null
 for ($i = 1; $i -le $tries; $i++) {
     $nsha = Lines "repos/$repo/contents/.github/workflows/national-update.yml?ref=$wref" '.sha'
