@@ -12,3 +12,5 @@ Reviewer: code-reviewer (opus/high), 2026-12-02. Verdict: APPROVE WITH NITS (no 
 | lint | nit | national_pages.py:119 | E501 from a94aeaa | backend-engineer (with the above) |
 
 Checked and holds: floor applied three times, aliases max not sum, no small count in logs or problems; ordering with state ties; requested.yml gating (places: []); every 13.8 empty state; read_requests never raises (O_NOFOLLOW); switch-off byte-identical; autoescape and Markup.format; 11 labels match A2; AC13.10 same fields; site check fails closed. Reviewer ran 174 tests passed.
+
+Delta re-review 2026-12-02 at 7a54df8: APPROVE, all backend keys closed; us13-page/sr-punctuation deferred to the UX pass.
