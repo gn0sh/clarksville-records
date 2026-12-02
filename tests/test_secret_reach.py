@@ -82,7 +82,8 @@ def _walk(node, path, out, scalars):
 
 
 def _map(node):
-    return {k.value: v for k, v in node.value} if isinstance(node, yaml.MappingNode) else None
+    return ({k.value: v for k, v in node.value if isinstance(k, yaml.ScalarNode)}  # others: reported by _walk
+            if isinstance(node, yaml.MappingNode) else None)
 
 
 def _env_name(node, env_map):
@@ -477,3 +478,12 @@ def test_s4_both_real_files_use_exactly_the_two_triggers():
         root = yaml.compose(data.decode(), Loader=yaml.SafeLoader)
         keys = {a.value for k, v in root.value if k.value == "on" for a, _ in v.value}
         assert keys == TRIGGERS, (kind, keys)
+
+
+@pytest.mark.parametrize("kind", ["daily", "national"])
+def test_secret_reach_reports_a_non_scalar_top_level_key_instead_of_raising(kind):
+    # security delta nit us13-counts/secret-reach-s4-nonscalar-key: a `? [a]` key is a problem, never an exception
+    data = (ROOT / ".github" / "workflows" / f"{kind}-update.yml").read_bytes()
+    hostile = data.replace(b"\non:\n", b"\n? [a]\n: 1\non:\n", 1)
+    assert hostile != data
+    assert problems(hostile, kind)
