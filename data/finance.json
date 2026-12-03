@@ -193865,12 +193865,12 @@
           "with_tab": 25
         },
         "2026": {
-          "rows": 32,
+          "rows": 33,
           "tab_read": 4,
           "with_tab": 23
         },
         "not stated": {
-          "rows": 10,
+          "rows": 9,
           "tab_read": 0,
           "with_tab": 1
         }
@@ -193880,8 +193880,8 @@
     "n_award_scanned": 44,
     "n_bid_tab_links": 57,
     "n_books": 2,
-    "n_docs": 300,
-    "n_docs_scanned": 55,
+    "n_docs": 301,
+    "n_docs_scanned": 56,
     "n_flag": 26,
     "n_lines": 3846,
     "n_tab_not_read": {
@@ -194860,6 +194860,19 @@
       "stage": "bid_tab",
       "status": "fetched",
       "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/Bid%20Tab%20-%20Concrete%20FY27.pdf"
+    },
+    {
+      "doc_date_page": null,
+      "doc_date_text": null,
+      "fetched_at": "2026-12-03",
+      "id": "doc-440e798b2b",
+      "link_label": "Notice of Award",
+      "scanned": true,
+      "shared_by": [],
+      "source_id": "src-83fd07751c9c",
+      "stage": "notice_of_award",
+      "status": "fetched",
+      "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/Notice%20of%20Intent%20to%20Award%20(signed).pdf"
     },
     {
       "doc_date_page": null,
@@ -197835,7 +197848,7 @@
     {
       "archive_date": "2025-10-09",
       "archive_date_text": "OCTOBER 9, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -197938,7 +197951,7 @@
     {
       "archive_date": "2025-07-11",
       "archive_date_text": "JULY 11, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -197992,7 +198005,7 @@
     {
       "archive_date": "2026-10-06",
       "archive_date_text": "October 6, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -198068,7 +198081,7 @@
     {
       "archive_date": "2026-11-13",
       "archive_date_text": "November 13, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -198107,7 +198120,7 @@
     {
       "archive_date": "2025-03-19",
       "archive_date_text": "MARCH 19, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -198131,7 +198144,7 @@
     {
       "archive_date": "2025-06-11",
       "archive_date_text": "JUNE 11, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -198170,7 +198183,7 @@
     {
       "archive_date": "2025-02-21",
       "archive_date_text": "FEBRUARY 21, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -198209,7 +198222,7 @@
     {
       "archive_date": "2026-10-19",
       "archive_date_text": "October 19, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -198235,7 +198248,7 @@
     {
       "archive_date": "2025-08-18",
       "archive_date_text": "AUGUST 18, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -198261,7 +198274,7 @@
     {
       "archive_date": "2025-06-18",
       "archive_date_text": "JUNE 18, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -198300,7 +198313,7 @@
     {
       "archive_date": "2026-09-02",
       "archive_date_text": "September 2, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -198386,7 +198399,7 @@
     {
       "archive_date": "2025-05-22",
       "archive_date_text": "MAY 22, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -198427,7 +198440,7 @@
     {
       "archive_date": "2025-03-11",
       "archive_date_text": "MARCH 11, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -198466,7 +198479,7 @@
     {
       "archive_date": "2026-09-24",
       "archive_date_text": "September 24, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -198492,7 +198505,7 @@
     {
       "archive_date": "2025-05-28",
       "archive_date_text": "MAY 28, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -198533,7 +198546,7 @@
     {
       "archive_date": "2025-12-08",
       "archive_date_text": "DECEMBER 8, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -198684,7 +198697,7 @@
     {
       "archive_date": "2026-07-28",
       "archive_date_text": "July 28, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -198727,7 +198740,7 @@
     {
       "archive_date": "2025-05-02",
       "archive_date_text": "MAY 2, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -198766,7 +198779,7 @@
     {
       "archive_date": "2025-08-29",
       "archive_date_text": "AUGUST 29, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -198792,7 +198805,7 @@
     {
       "archive_date": "2025-04-22",
       "archive_date_text": "APRIL 22, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": 1,
@@ -198868,7 +198881,7 @@
     {
       "archive_date": "2025-08-19",
       "archive_date_text": "AUGUST 19, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -198894,7 +198907,7 @@
     {
       "archive_date": "2026-10-08",
       "archive_date_text": "October 8, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -198933,7 +198946,7 @@
     {
       "archive_date": "2025-06-16",
       "archive_date_text": "JUNE 16, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -198974,7 +198987,7 @@
     {
       "archive_date": "2026-07-02",
       "archive_date_text": "July 2, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -199037,7 +199050,7 @@
     {
       "archive_date": "2025-10-20",
       "archive_date_text": "OCTOBER 20, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -199076,7 +199089,7 @@
     {
       "archive_date": "2025-06-11",
       "archive_date_text": "JUNE 11, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -199117,7 +199130,7 @@
     {
       "archive_date": "2025-06-16",
       "archive_date_text": "JUNE 16, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -199160,7 +199173,7 @@
     {
       "archive_date": "2025-06-17",
       "archive_date_text": "JUNE 17, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -199203,7 +199216,7 @@
     {
       "archive_date": null,
       "archive_date_text": "NOT AWARDED",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": "NOT AWARDED",
       "bid_tab": null,
       "department": null,
@@ -199227,7 +199240,7 @@
     {
       "archive_date": "2026-02-12",
       "archive_date_text": "FEBRUARY 12, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -199259,7 +199272,7 @@
     {
       "archive_date": "2025-04-24",
       "archive_date_text": "APRIL 24, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -199369,7 +199382,7 @@
     {
       "archive_date": "2025-05-20",
       "archive_date_text": "MAY 20, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -199408,7 +199421,7 @@
     {
       "archive_date": "2025-10-30",
       "archive_date_text": "OCTOBER 30. 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -199438,7 +199451,7 @@
     {
       "archive_date": null,
       "archive_date_text": "",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -199460,7 +199473,7 @@
     {
       "archive_date": "2026-02-26",
       "archive_date_text": "FEBRUARY 26, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -199492,7 +199505,7 @@
     {
       "archive_date": "2025-11-17",
       "archive_date_text": "NOVEMBER 17, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": 1,
@@ -199559,7 +199572,7 @@
     {
       "archive_date": "2025-08-11",
       "archive_date_text": "AUGUST 11, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -199583,7 +199596,7 @@
     {
       "archive_date": null,
       "archive_date_text": "NOT AWARDED",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": "NOT AWARDED",
       "bid_tab": null,
       "department": null,
@@ -199605,7 +199618,7 @@
     {
       "archive_date": "2025-04-04",
       "archive_date_text": "APRIL 4, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -199633,7 +199646,7 @@
     {
       "archive_date": "2026-07-27",
       "archive_date_text": "July 27, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -199707,7 +199720,7 @@
     {
       "archive_date": "2025-04-21",
       "archive_date_text": "APRIL 21, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -199733,7 +199746,7 @@
     {
       "archive_date": "2025-05-12",
       "archive_date_text": "MAY 12, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -199774,7 +199787,7 @@
     {
       "archive_date": "2025-05-28",
       "archive_date_text": "MAY 28, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": 1,
@@ -199841,7 +199854,7 @@
     {
       "archive_date": "2026-05-04",
       "archive_date_text": "MAY 4, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -199912,7 +199925,7 @@
     {
       "archive_date": "2025-05-02",
       "archive_date_text": "MAY 2, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -199951,7 +199964,7 @@
     {
       "archive_date": "2025-01-27",
       "archive_date_text": "JANUARY 27, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -199990,7 +200003,7 @@
     {
       "archive_date": "2025-06-04",
       "archive_date_text": "JUNE 4, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -200029,7 +200042,7 @@
     {
       "archive_date": "2026-08-27",
       "archive_date_text": "August 27, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -200092,7 +200105,7 @@
     {
       "archive_date": "2026-08-27",
       "archive_date_text": "August 27, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -200135,7 +200148,7 @@
     {
       "archive_date": "2025-02-26",
       "archive_date_text": "FEBRUARY 26, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": 1,
@@ -200193,7 +200206,7 @@
     {
       "archive_date": "2026-03-17",
       "archive_date_text": "MARCH 17, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -200234,7 +200247,7 @@
     {
       "archive_date": "2026-02-12",
       "archive_date_text": "FEBRUARY 12, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -200260,7 +200273,7 @@
     {
       "archive_date": null,
       "archive_date_text": "Currently Under Review",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": "Currently Under Review",
       "bid_tab": null,
       "department": null,
@@ -200284,7 +200297,7 @@
     {
       "archive_date": "2026-02-03",
       "archive_date_text": "FEBRUARY 3, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -200325,7 +200338,7 @@
     {
       "archive_date": "2026-07-06",
       "archive_date_text": "July 6, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -200366,7 +200379,7 @@
     {
       "archive_date": "2026-06-04",
       "archive_date_text": "June 4, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -200407,7 +200420,7 @@
     {
       "archive_date": "2026-06-05",
       "archive_date_text": "June 5, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -200448,7 +200461,7 @@
     {
       "archive_date": "2026-06-04",
       "archive_date_text": "June 4, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -200491,7 +200504,7 @@
     {
       "archive_date": "2026-06-05",
       "archive_date_text": "June 5, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -200534,7 +200547,7 @@
     {
       "archive_date": "2026-06-04",
       "archive_date_text": "June 4, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -200575,7 +200588,7 @@
     {
       "archive_date": "2026-06-05",
       "archive_date_text": "June 5, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -200618,7 +200631,7 @@
     {
       "archive_date": "2026-06-12",
       "archive_date_text": "June 12, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -200659,7 +200672,7 @@
     {
       "archive_date": "2026-06-25",
       "archive_date_text": "June 25, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -200748,7 +200761,7 @@
     {
       "archive_date": null,
       "archive_date_text": "No Award",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": "No Award",
       "bid_tab": {
         "award_date_page": null,
@@ -200789,7 +200802,7 @@
     {
       "archive_date": "2026-06-02",
       "archive_date_text": "June 2, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -200836,7 +200849,7 @@
     {
       "archive_date": "2026-06-05",
       "archive_date_text": "June 5, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -200879,7 +200892,7 @@
     {
       "archive_date": "2026-06-29",
       "archive_date_text": "June 29, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -200920,7 +200933,7 @@
     {
       "archive_date": "2026-06-05",
       "archive_date_text": "June 5, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -200963,7 +200976,7 @@
     {
       "archive_date": "2026-05-20",
       "archive_date_text": "May 20, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -201004,7 +201017,7 @@
     {
       "archive_date": "2025-02-11",
       "archive_date_text": "FEBRUARY 11, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -201043,7 +201056,7 @@
     {
       "archive_date": "2025-11-04",
       "archive_date_text": "NOVEMBER 4, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -201067,7 +201080,7 @@
     {
       "archive_date": "2025-04-21",
       "archive_date_text": "APRIL 21, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -201093,7 +201106,7 @@
     {
       "archive_date": "2026-03-19",
       "archive_date_text": "MARCH 19, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -201119,7 +201132,7 @@
     {
       "archive_date": "2025-10-17",
       "archive_date_text": "OCTOBER 17, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -201147,7 +201160,7 @@
     {
       "archive_date": "2025-09-12",
       "archive_date_text": "SEPTEMBER 12, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -201171,7 +201184,7 @@
     {
       "archive_date": "2025-10-28",
       "archive_date_text": "OCTOBER 28, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -201197,7 +201210,7 @@
     {
       "archive_date": "2025-10-28",
       "archive_date_text": "OCTOBER 28, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -201223,7 +201236,7 @@
     {
       "archive_date": "2026-07-22",
       "archive_date_text": "July 22, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -201247,7 +201260,7 @@
     {
       "archive_date": "2025-04-09",
       "archive_date_text": "APRIL 9, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -201286,7 +201299,7 @@
     {
       "archive_date": "2025-03-14",
       "archive_date_text": "MARCH 14, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -201325,7 +201338,7 @@
     {
       "archive_date": "2025-08-19",
       "archive_date_text": "AUGUST 19, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -201351,7 +201364,7 @@
     {
       "archive_date": "2025-02-04",
       "archive_date_text": "FEBRUARY 4, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -201375,7 +201388,7 @@
     {
       "archive_date": null,
       "archive_date_text": "CURRENTLY UNDER REVIEW",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": "CURRENTLY UNDER REVIEW",
       "bid_tab": null,
       "department": null,
@@ -201397,7 +201410,7 @@
     {
       "archive_date": "2025-04-02",
       "archive_date_text": "APRIL 2, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -201421,7 +201434,7 @@
     {
       "archive_date": "2025-03-03",
       "archive_date_text": "MARCH 3, 2025",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": null,
@@ -201460,7 +201473,7 @@
     {
       "archive_date": null,
       "archive_date_text": "Currently Under Review",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": "Currently Under Review",
       "bid_tab": null,
       "department": null,
@@ -201484,7 +201497,7 @@
     {
       "archive_date": "2026-03-09",
       "archive_date_text": "MARCH 9, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": {
         "award_date_page": 1,
@@ -201551,7 +201564,7 @@
     {
       "archive_date": "2026-06-30",
       "archive_date_text": "June 30, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -201581,7 +201594,7 @@
     {
       "archive_date": null,
       "archive_date_text": "No Award",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": "No Award",
       "bid_tab": null,
       "department": null,
@@ -201603,7 +201616,7 @@
     {
       "archive_date": null,
       "archive_date_text": "UNDER REVIEW",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": "UNDER REVIEW",
       "bid_tab": null,
       "department": null,
@@ -201625,17 +201638,19 @@
       "year": null
     },
     {
-      "archive_date": null,
-      "archive_date_text": "Currently Under Review",
-      "archive_source_id": "src-77a25e92ee38",
-      "archive_status": "Currently Under Review",
+      "archive_date": "2026-11-17",
+      "archive_date_text": "November 17, 2026",
+      "archive_source_id": "src-1b56b9b5b406",
+      "archive_status": null,
       "bid_tab": null,
       "department": null,
       "document_ids": [
-        "doc-e756dcc34b"
+        "doc-e756dcc34b",
+        "doc-440e798b2b"
       ],
       "document_labels": [
-        "Bid Advertisement"
+        "Bid Advertisement",
+        "Notice of Award"
       ],
       "documents_differ": null,
       "held": [],
@@ -201644,12 +201659,12 @@
       "row": 1,
       "slug": "stokes-field-electrical-alteration",
       "title": "Stokes Field Electrical Alteration",
-      "year": null
+      "year": 2026
     },
     {
       "archive_date": "2026-02-20",
       "archive_date_text": "FEBRUARY 20, 2026",
-      "archive_source_id": "src-77a25e92ee38",
+      "archive_source_id": "src-1b56b9b5b406",
       "archive_status": null,
       "bid_tab": null,
       "department": null,
@@ -201937,6 +201952,17 @@
       "sha256": "1ad28033320b8a0619612221405de52dce7d14ae35e0a451860275bfe414d848",
       "text_layer": "none",
       "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/Award%20Letter%20Hwy%20Dept%20Guardrails%202025.pdf"
+    },
+    {
+      "content_type": "text/html",
+      "creator": null,
+      "fetched_at": "2026-12-03",
+      "id": "src-1b56b9b5b406",
+      "kind": "archive_index",
+      "pages": null,
+      "sha256": "1b56b9b5b4066c195e8a5f039b2f691689f9ac6d58ff34f05c97c40e1463547c",
+      "text_layer": "text",
+      "url": "https://montgomerytn.gov/purchasing/archive"
     },
     {
       "content_type": "application/pdf",
@@ -203248,17 +203274,6 @@
       "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/BID%20Extension%20-%20Event%20Bartending%20Services.pdf"
     },
     {
-      "content_type": "text/html",
-      "creator": null,
-      "fetched_at": "2026-11-18",
-      "id": "src-77a25e92ee38",
-      "kind": "archive_index",
-      "pages": null,
-      "sha256": "77a25e92ee385ab8eb3b027aaddabbf2e2fdfb6363efd7c08c77e3cc6d09b576",
-      "text_layer": "text",
-      "url": "https://montgomerytn.gov/purchasing/archive"
-    },
-    {
       "content_type": "application/pdf",
       "creator": "Canon iR-ADV C5840  PDF",
       "fetched_at": "2026-11-08",
@@ -203455,6 +203470,17 @@
       "sha256": "835028b88108fd87eabf69926454046dc46b27d827eb9e841f1927a421648343",
       "text_layer": "none",
       "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/Notice%20of%20Award%20Signed.pdf"
+    },
+    {
+      "content_type": "application/pdf",
+      "creator": "Bluebeam Revu x64",
+      "fetched_at": "2026-12-03",
+      "id": "src-83fd07751c9c",
+      "kind": "notice",
+      "pages": 1,
+      "sha256": "83fd07751c9ca74a3861cc7f592f209e8e8f78b47e36114fe788d44188bdb669",
+      "text_layer": "none",
+      "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/Notice%20of%20Intent%20to%20Award%20(signed).pdf"
     },
     {
       "content_type": "application/pdf",
