@@ -1620,14 +1620,14 @@
     "agenda_url": "https://clarksvilletn.api.civicclerk.com/v1/Meetings/GetMeetingFileStream(fileId=3371,plainText=false)",
     "date": "2026-12-03",
     "event_id": 2951,
-    "has_media": false,
+    "has_media": true,
     "has_previous_versions": false,
     "kind": "regular",
     "minutes_name": null,
     "minutes_url": null,
     "source": "civicclerk",
     "title": "Regular Session",
-    "video_url": null
+    "video_url": "https://cpmedia.azureedge.net/clarksvilletn/83ad6ddf7c.mp4"
   },
   {
     "agenda_id": "cc-2997",
