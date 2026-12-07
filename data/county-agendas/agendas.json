@@ -1560,7 +1560,7 @@
      "page": 1,
      "printed": "CZ-14-2026",
      "section": "PUBLIC HEARING ZONING RESOLUTIONS",
-     "title": "Application of Angelia Knight from AG to AGC",
+     "title": "Application of Angelia Knight from AG to AGC (Pulled per property owner’s request)",
      "year": 2026
     },
     {
@@ -1655,7 +1655,7 @@
     }
    ],
    "kind": "informal",
-   "source_id": "src-339fc2f8aad2"
+   "source_id": "src-8eb75f03e810"
   }
  ],
  "problems": [],
@@ -1693,15 +1693,6 @@
    "pages": 224,
    "sha256": "2618a643284bcfa1e393d4fb0895a4a31b504c66a6c89e6fe97d8bc941498170",
    "url": "https://mcgtn.org/storage/departments/commission/agendas-and-resolutions/2026/sep-formal.pdf"
-  },
-  {
-   "fetched_at": "2026-12-04",
-   "id": "src-339fc2f8aad2",
-   "kind": "agenda",
-   "label": "2026 December Informal",
-   "pages": 233,
-   "sha256": "339fc2f8aad2c7a0cbe739da84e079becea1e6eee517f1ce3bab104a7e78c09c",
-   "url": "https://mcgtn.org/storage/departments/commission/agendas-and-resolutions/2026/dec-informal.pdf"
   },
   {
    "fetched_at": "2026-11-10",
@@ -1747,6 +1738,15 @@
    "pages": 188,
    "sha256": "89743c2164f9266bd06711d6bdc6254924d0f38b910b4676f67612c04831cbec",
    "url": "https://mcgtn.org/storage/departments/commission/agendas-and-resolutions/2026/aug-formal.pdf"
+  },
+  {
+   "fetched_at": "2026-12-07",
+   "id": "src-8eb75f03e810",
+   "kind": "agenda",
+   "label": "2026 December Informal",
+   "pages": 189,
+   "sha256": "8eb75f03e8106d77023e018edf660404cb606f2afb1ec4dc1619ad5b37ab7904",
+   "url": "https://mcgtn.org/storage/departments/commission/agendas-and-resolutions/2026/dec-informal.pdf"
   },
   {
    "fetched_at": "2026-11-10",
