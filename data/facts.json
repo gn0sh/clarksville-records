@@ -3,7 +3,7 @@
   "coverage": {
     "body": "Montgomery County Commission",
     "from": "2020-02-10",
-    "to": "2026-05-11"
+    "to": "2026-08-10"
   },
   "item_events": [
     {
@@ -7288,6 +7288,330 @@
       "page": 81,
       "ref": "rc-59d6ad38-p81-0",
       "source_id": "src-59d6ad382cde",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p15-0",
+      "item_id": "CZ-4-2026",
+      "label": "On Motion to Adopt by Commissioner Beal, seconded by Commissioner Shelton, the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "meeting_id": "2026-07-13-formal",
+      "order": 5,
+      "page": 15,
+      "ref": "mo-5d5af4f9-p15-0",
+      "source_id": "src-5d5af4f901d1",
+      "type": "motion"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p15-1",
+      "item_id": "CZ-4-2026",
+      "label": "the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "meeting_id": "2026-07-13-formal",
+      "order": 6,
+      "page": 15,
+      "ref": "rc-5d5af4f9-p15-0",
+      "source_id": "src-5d5af4f901d1",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p2-0",
+      "item_id": "CZ-4-2026",
+      "label": "CZ-4-2026 Application of Billy McCraw from AG to C-2",
+      "meeting_id": "2026-07-13-formal",
+      "order": 32,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-5d5af4f901d1",
+      "type": "listed"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p2-1",
+      "item_id": "CZ-7-2026",
+      "label": "CZ-7-2026 Application of Kent & Carolyn Brown from R-1 to C-S",
+      "meeting_id": "2026-07-13-formal",
+      "order": 34,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-5d5af4f901d1",
+      "type": "listed"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p2-2",
+      "item_id": "AB-3-2026",
+      "label": "AB-3-2026 Partial ROW Abandonment of Perry Road (Option A-Hwy / Option B-RPC)",
+      "meeting_id": "2026-07-13-formal",
+      "order": 38,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-5d5af4f901d1",
+      "type": "listed"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p2-3",
+      "item_id": "26-7-1",
+      "label": "26_7_1 Resolution to Accept Funds from the State ofTennessee, Department of Military, Tennessee Emergency Management Agency (TEMA), Public Assistance Grant Award Funds in the Amount of$1,228,154.08 for Cost Incurred During FEMA-4878-DR-TN",
+      "meeting_id": "2026-07-13-formal",
+      "order": 42,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-5d5af4f901d1",
+      "type": "listed"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p2-4",
+      "item_id": "26-7-2",
+      "label": "26~7~2 Resolution to Accept Grant Funding for Montgomery County Animal Care and Control Through the State ofTennessee Animal Friendly Grant",
+      "meeting_id": "2026-07-13-formal",
+      "order": 46,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-5d5af4f901d1",
+      "type": "listed"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p2-5",
+      "item_id": "26-7-3",
+      "label": "26~7_3 Resolution to Apply for Funds from the State of Tennessee’s Community Development Block Grant (CDBG) Disaster Recovery (DR) 2023-2024 Infrastructure Recovery and Resilience Program",
+      "meeting_id": "2026-07-13-formal",
+      "order": 49,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-5d5af4f901d1",
+      "type": "listed"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p2-6",
+      "item_id": "26-7-4",
+      "label": "26_7~4 Resolution for Entering into Agreement with Viticus Veterinary Group",
+      "meeting_id": "2026-07-13-formal",
+      "order": 53,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-5d5af4f901d1",
+      "type": "listed"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p2-7",
+      "item_id": "26-7-5",
+      "label": "26_7_5 Resolution for Authorization and Approval to Participate in the Defendant Settlement Agreement with Publix Super Markets, Inc.",
+      "meeting_id": "2026-07-13-formal",
+      "order": 55,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-5d5af4f901d1",
+      "type": "listed"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p25-0",
+      "item_id": "CZ-7-2026",
+      "label": "On Motion to Adopt by Commissioner Harper, seconded by Commissioner Gannon, the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "meeting_id": "2026-07-13-formal",
+      "order": 5,
+      "page": 25,
+      "ref": "mo-5d5af4f9-p25-0",
+      "source_id": "src-5d5af4f901d1",
+      "type": "motion"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p25-1",
+      "item_id": "CZ-7-2026",
+      "label": "the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "meeting_id": "2026-07-13-formal",
+      "order": 6,
+      "page": 25,
+      "ref": "rc-5d5af4f9-p25-0",
+      "source_id": "src-5d5af4f901d1",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p35-0",
+      "item_id": "AB-3-2026",
+      "label": "Motion by Commissioner Harper, seconded by Commissioner Gannon,",
+      "meeting_id": "2026-07-13-formal",
+      "order": 9,
+      "page": 35,
+      "ref": "mo-5d5af4f9-p35-0",
+      "source_id": "src-5d5af4f901d1",
+      "type": "motion"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p35-1",
+      "item_id": "AB-3-2026",
+      "label": "The foregoing Amendment was Adopted by the following roll call vote:",
+      "meeting_id": "2026-07-13-formal",
+      "order": 10,
+      "page": 35,
+      "ref": "rc-5d5af4f9-p35-0",
+      "source_id": "src-5d5af4f901d1",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p35-2",
+      "item_id": "AB-3-2026",
+      "label": "The foregoing Resolution was Adopted, As Amended, by the following roll call vote:",
+      "meeting_id": "2026-07-13-formal",
+      "order": 28,
+      "page": 35,
+      "ref": "rc-5d5af4f9-p35-1",
+      "source_id": "src-5d5af4f901d1",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p36-0",
+      "item_id": "26-7-1",
+      "label": "The following Resolutions and Items were Adopted and Approved as part of the Consent Agenda:",
+      "meeting_id": "2026-07-13-formal",
+      "order": 3,
+      "page": 36,
+      "ref": "rc-5d5af4f9-p60-0",
+      "source_id": "src-5d5af4f901d1",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p36-1",
+      "item_id": "t-2b58024211",
+      "label": "26-7-1 Resolution to Accept Funds from the State of Tennessee, Department of Military, Tennessee Emergency Management Agency (TEMA), Public Assistance Grant Award Funds in the Amount of $1,228,154.08 for Cost Incurred during FEMA-4878-DR-TN",
+      "meeting_id": "2026-07-13-formal",
+      "order": 3,
+      "page": 36,
+      "ref": null,
+      "source_id": "src-5d5af4f901d1",
+      "type": "other"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p36-2",
+      "item_id": "26-7-2",
+      "label": "The following Resolutions and Items were Adopted and Approved as part of the Consent Agenda:",
+      "meeting_id": "2026-07-13-formal",
+      "order": 8,
+      "page": 36,
+      "ref": "rc-5d5af4f9-p60-0",
+      "source_id": "src-5d5af4f901d1",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p36-3",
+      "item_id": "t-2b58024211",
+      "label": "26-7-2 Resolution to Accept Grant Funding for Montgomery County Animal Care and Control through the State of Tennessee Animal Friendly Grant",
+      "meeting_id": "2026-07-13-formal",
+      "order": 8,
+      "page": 36,
+      "ref": null,
+      "source_id": "src-5d5af4f901d1",
+      "type": "other"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p36-4",
+      "item_id": "26-7-3",
+      "label": "The following Resolutions and Items were Adopted and Approved as part of the Consent Agenda:",
+      "meeting_id": "2026-07-13-formal",
+      "order": 11,
+      "page": 36,
+      "ref": "rc-5d5af4f9-p60-0",
+      "source_id": "src-5d5af4f901d1",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p36-5",
+      "item_id": "t-2b58024211",
+      "label": "26-7-3 Resolution to Apply for Funds from the State of Tennessee’s Community Development Block Grant (CDBG) Disaster Recovery (DR) 2023-2024 Infrastructure Recovery and Resilience Program",
+      "meeting_id": "2026-07-13-formal",
+      "order": 11,
+      "page": 36,
+      "ref": null,
+      "source_id": "src-5d5af4f901d1",
+      "type": "other"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p36-6",
+      "item_id": "26-7-4",
+      "label": "The following Resolutions and Items were Adopted and Approved as part of the Consent Agenda:",
+      "meeting_id": "2026-07-13-formal",
+      "order": 15,
+      "page": 36,
+      "ref": "rc-5d5af4f9-p60-0",
+      "source_id": "src-5d5af4f901d1",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p36-7",
+      "item_id": "t-2b58024211",
+      "label": "26-7-4 Resolution for Entering into Agreement with Viticus Veterinary Group",
+      "meeting_id": "2026-07-13-formal",
+      "order": 15,
+      "page": 36,
+      "ref": null,
+      "source_id": "src-5d5af4f901d1",
+      "type": "other"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p36-8",
+      "item_id": "26-7-5",
+      "label": "The following Resolutions and Items were Adopted and Approved as part of the Consent Agenda:",
+      "meeting_id": "2026-07-13-formal",
+      "order": 17,
+      "page": 36,
+      "ref": "rc-5d5af4f9-p60-0",
+      "source_id": "src-5d5af4f901d1",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p36-9",
+      "item_id": "t-2b58024211",
+      "label": "26-7-5 Resolution for Authorization and Approval to Participate in the Defendant",
+      "meeting_id": "2026-07-13-formal",
+      "order": 17,
+      "page": 36,
+      "ref": null,
+      "source_id": "src-5d5af4f901d1",
+      "type": "other"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p60-0",
+      "item_id": "t-2b58024211",
+      "label": "On Motion to Adopt by Commissioner Walker, seconded by Commissioner Chandler, the foregoing Consent Agenda Items were Adopted and Approved by the following roll call vote:",
+      "meeting_id": "2026-07-13-formal",
+      "order": 5,
+      "page": 60,
+      "ref": "mo-5d5af4f9-p60-0",
+      "source_id": "src-5d5af4f901d1",
+      "type": "motion"
+    },
+    {
+      "date": "2026-07-13",
+      "id": "ev-5d5af4f9-p60-1",
+      "item_id": "t-2b58024211",
+      "label": "the foregoing Consent Agenda Items were Adopted and Approved by the following roll call vote:",
+      "meeting_id": "2026-07-13-formal",
+      "order": 6,
+      "page": 60,
+      "ref": "rc-5d5af4f9-p60-0",
+      "source_id": "src-5d5af4f901d1",
       "type": "roll_call"
     },
     {
@@ -19099,6 +19423,654 @@
       "type": "roll_call"
     },
     {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p11-0",
+      "item_id": "AB-1-2026",
+      "label": "On Motion to Adopt by Commissioner Smith, seconded by Commissioner Walker, the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 5,
+      "page": 11,
+      "ref": "mo-b1ef8b2e-p11-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "motion"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p11-1",
+      "item_id": "AB-1-2026",
+      "label": "the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 6,
+      "page": 11,
+      "ref": "rc-b1ef8b2e-p11-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p139-0",
+      "item_id": "t-1e0159aa23",
+      "label": "On Motion to Adopt by Commissioner Beal, seconded by Commissioner Woodruff, the foregoing Consent Agenda Items were Adopted and Approved by the following roll call vote:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 3,
+      "page": 139,
+      "ref": "mo-b1ef8b2e-p139-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "motion"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p139-1",
+      "item_id": "t-1e0159aa23",
+      "label": "the foregoing Consent Agenda Items were Adopted and Approved by the following roll call vote:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 4,
+      "page": 139,
+      "ref": "rc-b1ef8b2e-p139-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p149-0",
+      "item_id": "26-6-10",
+      "label": "Motion to Amend by Commissioner Smith, seconded by Commissioner Harper,",
+      "meeting_id": "2026-06-08-formal",
+      "order": 33,
+      "page": 149,
+      "ref": "mo-b1ef8b2e-p149-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "motion"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p149-1",
+      "item_id": "26-6-10",
+      "label": "On Motion to Amend by Commissioner Smith, seconded by Commissioner Harper, to reduce Emergency Medical Services (EMS) Part-Time EMT-A positions by two positions to fund the Emergency Management Operations Coordinator position requested by Emergency Management Agency (EMA) and to approve the following budget transfer: General Ledger Account Amount EMS 101-55130-00000-55-51690 (64,138) 101-55130-00000-55-52070 (39,272) Total (103,410) EMA 101-54410-00000-54-51890 67,330 101-54410-00000-54-52010 4,175 101-54410-00000-54-52040 5,367 101-54410-00000-54-52060 50 101-54410-00000-54-52070 21,342 101-54410-00000-54-52120 977 101-54410-00000-54-52170 694 101-52600-00000-52-53170 475 101-52600-00000-52-54110 2,400 101-54410-00000-54-53070 600 Total 103,410 The foregoing Amendment was Adopted by the following roll call vote:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 34,
+      "page": 149,
+      "ref": "rc-b1ef8b2e-p149-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p150-0",
+      "item_id": "t-a2e8623bad",
+      "label": "Motion by Commissioner Leverett, seconded by Commissioner Prichard,",
+      "meeting_id": "2026-06-08-formal",
+      "order": 11,
+      "page": 150,
+      "ref": "mo-b1ef8b2e-p150-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "motion"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p150-1",
+      "item_id": "t-a2e8623bad",
+      "label": "The foregoing Motion to Amend the Amendment was Adopted by the following roll call vote:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 12,
+      "page": 150,
+      "ref": "rc-b1ef8b2e-p150-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p150-2",
+      "item_id": "t-30c1a5b8f2",
+      "label": "The foregoing Amendment, as Amended, to move $75,000 from Clarksville Arts and Heritage Council to the Montgomery County Library System, was Adopted by the following roll call vote:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 32,
+      "page": 150,
+      "ref": "rc-b1ef8b2e-p150-1",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p151-0",
+      "item_id": "t-de68360d8f",
+      "label": "The foregoing Resolution, as Amended, was Adopted by the following roll call vote:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 2,
+      "page": 151,
+      "ref": "rc-b1ef8b2e-p151-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p153-0",
+      "item_id": "26-6-11",
+      "label": "On Motion to Adopt by Commissioner Chandler, seconded by Commissioner Shelton, the foregoing Resolution was Adopted by the following roll call vote:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 5,
+      "page": 153,
+      "ref": "mo-b1ef8b2e-p153-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "motion"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p153-1",
+      "item_id": "26-6-11",
+      "label": "the foregoing Resolution was Adopted by the following roll call vote:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 6,
+      "page": 153,
+      "ref": "rc-b1ef8b2e-p153-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p154-0",
+      "item_id": "26-6-12",
+      "label": "On Motion by Commissioner Walker, seconded by Commissioner Beal, the Rules were Suspended for Resolution 26-6-12 by the following roll call vote:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 5,
+      "page": 154,
+      "ref": "mo-b1ef8b2e-p154-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "motion"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p154-1",
+      "item_id": "26-6-12",
+      "label": "the Rules were Suspended for Resolution 26-6-12 by the following roll call vote:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 6,
+      "page": 154,
+      "ref": "rc-b1ef8b2e-p154-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p157-0",
+      "item_id": "26-6-12",
+      "label": "On Motion by Commissioner Prichard, seconded by Commissioner Chandler, the foregoing Resolution was Adopted by the following roll call vote:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 5,
+      "page": 157,
+      "ref": "mo-b1ef8b2e-p157-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "motion"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p157-1",
+      "item_id": "26-6-12",
+      "label": "the foregoing Resolution was Adopted by the following roll call vote:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 6,
+      "page": 157,
+      "ref": "rc-b1ef8b2e-p157-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p18-0",
+      "item_id": "AB-2-2026",
+      "label": "On Motion to Adopt by Commissioner Shelton, seconded by Commissioner Ray, the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 5,
+      "page": 18,
+      "ref": "mo-b1ef8b2e-p18-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "motion"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p18-1",
+      "item_id": "AB-2-2026",
+      "label": "the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 6,
+      "page": 18,
+      "ref": "rc-b1ef8b2e-p18-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p2-0",
+      "item_id": "AB-1-2026",
+      "label": "AB-1-2026 Application of Montgomery Co. Highway Dept. for Partial ROW Abandonment of Cunningham Ridge Road",
+      "meeting_id": "2026-06-08-formal",
+      "order": 30,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "listed"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p2-1",
+      "item_id": "AB-2-2026",
+      "label": "AB-2-2026 Application of Montgomery Co. Highway Dept. for Partial ROW Abandonment of Grimes Road",
+      "meeting_id": "2026-06-08-formal",
+      "order": 33,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "listed"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p2-2",
+      "item_id": "AB-4-2026",
+      "label": "AB-4-2026 Application of Montgomery Co. Highway Dept. for Partial ROW Abandonment of Moore Road",
+      "meeting_id": "2026-06-08-formal",
+      "order": 35,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "listed"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p2-3",
+      "item_id": "26-6-4",
+      "label": "26~6_4 Resolution to Approve Lease Agreement for Mid Cumberland Human Resource Agency on Pageant Lane",
+      "meeting_id": "2026-06-08-formal",
+      "order": 47,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "listed"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p2-4",
+      "item_id": "26-6-5",
+      "label": "26~6_5 Resolution to Accept Office ofDomestic Preparedness State Homeland Security Grant Program 34101-47826 and to Appropriate Funds",
+      "meeting_id": "2026-06-08-formal",
+      "order": 50,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "listed"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p2-5",
+      "item_id": "26-6-7",
+      "label": "26~6_7 Resolution to Amend the Clarksville-Montgomery County Tourist Commission’s Budget for Tourism Event Activities",
+      "meeting_id": "2026-06-08-formal",
+      "order": 56,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "listed"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p25-0",
+      "item_id": "AB-4-2026",
+      "label": "On Motion to Adopt by Commissioner Prichard, seconded by Commissioner Rudder, the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 5,
+      "page": 25,
+      "ref": "mo-b1ef8b2e-p25-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "motion"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p25-1",
+      "item_id": "AB-4-2026",
+      "label": "the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 6,
+      "page": 25,
+      "ref": "rc-b1ef8b2e-p25-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-0",
+      "item_id": "26-6-1",
+      "label": "The following Resolutions and Items were Adopted and Approved as part of the Consent Agenda:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 3,
+      "page": 26,
+      "ref": "rc-b1ef8b2e-p139-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-1",
+      "item_id": "t-1e0159aa23",
+      "label": "26-6-1 Resolution of the Montgomery County Board of Commissioners Approving Amendments to the 2025-2026 School Budget",
+      "meeting_id": "2026-06-08-formal",
+      "order": 3,
+      "page": 26,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "other"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-10",
+      "item_id": "26-6-6",
+      "label": "The following Resolutions and Items were Adopted and Approved as part of the Consent Agenda:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 19,
+      "page": 26,
+      "ref": "rc-b1ef8b2e-p139-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-11",
+      "item_id": "t-1e0159aa23",
+      "label": "26-6-6 Resolution Authorizing the Application for a Tennessee Hospitality Recovery Fund Grant from Tennessee Department of Tourist Development for Clarksville Montgomery County Tourist Commission",
+      "meeting_id": "2026-06-08-formal",
+      "order": 19,
+      "page": 26,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "other"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-12",
+      "item_id": "26-6-7",
+      "label": "The following Resolutions and Items were Adopted and Approved as part of the Consent Agenda:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 24,
+      "page": 26,
+      "ref": "rc-b1ef8b2e-p139-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-13",
+      "item_id": "t-1e0159aa23",
+      "label": "26-6-7 Resolution to Amend the Clarksville-Montgomery County Tourist Commission’s Budget for Tourism Event Activities",
+      "meeting_id": "2026-06-08-formal",
+      "order": 24,
+      "page": 26,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "other"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-14",
+      "item_id": "26-6-8",
+      "label": "The following Resolutions and Items were Adopted and Approved as part of the Consent Agenda:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 27,
+      "page": 26,
+      "ref": "rc-b1ef8b2e-p139-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-15",
+      "item_id": "t-1e0159aa23",
+      "label": "26-6-8 A Resolution of the County Commission of Montgomery County, Tennessee Approving an Economic Impact Plan for the Saint Thomas Hospital Development Area and Adopting the Policies and Procedures for Tax Increment Incentive Program for the Saint Thomas Hospital District Development Area",
+      "meeting_id": "2026-06-08-formal",
+      "order": 27,
+      "page": 26,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "other"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-16",
+      "item_id": "26-6-9",
+      "label": "The following Resolutions and Items were Adopted and Approved as part of the Consent Agenda:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 33,
+      "page": 26,
+      "ref": "rc-b1ef8b2e-p139-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-17",
+      "item_id": "t-1e0159aa23",
+      "label": "26-6-9 Resolution to Enter into a Maintenance Agreement with the Industrial Development Board for Property Located at 335 Franklin Street, Clarksville, Tennessee 37040",
+      "meeting_id": "2026-06-08-formal",
+      "order": 33,
+      "page": 26,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "other"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-18",
+      "item_id": "t-00505fc7aa",
+      "label": "The following Resolutions and Items were Adopted and Approved as part of the Consent Agenda:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 37,
+      "page": 26,
+      "ref": "rc-b1ef8b2e-p139-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-19",
+      "item_id": "t-1e0159aa23",
+      "label": "Commission Minutes dated May 11, 2026",
+      "meeting_id": "2026-06-08-formal",
+      "order": 37,
+      "page": 26,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "other"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-2",
+      "item_id": "26-6-2",
+      "label": "The following Resolutions and Items were Adopted and Approved as part of the Consent Agenda:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 6,
+      "page": 26,
+      "ref": "rc-b1ef8b2e-p139-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-20",
+      "item_id": "t-5fccac5f28",
+      "label": "The following Resolutions and Items were Adopted and Approved as part of the Consent Agenda:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 38,
+      "page": 26,
+      "ref": "rc-b1ef8b2e-p139-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-21",
+      "item_id": "t-1e0159aa23",
+      "label": "County Clerk’s Report",
+      "meeting_id": "2026-06-08-formal",
+      "order": 38,
+      "page": 26,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "other"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-22",
+      "item_id": "t-6a6a32de40",
+      "label": "The following Resolutions and Items were Adopted and Approved as part of the Consent Agenda:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 39,
+      "page": 26,
+      "ref": "rc-b1ef8b2e-p139-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-23",
+      "item_id": "t-1e0159aa23",
+      "label": "County Mayor Appointments and Nominations",
+      "meeting_id": "2026-06-08-formal",
+      "order": 39,
+      "page": 26,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "other"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-3",
+      "item_id": "t-1e0159aa23",
+      "label": "26-6-2 Resolution Amending the Fiscal Year 2026 Budget of Montgomery County, Tennessee",
+      "meeting_id": "2026-06-08-formal",
+      "order": 6,
+      "page": 26,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "other"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-4",
+      "item_id": "26-6-3",
+      "label": "The following Resolutions and Items were Adopted and Approved as part of the Consent Agenda:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 9,
+      "page": 26,
+      "ref": "rc-b1ef8b2e-p139-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-5",
+      "item_id": "t-1e0159aa23",
+      "label": "26-6-3 Resolution to Accept and Appropriate Funds Awarded from the ASPCA 2026 Disaster Recovery Grant",
+      "meeting_id": "2026-06-08-formal",
+      "order": 9,
+      "page": 26,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "other"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-6",
+      "item_id": "26-6-4",
+      "label": "The following Resolutions and Items were Adopted and Approved as part of the Consent Agenda:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 12,
+      "page": 26,
+      "ref": "rc-b1ef8b2e-p139-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-7",
+      "item_id": "t-1e0159aa23",
+      "label": "26-6-4 Resolution to Approve Lease Agreement for Mid Cumberland Human Resource Agency on Pageant Lane",
+      "meeting_id": "2026-06-08-formal",
+      "order": 12,
+      "page": 26,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "other"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-8",
+      "item_id": "26-6-5",
+      "label": "The following Resolutions and Items were Adopted and Approved as part of the Consent Agenda:",
+      "meeting_id": "2026-06-08-formal",
+      "order": 15,
+      "page": 26,
+      "ref": "rc-b1ef8b2e-p139-0",
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p26-9",
+      "item_id": "t-1e0159aa23",
+      "label": "26-6-5 Resolution to Accept Office of Domestic Preparedness State Homeland Security Grant Program 34101-47826 and to Appropriate Funds",
+      "meeting_id": "2026-06-08-formal",
+      "order": 15,
+      "page": 26,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "other"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p3-0",
+      "item_id": "26-6-9",
+      "label": "26_6_9 Resolution to Enter into a Maintenance Agreement with the Industrial Development Board for Property Located at 335 Franklin Street, Clarksville, Tennessee 37040",
+      "meeting_id": "2026-06-08-formal",
+      "order": 5,
+      "page": 3,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "listed"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p3-1",
+      "item_id": "26-6-10",
+      "label": "26-6-10 Resolution Authorizing Appropriations for the Various Funds, Departments, Institutions, Offices, and Agencies of Montgomery County, Tennessee, for the Fiscal Year Beginning July 1, 2026, and Ending June 30, 2027 (FY2027) and Approving the Funding ofNon-Profit Charitable Organizations in Accordance with TCA §5-9-109",
+      "meeting_id": "2026-06-08-formal",
+      "order": 22,
+      "page": 3,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "listed"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p3-2",
+      "item_id": "26-6-11",
+      "label": "26-6-11 Resolution to Levy a Tax Rate in Montgomery County, Tennessee, for the Fiscal Year Beginning July 1, 2026",
+      "meeting_id": "2026-06-08-formal",
+      "order": 27,
+      "page": 3,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "listed"
+    },
+    {
+      "date": "2026-06-08",
+      "id": "ev-b1ef8b2e-p3-3",
+      "item_id": "26-6-12",
+      "label": "26-6-12 Resolution to Accept Donated Real Property ofValue and the Purchase ofReal",
+      "meeting_id": "2026-06-08-formal",
+      "order": 35,
+      "page": 3,
+      "ref": null,
+      "source_id": "src-b1ef8b2ecaf4",
+      "type": "listed"
+    },
+    {
       "date": "2023-06-12",
       "id": "ev-b325a18d-p107-0",
       "item_id": "23-6-6",
@@ -23344,6 +24316,174 @@
       "page": 96,
       "ref": "rc-d681a048-p96-0",
       "source_id": "src-d681a048c3e7",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-08-10",
+      "id": "ev-e1ff00a7-p10-0",
+      "item_id": "CZ-9-2026",
+      "label": "On Motion to Adopt by Commissioner Chandler, seconded by Commissioner Gallant, the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "meeting_id": "2026-08-10-formal",
+      "order": 5,
+      "page": 10,
+      "ref": "mo-e1ff00a7-p10-0",
+      "source_id": "src-e1ff00a75d22",
+      "type": "motion"
+    },
+    {
+      "date": "2026-08-10",
+      "id": "ev-e1ff00a7-p10-1",
+      "item_id": "CZ-9-2026",
+      "label": "the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "meeting_id": "2026-08-10-formal",
+      "order": 6,
+      "page": 10,
+      "ref": "rc-e1ff00a7-p10-0",
+      "source_id": "src-e1ff00a75d22",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-08-10",
+      "id": "ev-e1ff00a7-p2-0",
+      "item_id": "CZ-9-2026",
+      "label": "CZ-9-2026 Application of Clarksville-Montgomery County Regional Planning Commission C-5 to R-1",
+      "meeting_id": "2026-08-10-formal",
+      "order": 32,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-e1ff00a75d22",
+      "type": "listed"
+    },
+    {
+      "date": "2026-08-10",
+      "id": "ev-e1ff00a7-p2-1",
+      "item_id": "26-8-1",
+      "label": "26~8~1 Resolution to Charge Off Debts in the Montgomery County Clerk’s Office",
+      "meeting_id": "2026-08-10-formal",
+      "order": 35,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-e1ff00a75d22",
+      "type": "listed"
+    },
+    {
+      "date": "2026-08-10",
+      "id": "ev-e1ff00a7-p2-2",
+      "item_id": "26-8-2",
+      "label": "26_8~2 Resolution Amending the Fiscal Year 2027 Budget ofMontgomery County, Tennessee",
+      "meeting_id": "2026-08-10-formal",
+      "order": 37,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-e1ff00a75d22",
+      "type": "listed"
+    },
+    {
+      "date": "2026-08-10",
+      "id": "ev-e1ff00a7-p2-3",
+      "item_id": "26-8-3",
+      "label": "26~8~3 Resolution to Accept and Appropriate Funds Awarded from the ASPCA 2026 Subaru",
+      "meeting_id": "2026-08-10-formal",
+      "order": 39,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-e1ff00a75d22",
+      "type": "listed"
+    },
+    {
+      "date": "2026-08-10",
+      "id": "ev-e1ff00a7-p2-4",
+      "item_id": "26-8-4",
+      "label": "26_8_4 Resolution to Accept and Appropriate State of Tennessee Department of Health",
+      "meeting_id": "2026-08-10-formal",
+      "order": 42,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-e1ff00a75d22",
+      "type": "listed"
+    },
+    {
+      "date": "2026-08-10",
+      "id": "ev-e1ff00a7-p2-5",
+      "item_id": "26-8-5",
+      "label": "26~8~5 Resolution to Authorize Work and Execution ofAll Documents Necessary to Carry Out Storm Water Drainage Project",
+      "meeting_id": "2026-08-10-formal",
+      "order": 47,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-e1ff00a75d22",
+      "type": "listed"
+    },
+    {
+      "date": "2026-08-10",
+      "id": "ev-e1ff00a7-p2-6",
+      "item_id": "26-8-6",
+      "label": "26_8~6 Resolution for Acceptance of Donated Land to Enhance and Extend the Existing Montgomery County Greenway",
+      "meeting_id": "2026-08-10-formal",
+      "order": 50,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-e1ff00a75d22",
+      "type": "listed"
+    },
+    {
+      "date": "2026-08-10",
+      "id": "ev-e1ff00a7-p2-7",
+      "item_id": "26-8-8",
+      "label": "26~8_8 Resolution Authorizing the Execution and Delivery of a Contribution Agreement with the Industrial Development Board of the County ofMontgomery, Tennessee",
+      "meeting_id": "2026-08-10-formal",
+      "order": 53,
+      "page": 2,
+      "ref": null,
+      "source_id": "src-e1ff00a75d22",
+      "type": "listed"
+    },
+    {
+      "date": "2026-08-10",
+      "id": "ev-e1ff00a7-p56-0",
+      "item_id": "t-3a56663247",
+      "label": "On Motion to Adopt by Commissioner Beal, seconded by Commissioner Ray, the foregoing Consent Agenda Items were Adopted and Approved by the following roll call vote:",
+      "meeting_id": "2026-08-10-formal",
+      "order": 3,
+      "page": 56,
+      "ref": "mo-e1ff00a7-p56-0",
+      "source_id": "src-e1ff00a75d22",
+      "type": "motion"
+    },
+    {
+      "date": "2026-08-10",
+      "id": "ev-e1ff00a7-p56-1",
+      "item_id": "t-3a56663247",
+      "label": "the foregoing Consent Agenda Items were Adopted and Approved by the following roll call vote:",
+      "meeting_id": "2026-08-10-formal",
+      "order": 4,
+      "page": 56,
+      "ref": "rc-e1ff00a7-p56-0",
+      "source_id": "src-e1ff00a75d22",
+      "type": "roll_call"
+    },
+    {
+      "date": "2026-08-10",
+      "id": "ev-e1ff00a7-p7-0",
+      "item_id": "CZ-8-2026",
+      "label": "On Motion to Adopt by Commissioner Gannon, seconded by Commissioner Rasnic, the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "meeting_id": "2026-08-10-formal",
+      "order": 5,
+      "page": 7,
+      "ref": "mo-e1ff00a7-p7-0",
+      "source_id": "src-e1ff00a75d22",
+      "type": "motion"
+    },
+    {
+      "date": "2026-08-10",
+      "id": "ev-e1ff00a7-p7-1",
+      "item_id": "CZ-8-2026",
+      "label": "the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "meeting_id": "2026-08-10-formal",
+      "order": 6,
+      "page": 7,
+      "ref": "rc-e1ff00a7-p7-0",
+      "source_id": "src-e1ff00a75d22",
       "type": "roll_call"
     },
     {
@@ -28272,6 +29412,174 @@
       "year": 2026
     },
     {
+      "id": "26-6-1",
+      "link_basis": "number",
+      "number": "26-6-1",
+      "title": "Resolution of the Montgomery County Board of Commissioners Approving Amendments to the 2025-2026 School Budget",
+      "year": 2026
+    },
+    {
+      "id": "26-6-10",
+      "link_basis": "number",
+      "number": "26-6-10",
+      "title": "Resolution Authorizing Appropriations for the Various Funds, Departments, Institutions, Offices, and Agencies of Montgomery County, Tennessee, for the Fiscal Year Beginning July 1, 2026, and Ending June 30, 2027 (FY2027) and Approving the Funding ofNon-Profit Charitable Organizations in Accordance with TCA §5-9-109",
+      "year": 2026
+    },
+    {
+      "id": "26-6-11",
+      "link_basis": "number",
+      "number": "26-6-11",
+      "title": "Resolution to Levy a Tax Rate in Montgomery County, Tennessee, for the Fiscal Year Beginning July 1, 2026",
+      "year": 2026
+    },
+    {
+      "id": "26-6-12",
+      "link_basis": "number",
+      "number": "26-6-12",
+      "title": "Resolution to Accept Donated Real Property ofValue and the Purchase ofReal",
+      "year": 2026
+    },
+    {
+      "id": "26-6-2",
+      "link_basis": "number",
+      "number": "26-6-2",
+      "title": "Resolution Amending the Fiscal Year 2026 Budget of Montgomery County, Tennessee",
+      "year": 2026
+    },
+    {
+      "id": "26-6-3",
+      "link_basis": "number",
+      "number": "26-6-3",
+      "title": "Resolution to Accept and Appropriate Funds Awarded from the ASPCA 2026 Disaster Recovery Grant",
+      "year": 2026
+    },
+    {
+      "id": "26-6-4",
+      "link_basis": "number",
+      "number": "26-6-4",
+      "title": "Resolution to Approve Lease Agreement for Mid Cumberland Human Resource Agency on Pageant Lane",
+      "year": 2026
+    },
+    {
+      "id": "26-6-5",
+      "link_basis": "number",
+      "number": "26-6-5",
+      "title": "Resolution to Accept Office ofDomestic Preparedness State Homeland Security Grant Program 34101-47826 and to Appropriate Funds",
+      "year": 2026
+    },
+    {
+      "id": "26-6-6",
+      "link_basis": "number",
+      "number": "26-6-6",
+      "title": "Resolution Authorizing the Application for a Tennessee Hospitality Recovery Fund Grant from Tennessee Department of Tourist Development for Clarksville Montgomery County Tourist Commission",
+      "year": 2026
+    },
+    {
+      "id": "26-6-7",
+      "link_basis": "number",
+      "number": "26-6-7",
+      "title": "Resolution to Amend the Clarksville-Montgomery County Tourist Commission’s Budget for Tourism Event Activities",
+      "year": 2026
+    },
+    {
+      "id": "26-6-8",
+      "link_basis": "number",
+      "number": "26-6-8",
+      "title": "A Resolution of the County Commission of Montgomery County, Tennessee Approving an Economic Impact Plan for the Saint Thomas Hospital Development Area and Adopting the Policies and Procedures for Tax Increment Incentive Program for the Saint Thomas Hospital District Development Area",
+      "year": 2026
+    },
+    {
+      "id": "26-6-9",
+      "link_basis": "number",
+      "number": "26-6-9",
+      "title": "Resolution to Enter into a Maintenance Agreement with the Industrial Development Board for Property Located at 335 Franklin Street, Clarksville, Tennessee 37040",
+      "year": 2026
+    },
+    {
+      "id": "26-7-1",
+      "link_basis": "number",
+      "number": "26-7-1",
+      "title": "Resolution to Accept Funds from the State ofTennessee, Department of Military, Tennessee Emergency Management Agency (TEMA), Public Assistance Grant Award Funds in the Amount of$1,228,154.08 for Cost Incurred During FEMA-4878-DR-TN",
+      "year": 2026
+    },
+    {
+      "id": "26-7-2",
+      "link_basis": "number",
+      "number": "26-7-2",
+      "title": "Resolution to Accept Grant Funding for Montgomery County Animal Care and Control Through the State ofTennessee Animal Friendly Grant",
+      "year": 2026
+    },
+    {
+      "id": "26-7-3",
+      "link_basis": "number",
+      "number": "26-7-3",
+      "title": "Resolution to Apply for Funds from the State of Tennessee’s Community Development Block Grant (CDBG) Disaster Recovery (DR) 2023-2024 Infrastructure Recovery and Resilience Program",
+      "year": 2026
+    },
+    {
+      "id": "26-7-4",
+      "link_basis": "number",
+      "number": "26-7-4",
+      "title": "Resolution for Entering into Agreement with Viticus Veterinary Group",
+      "year": 2026
+    },
+    {
+      "id": "26-7-5",
+      "link_basis": "number",
+      "number": "26-7-5",
+      "title": "Resolution for Authorization and Approval to Participate in the Defendant Settlement Agreement with Publix Super Markets, Inc.",
+      "year": 2026
+    },
+    {
+      "id": "26-8-1",
+      "link_basis": "number",
+      "number": "26-8-1",
+      "title": "Resolution to Charge Off Debts in the Montgomery County Clerk’s Office",
+      "year": 2026
+    },
+    {
+      "id": "26-8-2",
+      "link_basis": "number",
+      "number": "26-8-2",
+      "title": "Resolution Amending the Fiscal Year 2027 Budget ofMontgomery County, Tennessee",
+      "year": 2026
+    },
+    {
+      "id": "26-8-3",
+      "link_basis": "number",
+      "number": "26-8-3",
+      "title": "Resolution to Accept and Appropriate Funds Awarded from the ASPCA 2026 Subaru",
+      "year": 2026
+    },
+    {
+      "id": "26-8-4",
+      "link_basis": "number",
+      "number": "26-8-4",
+      "title": "Resolution to Accept and Appropriate State of Tennessee Department of Health",
+      "year": 2026
+    },
+    {
+      "id": "26-8-5",
+      "link_basis": "number",
+      "number": "26-8-5",
+      "title": "Resolution to Authorize Work and Execution ofAll Documents Necessary to Carry Out Storm Water Drainage Project",
+      "year": 2026
+    },
+    {
+      "id": "26-8-6",
+      "link_basis": "number",
+      "number": "26-8-6",
+      "title": "Resolution for Acceptance of Donated Land to Enhance and Extend the Existing Montgomery County Greenway",
+      "year": 2026
+    },
+    {
+      "id": "26-8-8",
+      "link_basis": "number",
+      "number": "26-8-8",
+      "title": "Resolution Authorizing the Execution and Delivery of a Contribution Agreement with the Industrial Development Board of the County ofMontgomery, Tennessee",
+      "year": 2026
+    },
+    {
       "id": "AB-1-2022",
       "link_basis": "number",
       "number": "AB-1-2022",
@@ -28284,6 +29592,13 @@
       "number": "AB-1-2023",
       "title": "Resolution Approving the Vacation ofan Unimproved Portion of Baynham Road, North ofInternational Boulevard and South ofDunlop Lane",
       "year": 2023
+    },
+    {
+      "id": "AB-1-2026",
+      "link_basis": "number",
+      "number": "AB-1-2026",
+      "title": "Application of Montgomery Co. Highway Dept. for Partial ROW Abandonment of Cunningham Ridge Road",
+      "year": 2026
     },
     {
       "id": "AB-2-2022",
@@ -28307,6 +29622,13 @@
       "year": 2025
     },
     {
+      "id": "AB-2-2026",
+      "link_basis": "number",
+      "number": "AB-2-2026",
+      "title": "Application of Montgomery Co. Highway Dept. for Partial ROW Abandonment of Grimes Road",
+      "year": 2026
+    },
+    {
       "id": "AB-3-2025",
       "link_basis": "number",
       "number": "AB-3-2025",
@@ -28314,11 +29636,25 @@
       "year": 2025
     },
     {
+      "id": "AB-3-2026",
+      "link_basis": "number",
+      "number": "AB-3-2026",
+      "title": "Partial ROW Abandonment of Perry Road (Option A-Hwy / Option B-RPC)",
+      "year": 2026
+    },
+    {
       "id": "AB-4-2024",
       "link_basis": "number",
       "number": "AB-4-2024",
       "title": "Resolution Approving a Partial Public Right of Way Abandonment of Underwood Road",
       "year": 2024
+    },
+    {
+      "id": "AB-4-2026",
+      "link_basis": "number",
+      "number": "AB-4-2026",
+      "title": "Application of Montgomery Co. Highway Dept. for Partial ROW Abandonment of Moore Road",
+      "year": 2026
     },
     {
       "id": "AB-5-2022",
@@ -30386,6 +31722,36 @@
       }
     },
     {
+      "id": "CZ-4-2026",
+      "link_basis": "number",
+      "number": "CZ-4-2026",
+      "title": "Application of Billy McCraw from AG to C-2",
+      "year": 2026,
+      "zoning": {
+        "acreage": null,
+        "applicant": {
+          "page": 2,
+          "source_id": "src-5d5af4f901d1",
+          "value": "Billy McCraw"
+        },
+        "from_zoning": {
+          "page": 2,
+          "source_id": "src-5d5af4f901d1",
+          "value": [
+            "AG"
+          ]
+        },
+        "location": null,
+        "to_zoning": {
+          "page": 2,
+          "source_id": "src-5d5af4f901d1",
+          "value": [
+            "C-2"
+          ]
+        }
+      }
+    },
+    {
       "id": "CZ-5-2022",
       "link_basis": "number",
       "number": "CZ-5-2022",
@@ -30635,6 +32001,30 @@
       }
     },
     {
+      "id": "CZ-7-2026",
+      "link_basis": "number",
+      "number": "CZ-7-2026",
+      "title": "Application of Kent & Carolyn Brown from R-1 to C-S",
+      "year": 2026,
+      "zoning": {
+        "acreage": null,
+        "applicant": {
+          "page": 2,
+          "source_id": "src-5d5af4f901d1",
+          "value": "Kent & Carolyn Brown"
+        },
+        "from_zoning": {
+          "page": 2,
+          "source_id": "src-5d5af4f901d1",
+          "value": [
+            "R-1"
+          ]
+        },
+        "location": null,
+        "to_zoning": null
+      }
+    },
+    {
       "id": "CZ-8-2022",
       "link_basis": "number",
       "number": "CZ-8-2022",
@@ -30715,6 +32105,36 @@
       }
     },
     {
+      "id": "CZ-8-2026",
+      "link_basis": "number",
+      "number": "CZ-8-2026",
+      "title": "CZ-8-2026",
+      "year": 2026,
+      "zoning": {
+        "acreage": null,
+        "applicant": {
+          "page": 2,
+          "source_id": "src-e1ff00a75d22",
+          "value": "Russell Ali & Carlo Rovetto"
+        },
+        "from_zoning": {
+          "page": 2,
+          "source_id": "src-e1ff00a75d22",
+          "value": [
+            "AG"
+          ]
+        },
+        "location": null,
+        "to_zoning": {
+          "page": 2,
+          "source_id": "src-e1ff00a75d22",
+          "value": [
+            "E-1"
+          ]
+        }
+      }
+    },
+    {
       "id": "CZ-9-2022",
       "link_basis": "number",
       "number": "CZ-9-2022",
@@ -30762,6 +32182,20 @@
       }
     },
     {
+      "id": "CZ-9-2026",
+      "link_basis": "number",
+      "number": "CZ-9-2026",
+      "title": "Application of Clarksville-Montgomery County Regional Planning Commission C-5 to R-1",
+      "year": 2026,
+      "zoning": {
+        "acreage": null,
+        "applicant": null,
+        "from_zoning": null,
+        "location": null,
+        "to_zoning": null
+      }
+    },
+    {
       "id": "CZO-1-2023",
       "link_basis": "number",
       "number": "CZO-1-2023",
@@ -30795,6 +32229,13 @@
       "number": null,
       "title": "Commission Minutes January 13, 2025",
       "year": 2025
+    },
+    {
+      "id": "t-00505fc7aa",
+      "link_basis": "title",
+      "number": null,
+      "title": "Commission Minutes dated May 11, 2026",
+      "year": 2026
     },
     {
       "id": "t-0101e55893",
@@ -31042,6 +32483,13 @@
       "year": 2023
     },
     {
+      "id": "t-1e0159aa23",
+      "link_basis": "title",
+      "number": null,
+      "title": "Consent Agenda",
+      "year": 2026
+    },
+    {
       "id": "t-1e81d1ac11",
       "link_basis": "title",
       "number": null,
@@ -31168,6 +32616,13 @@
       "year": 2022
     },
     {
+      "id": "t-2b58024211",
+      "link_basis": "title",
+      "number": null,
+      "title": "Consent Agenda",
+      "year": 2026
+    },
+    {
       "id": "t-2c9863aedf",
       "link_basis": "title",
       "number": null,
@@ -31215,6 +32670,13 @@
       "number": null,
       "title": "County Clerk’s Report",
       "year": 2025
+    },
+    {
+      "id": "t-30c1a5b8f2",
+      "link_basis": "title",
+      "number": null,
+      "title": "Amendment, as Amended, to move $75,000 from Clarksville Arts and Heritage Council to the Montgomery County Library System",
+      "year": 2026
     },
     {
       "id": "t-30c277ca90",
@@ -31298,6 +32760,13 @@
       "link_basis": "title",
       "number": null,
       "title": "County Mayor Appointments & Nominations",
+      "year": 2026
+    },
+    {
+      "id": "t-3a56663247",
+      "link_basis": "title",
+      "number": null,
+      "title": "Consent Agenda",
       "year": 2026
     },
     {
@@ -31623,6 +33092,13 @@
       "year": 2025
     },
     {
+      "id": "t-5fccac5f28",
+      "link_basis": "title",
+      "number": null,
+      "title": "County Clerk’s Report",
+      "year": 2026
+    },
+    {
       "id": "t-60d833b9de",
       "link_basis": "title",
       "number": null,
@@ -31705,6 +33181,13 @@
       "number": null,
       "title": "County Clerk’s Report and Notary List I",
       "year": 2023
+    },
+    {
+      "id": "t-6a6a32de40",
+      "link_basis": "title",
+      "number": null,
+      "title": "County Mayor Appointments and Nominations",
+      "year": 2026
     },
     {
       "id": "t-6c48f04cc9",
@@ -32048,6 +33531,13 @@
       "number": null,
       "title": "Mayor Nominations and Appointments",
       "year": 2022
+    },
+    {
+      "id": "t-a2e8623bad",
+      "link_basis": "title",
+      "number": null,
+      "title": "Motion to Amend the Amendment",
+      "year": 2026
     },
     {
       "id": "t-a2ff5c518f",
@@ -32601,6 +34091,13 @@
       "number": null,
       "title": "(untitled)",
       "year": 2025
+    },
+    {
+      "id": "t-de68360d8f",
+      "link_basis": "title",
+      "number": null,
+      "title": "Resolution, as Amended",
+      "year": 2026
     },
     {
       "id": "t-deb07053ae",
@@ -42786,6 +44283,474 @@
         ],
         "status": "verified"
       }
+    },
+    {
+      "attendance": [
+        {
+          "official_id": "jason-knight",
+          "page": 1,
+          "raw_name": "Jason Knight",
+          "status": "absent"
+        },
+        {
+          "official_id": "autumn-simmons",
+          "page": 1,
+          "raw_name": "Autumn Simmons",
+          "status": "present"
+        },
+        {
+          "official_id": "billy-frye",
+          "page": 1,
+          "raw_name": "Billy Frye",
+          "status": "present"
+        },
+        {
+          "official_id": "carmelle-chandler",
+          "page": 1,
+          "raw_name": "Carmelle Chandler",
+          "status": "present"
+        },
+        {
+          "official_id": "chris-rasnic",
+          "page": 1,
+          "raw_name": "Chris Rasnic",
+          "status": "present"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "page": 1,
+          "raw_name": "Clayton Rudder",
+          "status": "present"
+        },
+        {
+          "official_id": "david-harper",
+          "page": 1,
+          "raw_name": "David Harper",
+          "status": "present"
+        },
+        {
+          "official_id": "david-shelton",
+          "page": 1,
+          "raw_name": "David Shelton",
+          "status": "present"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "page": 1,
+          "raw_name": "Jeremiah Walker",
+          "status": "present"
+        },
+        {
+          "official_id": "joe-creek",
+          "page": 1,
+          "raw_name": "Joe Creek",
+          "status": "present"
+        },
+        {
+          "official_id": "joe-smith",
+          "page": 1,
+          "raw_name": "Joe Smith",
+          "status": "present"
+        },
+        {
+          "official_id": "john-gannon",
+          "page": 1,
+          "raw_name": "John Gannon",
+          "status": "present"
+        },
+        {
+          "official_id": "jorge-padro",
+          "page": 1,
+          "raw_name": "Jorge Padro",
+          "status": "present"
+        },
+        {
+          "official_id": "joshua-beal",
+          "page": 1,
+          "raw_name": "Joshua Beal",
+          "status": "present"
+        },
+        {
+          "official_id": "latonia-brown",
+          "page": 1,
+          "raw_name": "LaTonia Brown",
+          "status": "present"
+        },
+        {
+          "official_id": "lisa-prichard",
+          "page": 1,
+          "raw_name": "Lisa Prichard",
+          "status": "present"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "page": 1,
+          "raw_name": "Nathan Burkholder",
+          "status": "present"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "page": 1,
+          "raw_name": "Rashidah Leverett",
+          "status": "present"
+        },
+        {
+          "official_id": "rickey-ray",
+          "page": 1,
+          "raw_name": "Rickey Ray",
+          "status": "present"
+        },
+        {
+          "official_id": "ryan-gallant",
+          "page": 1,
+          "raw_name": "Ryan Gallant",
+          "status": "present"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "page": 1,
+          "raw_name": "Walker Woodruff",
+          "status": "present"
+        }
+      ],
+      "attendance_status": "extracted",
+      "body": "Montgomery County Commission",
+      "date": "2026-06-08",
+      "id": "2026-06-08-formal",
+      "kind": "formal",
+      "source_id": "src-b1ef8b2ecaf4",
+      "stated_absent_count": null,
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_count_matches_stated",
+            "detail": "ABSENT (None), 1 names read",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "present_count_matches_stated",
+            "detail": "PRESENT 20, 20 names read",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      }
+    },
+    {
+      "attendance": [
+        {
+          "official_id": "jason-knight",
+          "page": 1,
+          "raw_name": "Jason Knight",
+          "status": "absent"
+        },
+        {
+          "official_id": "joe-smith",
+          "page": 1,
+          "raw_name": "Joe Smith",
+          "status": "absent"
+        },
+        {
+          "official_id": "autumn-simmons",
+          "page": 1,
+          "raw_name": "Autumn Simmons",
+          "status": "present"
+        },
+        {
+          "official_id": "billy-frye",
+          "page": 1,
+          "raw_name": "Billy Frye",
+          "status": "present"
+        },
+        {
+          "official_id": "carmelle-chandler",
+          "page": 1,
+          "raw_name": "Carmelle Chandler",
+          "status": "present"
+        },
+        {
+          "official_id": "chris-rasnic",
+          "page": 1,
+          "raw_name": "Chris Rasnic",
+          "status": "present"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "page": 1,
+          "raw_name": "Clayton Rudder",
+          "status": "present"
+        },
+        {
+          "official_id": "david-harper",
+          "page": 1,
+          "raw_name": "David Harper",
+          "status": "present"
+        },
+        {
+          "official_id": "david-shelton",
+          "page": 1,
+          "raw_name": "David Shelton",
+          "status": "present"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "page": 1,
+          "raw_name": "Jeremiah Walker",
+          "status": "present"
+        },
+        {
+          "official_id": "joe-creek",
+          "page": 1,
+          "raw_name": "Joe Creek",
+          "status": "present"
+        },
+        {
+          "official_id": "john-gannon",
+          "page": 1,
+          "raw_name": "John Gannon",
+          "status": "present"
+        },
+        {
+          "official_id": "jorge-padro",
+          "page": 1,
+          "raw_name": "Jorge Padro",
+          "status": "present"
+        },
+        {
+          "official_id": "joshua-beal",
+          "page": 1,
+          "raw_name": "Joshua Beal",
+          "status": "present"
+        },
+        {
+          "official_id": "latonia-brown",
+          "page": 1,
+          "raw_name": "LaTonia Brown",
+          "status": "present"
+        },
+        {
+          "official_id": "lisa-prichard",
+          "page": 1,
+          "raw_name": "Lisa Prichard",
+          "status": "present"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "page": 1,
+          "raw_name": "Nathan Burkholder",
+          "status": "present"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "page": 1,
+          "raw_name": "Rashidah Leverett",
+          "status": "present"
+        },
+        {
+          "official_id": "rickey-ray",
+          "page": 1,
+          "raw_name": "Rickey Ray",
+          "status": "present"
+        },
+        {
+          "official_id": "ryan-gallant",
+          "page": 1,
+          "raw_name": "Ryan Gallant",
+          "status": "present"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "page": 1,
+          "raw_name": "Walker Woodruff",
+          "status": "present"
+        }
+      ],
+      "attendance_status": "extracted",
+      "body": "Montgomery County Commission",
+      "date": "2026-07-13",
+      "id": "2026-07-13-formal",
+      "kind": "formal",
+      "source_id": "src-5d5af4f901d1",
+      "stated_absent_count": 2,
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_count_matches_stated",
+            "detail": "ABSENT (2), 2 names read",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "present_count_matches_stated",
+            "detail": "PRESENT 19, 19 names read",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      }
+    },
+    {
+      "attendance": [
+        {
+          "official_id": "jason-knight",
+          "page": 1,
+          "raw_name": "Jason Knight",
+          "status": "absent"
+        },
+        {
+          "official_id": "autumn-simmons",
+          "page": 1,
+          "raw_name": "Autunm Simmons",
+          "status": "present"
+        },
+        {
+          "official_id": "billy-frye",
+          "page": 1,
+          "raw_name": "Billy Frye",
+          "status": "present"
+        },
+        {
+          "official_id": "carmelle-chandler",
+          "page": 1,
+          "raw_name": "Carmelle Chandler",
+          "status": "present"
+        },
+        {
+          "official_id": "chris-rasnic",
+          "page": 1,
+          "raw_name": "Chris Rasnic",
+          "status": "present"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "page": 1,
+          "raw_name": "Clayton Rudder",
+          "status": "present"
+        },
+        {
+          "official_id": "david-harper",
+          "page": 1,
+          "raw_name": "David Harper",
+          "status": "present"
+        },
+        {
+          "official_id": "david-shelton",
+          "page": 1,
+          "raw_name": "David Shelton",
+          "status": "present"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "page": 1,
+          "raw_name": "Jeremiah Walker",
+          "status": "present"
+        },
+        {
+          "official_id": "joe-creek",
+          "page": 1,
+          "raw_name": "Joe Creek",
+          "status": "present"
+        },
+        {
+          "official_id": "joe-smith",
+          "page": 1,
+          "raw_name": "Joe Smith",
+          "status": "present"
+        },
+        {
+          "official_id": "john-gannon",
+          "page": 1,
+          "raw_name": "John Gannon",
+          "status": "present"
+        },
+        {
+          "official_id": "jorge-padro",
+          "page": 1,
+          "raw_name": "Jorge Padro",
+          "status": "present"
+        },
+        {
+          "official_id": "joshua-beal",
+          "page": 1,
+          "raw_name": "Joshua Beal",
+          "status": "present"
+        },
+        {
+          "official_id": "latonia-brown",
+          "page": 1,
+          "raw_name": "LaTonia Brown",
+          "status": "present"
+        },
+        {
+          "official_id": "lisa-prichard",
+          "page": 1,
+          "raw_name": "Lisa Prichard",
+          "status": "present"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "page": 1,
+          "raw_name": "Nathan Burkholder",
+          "status": "present"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "page": 1,
+          "raw_name": "Rashidah Leverett",
+          "status": "present"
+        },
+        {
+          "official_id": "rickey-ray",
+          "page": 1,
+          "raw_name": "Rickey Ray",
+          "status": "present"
+        },
+        {
+          "official_id": "ryan-gallant",
+          "page": 1,
+          "raw_name": "Ryan Gallant",
+          "status": "present"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "page": 1,
+          "raw_name": "Walker Woodruff",
+          "status": "present"
+        }
+      ],
+      "attendance_status": "extracted",
+      "body": "Montgomery County Commission",
+      "date": "2026-08-10",
+      "id": "2026-08-10-formal",
+      "kind": "formal",
+      "source_id": "src-e1ff00a75d22",
+      "stated_absent_count": null,
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_count_matches_stated",
+            "detail": "ABSENT (None), 1 names read",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "present_count_matches_stated",
+            "detail": "PRESENT 20, 20 names read",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      }
     }
   ],
   "motions": [
@@ -48059,6 +50024,219 @@
           }
         ],
         "status": "unverified"
+      }
+    },
+    {
+      "id": "mo-5d5af4f9-p15-0",
+      "item_id": "CZ-4-2026",
+      "meeting_id": "2026-07-13-formal",
+      "moved_by": {
+        "official_id": "joshua-beal",
+        "raw_name": "Beal"
+      },
+      "page": 15,
+      "seconded_by": {
+        "official_id": "david-shelton",
+        "raw_name": "Shelton"
+      },
+      "source_id": "src-5d5af4f901d1",
+      "text": "On Motion to Adopt by Commissioner Beal, seconded by Commissioner Shelton, the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "verification": {
+        "checks": [
+          {
+            "check": "attendance_verified",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "motion_precedes_vote",
+            "ok": true
+          },
+          {
+            "check": "mover_differs_from_seconder",
+            "ok": true
+          },
+          {
+            "check": "mover_present",
+            "ok": true
+          },
+          {
+            "check": "mover_resolves",
+            "ok": true
+          },
+          {
+            "check": "seconder_present",
+            "ok": true
+          },
+          {
+            "check": "seconder_resolves",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      }
+    },
+    {
+      "id": "mo-5d5af4f9-p25-0",
+      "item_id": "CZ-7-2026",
+      "meeting_id": "2026-07-13-formal",
+      "moved_by": {
+        "official_id": "david-harper",
+        "raw_name": "Harper"
+      },
+      "page": 25,
+      "seconded_by": {
+        "official_id": "john-gannon",
+        "raw_name": "Gannon"
+      },
+      "source_id": "src-5d5af4f901d1",
+      "text": "On Motion to Adopt by Commissioner Harper, seconded by Commissioner Gannon, the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "verification": {
+        "checks": [
+          {
+            "check": "attendance_verified",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "motion_precedes_vote",
+            "ok": true
+          },
+          {
+            "check": "mover_differs_from_seconder",
+            "ok": true
+          },
+          {
+            "check": "mover_present",
+            "ok": true
+          },
+          {
+            "check": "mover_resolves",
+            "ok": true
+          },
+          {
+            "check": "seconder_present",
+            "ok": true
+          },
+          {
+            "check": "seconder_resolves",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      }
+    },
+    {
+      "id": "mo-5d5af4f9-p35-0",
+      "item_id": "AB-3-2026",
+      "meeting_id": "2026-07-13-formal",
+      "moved_by": {
+        "official_id": "david-harper",
+        "raw_name": "Harper"
+      },
+      "page": 35,
+      "seconded_by": {
+        "official_id": "john-gannon",
+        "raw_name": "Gannon"
+      },
+      "source_id": "src-5d5af4f901d1",
+      "text": "Motion by Commissioner Harper, seconded by Commissioner Gannon,",
+      "verification": {
+        "checks": [
+          {
+            "check": "attendance_verified",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "motion_precedes_vote",
+            "detail": "the motion sentence does not lead into this vote's outcome clause",
+            "ok": false
+          },
+          {
+            "check": "mover_differs_from_seconder",
+            "ok": true
+          },
+          {
+            "check": "mover_present",
+            "ok": true
+          },
+          {
+            "check": "mover_resolves",
+            "ok": true
+          },
+          {
+            "check": "seconder_present",
+            "ok": true
+          },
+          {
+            "check": "seconder_resolves",
+            "ok": true
+          }
+        ],
+        "status": "unverified"
+      }
+    },
+    {
+      "id": "mo-5d5af4f9-p60-0",
+      "item_id": "t-2b58024211",
+      "meeting_id": "2026-07-13-formal",
+      "moved_by": {
+        "official_id": "jeremiah-walker",
+        "raw_name": "Walker"
+      },
+      "page": 60,
+      "seconded_by": {
+        "official_id": "carmelle-chandler",
+        "raw_name": "Chandler"
+      },
+      "source_id": "src-5d5af4f901d1",
+      "text": "On Motion to Adopt by Commissioner Walker, seconded by Commissioner Chandler, the foregoing Consent Agenda Items were Adopted and Approved by the following roll call vote:",
+      "verification": {
+        "checks": [
+          {
+            "check": "attendance_verified",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "motion_precedes_vote",
+            "ok": true
+          },
+          {
+            "check": "mover_differs_from_seconder",
+            "ok": true
+          },
+          {
+            "check": "mover_present",
+            "ok": true
+          },
+          {
+            "check": "mover_resolves",
+            "ok": true
+          },
+          {
+            "check": "seconder_present",
+            "ok": true
+          },
+          {
+            "check": "seconder_resolves",
+            "ok": true
+          }
+        ],
+        "status": "verified"
       }
     },
     {
@@ -55489,6 +57667,485 @@
       }
     },
     {
+      "id": "mo-b1ef8b2e-p11-0",
+      "item_id": "AB-1-2026",
+      "meeting_id": "2026-06-08-formal",
+      "moved_by": {
+        "official_id": "joe-smith",
+        "raw_name": "Smith"
+      },
+      "page": 11,
+      "seconded_by": {
+        "official_id": "jeremiah-walker",
+        "raw_name": "Walker"
+      },
+      "source_id": "src-b1ef8b2ecaf4",
+      "text": "On Motion to Adopt by Commissioner Smith, seconded by Commissioner Walker, the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "verification": {
+        "checks": [
+          {
+            "check": "attendance_verified",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "motion_precedes_vote",
+            "ok": true
+          },
+          {
+            "check": "mover_differs_from_seconder",
+            "ok": true
+          },
+          {
+            "check": "mover_present",
+            "ok": true
+          },
+          {
+            "check": "mover_resolves",
+            "ok": true
+          },
+          {
+            "check": "seconder_present",
+            "ok": true
+          },
+          {
+            "check": "seconder_resolves",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      }
+    },
+    {
+      "id": "mo-b1ef8b2e-p139-0",
+      "item_id": "t-1e0159aa23",
+      "meeting_id": "2026-06-08-formal",
+      "moved_by": {
+        "official_id": "joshua-beal",
+        "raw_name": "Beal"
+      },
+      "page": 139,
+      "seconded_by": {
+        "official_id": "walker-woodruff",
+        "raw_name": "Woodruff"
+      },
+      "source_id": "src-b1ef8b2ecaf4",
+      "text": "On Motion to Adopt by Commissioner Beal, seconded by Commissioner Woodruff, the foregoing Consent Agenda Items were Adopted and Approved by the following roll call vote:",
+      "verification": {
+        "checks": [
+          {
+            "check": "attendance_verified",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "motion_precedes_vote",
+            "ok": true
+          },
+          {
+            "check": "mover_differs_from_seconder",
+            "ok": true
+          },
+          {
+            "check": "mover_present",
+            "ok": true
+          },
+          {
+            "check": "mover_resolves",
+            "ok": true
+          },
+          {
+            "check": "seconder_present",
+            "ok": true
+          },
+          {
+            "check": "seconder_resolves",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      }
+    },
+    {
+      "id": "mo-b1ef8b2e-p149-0",
+      "item_id": "26-6-10",
+      "meeting_id": "2026-06-08-formal",
+      "moved_by": {
+        "official_id": "joe-smith",
+        "raw_name": "Smith"
+      },
+      "page": 149,
+      "seconded_by": {
+        "official_id": "david-harper",
+        "raw_name": "Harper"
+      },
+      "source_id": "src-b1ef8b2ecaf4",
+      "text": "Motion to Amend by Commissioner Smith, seconded by Commissioner Harper,",
+      "verification": {
+        "checks": [
+          {
+            "check": "attendance_verified",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "motion_precedes_vote",
+            "detail": "the motion sentence does not lead into this vote's outcome clause",
+            "ok": false
+          },
+          {
+            "check": "mover_differs_from_seconder",
+            "ok": true
+          },
+          {
+            "check": "mover_present",
+            "ok": true
+          },
+          {
+            "check": "mover_resolves",
+            "ok": true
+          },
+          {
+            "check": "seconder_present",
+            "ok": true
+          },
+          {
+            "check": "seconder_resolves",
+            "ok": true
+          }
+        ],
+        "status": "unverified"
+      }
+    },
+    {
+      "id": "mo-b1ef8b2e-p150-0",
+      "item_id": "t-a2e8623bad",
+      "meeting_id": "2026-06-08-formal",
+      "moved_by": {
+        "official_id": "rashidah-leverett",
+        "raw_name": "Leverett"
+      },
+      "page": 150,
+      "seconded_by": {
+        "official_id": "lisa-prichard",
+        "raw_name": "Prichard"
+      },
+      "source_id": "src-b1ef8b2ecaf4",
+      "text": "Motion by Commissioner Leverett, seconded by Commissioner Prichard,",
+      "verification": {
+        "checks": [
+          {
+            "check": "attendance_verified",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "motion_precedes_vote",
+            "detail": "the motion sentence does not lead into this vote's outcome clause",
+            "ok": false
+          },
+          {
+            "check": "mover_differs_from_seconder",
+            "ok": true
+          },
+          {
+            "check": "mover_present",
+            "ok": true
+          },
+          {
+            "check": "mover_resolves",
+            "ok": true
+          },
+          {
+            "check": "seconder_present",
+            "ok": true
+          },
+          {
+            "check": "seconder_resolves",
+            "ok": true
+          }
+        ],
+        "status": "unverified"
+      }
+    },
+    {
+      "id": "mo-b1ef8b2e-p153-0",
+      "item_id": "26-6-11",
+      "meeting_id": "2026-06-08-formal",
+      "moved_by": {
+        "official_id": "carmelle-chandler",
+        "raw_name": "Chandler"
+      },
+      "page": 153,
+      "seconded_by": {
+        "official_id": "david-shelton",
+        "raw_name": "Shelton"
+      },
+      "source_id": "src-b1ef8b2ecaf4",
+      "text": "On Motion to Adopt by Commissioner Chandler, seconded by Commissioner Shelton, the foregoing Resolution was Adopted by the following roll call vote:",
+      "verification": {
+        "checks": [
+          {
+            "check": "attendance_verified",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "motion_precedes_vote",
+            "ok": true
+          },
+          {
+            "check": "mover_differs_from_seconder",
+            "ok": true
+          },
+          {
+            "check": "mover_present",
+            "ok": true
+          },
+          {
+            "check": "mover_resolves",
+            "ok": true
+          },
+          {
+            "check": "seconder_present",
+            "ok": true
+          },
+          {
+            "check": "seconder_resolves",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      }
+    },
+    {
+      "id": "mo-b1ef8b2e-p154-0",
+      "item_id": "26-6-12",
+      "meeting_id": "2026-06-08-formal",
+      "moved_by": {
+        "official_id": "jeremiah-walker",
+        "raw_name": "Walker"
+      },
+      "page": 154,
+      "seconded_by": {
+        "official_id": "joshua-beal",
+        "raw_name": "Beal"
+      },
+      "source_id": "src-b1ef8b2ecaf4",
+      "text": "On Motion by Commissioner Walker, seconded by Commissioner Beal, the Rules were Suspended for Resolution 26-6-12 by the following roll call vote:",
+      "verification": {
+        "checks": [
+          {
+            "check": "attendance_verified",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "motion_precedes_vote",
+            "ok": true
+          },
+          {
+            "check": "mover_differs_from_seconder",
+            "ok": true
+          },
+          {
+            "check": "mover_present",
+            "ok": true
+          },
+          {
+            "check": "mover_resolves",
+            "ok": true
+          },
+          {
+            "check": "seconder_present",
+            "ok": true
+          },
+          {
+            "check": "seconder_resolves",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      }
+    },
+    {
+      "id": "mo-b1ef8b2e-p157-0",
+      "item_id": "26-6-12",
+      "meeting_id": "2026-06-08-formal",
+      "moved_by": {
+        "official_id": "lisa-prichard",
+        "raw_name": "Prichard"
+      },
+      "page": 157,
+      "seconded_by": {
+        "official_id": "carmelle-chandler",
+        "raw_name": "Chandler"
+      },
+      "source_id": "src-b1ef8b2ecaf4",
+      "text": "On Motion by Commissioner Prichard, seconded by Commissioner Chandler, the foregoing Resolution was Adopted by the following roll call vote:",
+      "verification": {
+        "checks": [
+          {
+            "check": "attendance_verified",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "motion_precedes_vote",
+            "ok": true
+          },
+          {
+            "check": "mover_differs_from_seconder",
+            "ok": true
+          },
+          {
+            "check": "mover_present",
+            "ok": true
+          },
+          {
+            "check": "mover_resolves",
+            "ok": true
+          },
+          {
+            "check": "seconder_present",
+            "ok": true
+          },
+          {
+            "check": "seconder_resolves",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      }
+    },
+    {
+      "id": "mo-b1ef8b2e-p18-0",
+      "item_id": "AB-2-2026",
+      "meeting_id": "2026-06-08-formal",
+      "moved_by": {
+        "official_id": "david-shelton",
+        "raw_name": "Shelton"
+      },
+      "page": 18,
+      "seconded_by": {
+        "official_id": "rickey-ray",
+        "raw_name": "Ray"
+      },
+      "source_id": "src-b1ef8b2ecaf4",
+      "text": "On Motion to Adopt by Commissioner Shelton, seconded by Commissioner Ray, the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "verification": {
+        "checks": [
+          {
+            "check": "attendance_verified",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "motion_precedes_vote",
+            "ok": true
+          },
+          {
+            "check": "mover_differs_from_seconder",
+            "ok": true
+          },
+          {
+            "check": "mover_present",
+            "ok": true
+          },
+          {
+            "check": "mover_resolves",
+            "ok": true
+          },
+          {
+            "check": "seconder_present",
+            "ok": true
+          },
+          {
+            "check": "seconder_resolves",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      }
+    },
+    {
+      "id": "mo-b1ef8b2e-p25-0",
+      "item_id": "AB-4-2026",
+      "meeting_id": "2026-06-08-formal",
+      "moved_by": {
+        "official_id": "lisa-prichard",
+        "raw_name": "Prichard"
+      },
+      "page": 25,
+      "seconded_by": {
+        "official_id": "clayton-rudder",
+        "raw_name": "Rudder"
+      },
+      "source_id": "src-b1ef8b2ecaf4",
+      "text": "On Motion to Adopt by Commissioner Prichard, seconded by Commissioner Rudder, the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "verification": {
+        "checks": [
+          {
+            "check": "attendance_verified",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "motion_precedes_vote",
+            "ok": true
+          },
+          {
+            "check": "mover_differs_from_seconder",
+            "ok": true
+          },
+          {
+            "check": "mover_present",
+            "ok": true
+          },
+          {
+            "check": "mover_resolves",
+            "ok": true
+          },
+          {
+            "check": "seconder_present",
+            "ok": true
+          },
+          {
+            "check": "seconder_resolves",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      }
+    },
+    {
       "id": "mo-b325a18d-p107-0",
       "item_id": "23-6-6",
       "meeting_id": "2023-06-12-formal",
@@ -58731,6 +61388,165 @@
       },
       "source_id": "src-d681a048c3e7",
       "text": "On Motion to Adopt by Commissioner Knight, seconded by Commissioner Beal, the foregoing Consent Agenda Items were Adopted and Approved by the following roll call vote:",
+      "verification": {
+        "checks": [
+          {
+            "check": "attendance_verified",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "motion_precedes_vote",
+            "ok": true
+          },
+          {
+            "check": "mover_differs_from_seconder",
+            "ok": true
+          },
+          {
+            "check": "mover_present",
+            "ok": true
+          },
+          {
+            "check": "mover_resolves",
+            "ok": true
+          },
+          {
+            "check": "seconder_present",
+            "ok": true
+          },
+          {
+            "check": "seconder_resolves",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      }
+    },
+    {
+      "id": "mo-e1ff00a7-p10-0",
+      "item_id": "CZ-9-2026",
+      "meeting_id": "2026-08-10-formal",
+      "moved_by": {
+        "official_id": "carmelle-chandler",
+        "raw_name": "Chandler"
+      },
+      "page": 10,
+      "seconded_by": {
+        "official_id": "ryan-gallant",
+        "raw_name": "Gallant"
+      },
+      "source_id": "src-e1ff00a75d22",
+      "text": "On Motion to Adopt by Commissioner Chandler, seconded by Commissioner Gallant, the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "verification": {
+        "checks": [
+          {
+            "check": "attendance_verified",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "motion_precedes_vote",
+            "ok": true
+          },
+          {
+            "check": "mover_differs_from_seconder",
+            "ok": true
+          },
+          {
+            "check": "mover_present",
+            "ok": true
+          },
+          {
+            "check": "mover_resolves",
+            "ok": true
+          },
+          {
+            "check": "seconder_present",
+            "ok": true
+          },
+          {
+            "check": "seconder_resolves",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      }
+    },
+    {
+      "id": "mo-e1ff00a7-p56-0",
+      "item_id": "t-3a56663247",
+      "meeting_id": "2026-08-10-formal",
+      "moved_by": {
+        "official_id": "joshua-beal",
+        "raw_name": "Beal"
+      },
+      "page": 56,
+      "seconded_by": {
+        "official_id": "rickey-ray",
+        "raw_name": "Ray"
+      },
+      "source_id": "src-e1ff00a75d22",
+      "text": "On Motion to Adopt by Commissioner Beal, seconded by Commissioner Ray, the foregoing Consent Agenda Items were Adopted and Approved by the following roll call vote:",
+      "verification": {
+        "checks": [
+          {
+            "check": "attendance_verified",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "motion_precedes_vote",
+            "ok": true
+          },
+          {
+            "check": "mover_differs_from_seconder",
+            "ok": true
+          },
+          {
+            "check": "mover_present",
+            "ok": true
+          },
+          {
+            "check": "mover_resolves",
+            "ok": true
+          },
+          {
+            "check": "seconder_present",
+            "ok": true
+          },
+          {
+            "check": "seconder_resolves",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      }
+    },
+    {
+      "id": "mo-e1ff00a7-p7-0",
+      "item_id": "CZ-8-2026",
+      "meeting_id": "2026-08-10-formal",
+      "moved_by": {
+        "official_id": "john-gannon",
+        "raw_name": "Gannon"
+      },
+      "page": 7,
+      "seconded_by": {
+        "official_id": "chris-rasnic",
+        "raw_name": "Rasnic"
+      },
+      "source_id": "src-e1ff00a75d22",
+      "text": "On Motion to Adopt by Commissioner Gannon, seconded by Commissioner Rasnic, the foregoing Zoning Resolution was Adopted by the following roll call vote:",
       "verification": {
         "checks": [
           {
@@ -82989,6 +85805,911 @@
           "raw_name": "Ryan Gallant",
           "raw_value": "N",
           "value": "no"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "raw_name": "Walker Woodruff",
+          "raw_value": "Y",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "id": "rc-5d5af4f9-p15-0",
+      "item_id": "CZ-4-2026",
+      "meeting_id": "2026-07-13-formal",
+      "motion_id": "mo-5d5af4f9-p15-0",
+      "outcome": "passed",
+      "outcome_text": "the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "page": 15,
+      "source_id": "src-5d5af4f901d1",
+      "stated_tally": {
+        "abstain": 0,
+        "no": 1,
+        "yes": 18
+      },
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_line_consistent",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "one_entry_per_official",
+            "ok": true
+          },
+          {
+            "check": "one_vote_per_present_member",
+            "ok": true
+          },
+          {
+            "check": "outcome_consistent",
+            "ok": true
+          },
+          {
+            "check": "reading_used",
+            "detail": "text-layer",
+            "ok": true
+          },
+          {
+            "check": "readings_agree",
+            "ok": true
+          },
+          {
+            "check": "roster_available",
+            "ok": true
+          },
+          {
+            "check": "table_read",
+            "ok": true
+          },
+          {
+            "check": "tally_matches_stated",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      },
+      "votes": [
+        {
+          "official_id": "autumn-simmons",
+          "raw_name": "Autumn Simmons",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "billy-frye",
+          "raw_name": "Billy Frye",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "carmelle-chandler",
+          "raw_name": "Caniielle Chandler",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "chris-rasnic",
+          "raw_name": "Chris Rasnic",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "raw_name": "Clayton Rudder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-harper",
+          "raw_name": "David Harper",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-shelton",
+          "raw_name": "David Shelton",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "raw_name": "Jeremiah Walker",
+          "raw_value": "N",
+          "value": "no"
+        },
+        {
+          "official_id": "joe-creek",
+          "raw_name": "Joe Creek",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "john-gannon",
+          "raw_name": "John Gannon",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jorge-padro",
+          "raw_name": "Jorge Padro",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joshua-beal",
+          "raw_name": "Joshua Beal",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "latonia-brown",
+          "raw_name": "LaTonia Brown",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "lisa-prichard",
+          "raw_name": "Lisa Prichard",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "raw_name": "Nathan Burkholder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "raw_name": "Rashidah Leverett",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rickey-ray",
+          "raw_name": "Rickey Ray",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "ryan-gallant",
+          "raw_name": "Ryan Gallant",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "raw_name": "Walker Woodruff",
+          "raw_value": "Y",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "id": "rc-5d5af4f9-p25-0",
+      "item_id": "CZ-7-2026",
+      "meeting_id": "2026-07-13-formal",
+      "motion_id": "mo-5d5af4f9-p25-0",
+      "outcome": "passed",
+      "outcome_text": "the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "page": 25,
+      "source_id": "src-5d5af4f901d1",
+      "stated_tally": {
+        "abstain": 0,
+        "no": 0,
+        "yes": 19
+      },
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_line_consistent",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "one_entry_per_official",
+            "ok": true
+          },
+          {
+            "check": "one_vote_per_present_member",
+            "ok": true
+          },
+          {
+            "check": "outcome_consistent",
+            "ok": true
+          },
+          {
+            "check": "reading_used",
+            "detail": "tesseract",
+            "ok": true
+          },
+          {
+            "check": "readings_agree",
+            "ok": true
+          },
+          {
+            "check": "roster_available",
+            "ok": true
+          },
+          {
+            "check": "table_read",
+            "ok": true
+          },
+          {
+            "check": "tally_matches_stated",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      },
+      "votes": [
+        {
+          "official_id": "autumn-simmons",
+          "raw_name": "Autumn Simmons",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "billy-frye",
+          "raw_name": "Billy Frye",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "carmelle-chandler",
+          "raw_name": "Carmelle Chandler",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "chris-rasnic",
+          "raw_name": "Chris Rasnic",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "raw_name": "Clayton Rudder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-harper",
+          "raw_name": "David Harper",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-shelton",
+          "raw_name": "David Shelton",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "raw_name": "Jeremiah Walker",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-creek",
+          "raw_name": "Joe Creek",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "john-gannon",
+          "raw_name": "John Gannon",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jorge-padro",
+          "raw_name": "Jorge Padro",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joshua-beal",
+          "raw_name": "Joshua Beal",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "latonia-brown",
+          "raw_name": "LaTonia Brown",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "lisa-prichard",
+          "raw_name": "Lisa Prichard",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "raw_name": "Nathan Burkholder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "raw_name": "Rashidah Leverett",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rickey-ray",
+          "raw_name": "Rickey Ray",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "ryan-gallant",
+          "raw_name": "Ryan Gallant",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "raw_name": "Walker Woodruff",
+          "raw_value": "Y",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "id": "rc-5d5af4f9-p35-0",
+      "item_id": "AB-3-2026",
+      "meeting_id": "2026-07-13-formal",
+      "motion_id": "mo-5d5af4f9-p35-0",
+      "outcome": "passed",
+      "outcome_text": "The foregoing Amendment was Adopted by the following roll call vote:",
+      "page": 35,
+      "source_id": "src-5d5af4f901d1",
+      "stated_tally": {
+        "abstain": 0,
+        "no": 0,
+        "yes": 19
+      },
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_line_consistent",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "one_entry_per_official",
+            "ok": true
+          },
+          {
+            "check": "one_vote_per_present_member",
+            "ok": true
+          },
+          {
+            "check": "outcome_consistent",
+            "ok": true
+          },
+          {
+            "check": "reading_used",
+            "detail": "tesseract",
+            "ok": true
+          },
+          {
+            "check": "readings_agree",
+            "ok": true
+          },
+          {
+            "check": "roster_available",
+            "ok": true
+          },
+          {
+            "check": "table_read",
+            "ok": true
+          },
+          {
+            "check": "tally_matches_stated",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      },
+      "votes": [
+        {
+          "official_id": "autumn-simmons",
+          "raw_name": "Autumn Simmons",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "billy-frye",
+          "raw_name": "Billy Frye",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "carmelle-chandler",
+          "raw_name": "Carmelle Chandler",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "chris-rasnic",
+          "raw_name": "Chris Rasnic",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "raw_name": "Clayton Rudder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-harper",
+          "raw_name": "David Harper",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-shelton",
+          "raw_name": "David Shelton",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "raw_name": "Jeremiah Walker",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-creek",
+          "raw_name": "Joe Creek",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "john-gannon",
+          "raw_name": "John Gannon",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jorge-padro",
+          "raw_name": "Jorge Padro",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joshua-beal",
+          "raw_name": "Joshua Beal",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "latonia-brown",
+          "raw_name": "LaTonia Brown",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "lisa-prichard",
+          "raw_name": "Lisa Prichard",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "raw_name": "Nathan Burkholder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "raw_name": "Rashidah Leverett",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rickey-ray",
+          "raw_name": "Rickey Ray",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "ryan-gallant",
+          "raw_name": "Ryan Gallant",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "raw_name": "Walker Woodruff",
+          "raw_value": "Y",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "id": "rc-5d5af4f9-p35-1",
+      "item_id": "AB-3-2026",
+      "meeting_id": "2026-07-13-formal",
+      "motion_id": null,
+      "outcome": "passed",
+      "outcome_text": "The foregoing Resolution was Adopted, As Amended, by the following roll call vote:",
+      "page": 35,
+      "source_id": "src-5d5af4f901d1",
+      "stated_tally": {
+        "abstain": 0,
+        "no": 0,
+        "yes": 19
+      },
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_line_consistent",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "one_entry_per_official",
+            "ok": true
+          },
+          {
+            "check": "one_vote_per_present_member",
+            "ok": true
+          },
+          {
+            "check": "outcome_consistent",
+            "ok": true
+          },
+          {
+            "check": "reading_used",
+            "detail": "text-layer",
+            "ok": true
+          },
+          {
+            "check": "readings_agree",
+            "ok": true
+          },
+          {
+            "check": "roster_available",
+            "ok": true
+          },
+          {
+            "check": "table_read",
+            "ok": true
+          },
+          {
+            "check": "tally_matches_stated",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      },
+      "votes": [
+        {
+          "official_id": "autumn-simmons",
+          "raw_name": "Autumn Simmons",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "billy-frye",
+          "raw_name": "Billy Frye",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "carmelle-chandler",
+          "raw_name": "Carmelle Chandler",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "chris-rasnic",
+          "raw_name": "Chris Rasnic",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "raw_name": "Clayton Rudder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-harper",
+          "raw_name": "David Harper",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-shelton",
+          "raw_name": "David Shelton",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "raw_name": "Jeremiah Walker",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-creek",
+          "raw_name": "Joe Creek",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "john-gannon",
+          "raw_name": "John Gannon",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jorge-padro",
+          "raw_name": "Jorge Padro",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joshua-beal",
+          "raw_name": "Joshua Beal",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "latonia-brown",
+          "raw_name": "LaTonia Brown",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "lisa-prichard",
+          "raw_name": "Lisa Prichard",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "raw_name": "Nathan Burkholder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "raw_name": "Rashidah Leverett",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rickey-ray",
+          "raw_name": "Rickey Ray",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "ryan-gallant",
+          "raw_name": "Ryan Gallant",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "raw_name": "Walker Woodruff",
+          "raw_value": "Y",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "id": "rc-5d5af4f9-p60-0",
+      "item_id": "t-2b58024211",
+      "meeting_id": "2026-07-13-formal",
+      "motion_id": "mo-5d5af4f9-p60-0",
+      "outcome": "passed",
+      "outcome_text": "the foregoing Consent Agenda Items were Adopted and Approved by the following roll call vote:",
+      "page": 60,
+      "source_id": "src-5d5af4f901d1",
+      "stated_tally": {
+        "abstain": 0,
+        "no": 0,
+        "yes": 19
+      },
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_line_consistent",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "one_entry_per_official",
+            "ok": true
+          },
+          {
+            "check": "one_vote_per_present_member",
+            "ok": true
+          },
+          {
+            "check": "outcome_consistent",
+            "ok": true
+          },
+          {
+            "check": "reading_used",
+            "detail": "tesseract",
+            "ok": true
+          },
+          {
+            "check": "readings_agree",
+            "ok": true
+          },
+          {
+            "check": "roster_available",
+            "ok": true
+          },
+          {
+            "check": "table_read",
+            "ok": true
+          },
+          {
+            "check": "tally_matches_stated",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      },
+      "votes": [
+        {
+          "official_id": "autumn-simmons",
+          "raw_name": "Autumn Simmons",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "billy-frye",
+          "raw_name": "Billy Frye",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "carmelle-chandler",
+          "raw_name": "Carmelle Chandler",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "chris-rasnic",
+          "raw_name": "Chris Rasnic",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "raw_name": "Clayton Rudder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-harper",
+          "raw_name": "David Harper",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-shelton",
+          "raw_name": "David Shelton",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "raw_name": "Jeremiah Walker",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-creek",
+          "raw_name": "Joe Creek",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "john-gannon",
+          "raw_name": "John Gannon",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jorge-padro",
+          "raw_name": "Jorge Padro",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joshua-beal",
+          "raw_name": "Joshua Beal",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "latonia-brown",
+          "raw_name": "LaTonia Brown",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "lisa-prichard",
+          "raw_name": "Lisa Prichard",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "raw_name": "Nathan Burkholder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "raw_name": "Rashidah Leverett",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rickey-ray",
+          "raw_name": "Rickey Ray",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "ryan-gallant",
+          "raw_name": "Ryan Gallant",
+          "raw_value": "Y",
+          "value": "yes"
         },
         {
           "official_id": "walker-woodruff",
@@ -113033,6 +116754,2018 @@
       ]
     },
     {
+      "id": "rc-b1ef8b2e-p11-0",
+      "item_id": "AB-1-2026",
+      "meeting_id": "2026-06-08-formal",
+      "motion_id": "mo-b1ef8b2e-p11-0",
+      "outcome": "passed",
+      "outcome_text": "the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "page": 11,
+      "source_id": "src-b1ef8b2ecaf4",
+      "stated_tally": {
+        "abstain": 0,
+        "no": 0,
+        "yes": 20
+      },
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_line_consistent",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "one_entry_per_official",
+            "ok": true
+          },
+          {
+            "check": "one_vote_per_present_member",
+            "ok": true
+          },
+          {
+            "check": "outcome_consistent",
+            "ok": true
+          },
+          {
+            "check": "reading_used",
+            "detail": "text-layer+tesseract",
+            "ok": true
+          },
+          {
+            "check": "readings_agree",
+            "ok": true
+          },
+          {
+            "check": "roster_available",
+            "ok": true
+          },
+          {
+            "check": "table_read",
+            "ok": true
+          },
+          {
+            "check": "tally_matches_stated",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      },
+      "votes": [
+        {
+          "official_id": "autumn-simmons",
+          "raw_name": "Autumn Simmons",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "billy-frye",
+          "raw_name": "Billy Frye",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "carmelle-chandler",
+          "raw_name": "Carmelle Chandler",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "chris-rasnic",
+          "raw_name": "Chris Rasnic",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "raw_name": "Clayton Rudder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-harper",
+          "raw_name": "David Harper",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-shelton",
+          "raw_name": "David Shelton",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "raw_name": "Jeremiah Walker",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-creek",
+          "raw_name": "Joe Creek",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-smith",
+          "raw_name": "Joe Smith",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "john-gannon",
+          "raw_name": "John Gannon",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jorge-padro",
+          "raw_name": "Jorge Padro",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joshua-beal",
+          "raw_name": "Joshua Beal",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "latonia-brown",
+          "raw_name": "LaTonia Brown",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "lisa-prichard",
+          "raw_name": "Lisa Prichard",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "raw_name": "Nathan Burkholder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "raw_name": "Rashidah Leverett",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rickey-ray",
+          "raw_name": "Rickey Ray",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "ryan-gallant",
+          "raw_name": "Ryan Gallant",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "raw_name": "Walker Woodruff",
+          "raw_value": "Y",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "id": "rc-b1ef8b2e-p139-0",
+      "item_id": "t-1e0159aa23",
+      "meeting_id": "2026-06-08-formal",
+      "motion_id": "mo-b1ef8b2e-p139-0",
+      "outcome": "passed",
+      "outcome_text": "the foregoing Consent Agenda Items were Adopted and Approved by the following roll call vote:",
+      "page": 139,
+      "source_id": "src-b1ef8b2ecaf4",
+      "stated_tally": {
+        "abstain": 0,
+        "no": 0,
+        "yes": 20
+      },
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_line_consistent",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "one_entry_per_official",
+            "ok": true
+          },
+          {
+            "check": "one_vote_per_present_member",
+            "ok": true
+          },
+          {
+            "check": "outcome_consistent",
+            "ok": true
+          },
+          {
+            "check": "reading_used",
+            "detail": "tesseract",
+            "ok": true
+          },
+          {
+            "check": "readings_agree",
+            "ok": true
+          },
+          {
+            "check": "roster_available",
+            "ok": true
+          },
+          {
+            "check": "table_read",
+            "ok": true
+          },
+          {
+            "check": "tally_matches_stated",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      },
+      "votes": [
+        {
+          "official_id": "autumn-simmons",
+          "raw_name": "Autumn Simmons",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "billy-frye",
+          "raw_name": "Billy Frye",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "carmelle-chandler",
+          "raw_name": "Carmelle Chandler",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "chris-rasnic",
+          "raw_name": "Chris Rasnic",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "raw_name": "Clayton Rudder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-harper",
+          "raw_name": "David Harper",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-shelton",
+          "raw_name": "David Shelton",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "raw_name": "Jeremiah Walker",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-creek",
+          "raw_name": "Joe Creek",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-smith",
+          "raw_name": "Joe Smith",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "john-gannon",
+          "raw_name": "John Gannon",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jorge-padro",
+          "raw_name": "Jorge Padro",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joshua-beal",
+          "raw_name": "Joshua Beal",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "latonia-brown",
+          "raw_name": "LaTonia Brown",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "lisa-prichard",
+          "raw_name": "Lisa Prichard",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "raw_name": "Nathan Burkholder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "raw_name": "Rashidah Leverett",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rickey-ray",
+          "raw_name": "Rickey Ray",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "ryan-gallant",
+          "raw_name": "Ryan Gallant",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "raw_name": "Walker Woodruff",
+          "raw_value": "Y",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "id": "rc-b1ef8b2e-p149-0",
+      "item_id": "26-6-10",
+      "meeting_id": "2026-06-08-formal",
+      "motion_id": "mo-b1ef8b2e-p149-0",
+      "outcome": "passed",
+      "outcome_text": "On Motion to Amend by Commissioner Smith, seconded by Commissioner Harper, to reduce Emergency Medical Services (EMS) Part-Time EMT-A positions by two positions to fund the Emergency Management Operations Coordinator position requested by Emergency Management Agency (EMA) and to approve the following budget transfer: General Ledger Account Amount EMS 101-55130-00000-55-51690 (64,138) 101-55130-00000-55-52070 (39,272) Total (103,410) EMA 101-54410-00000-54-51890 67,330 101-54410-00000-54-52010 4,175 101-54410-00000-54-52040 5,367 101-54410-00000-54-52060 50 101-54410-00000-54-52070 21,342 101-54410-00000-54-52120 977 101-54410-00000-54-52170 694 101-52600-00000-52-53170 475 101-52600-00000-52-54110 2,400 101-54410-00000-54-53070 600 Total 103,410 The foregoing Amendment was Adopted by the following roll call vote:",
+      "page": 149,
+      "source_id": "src-b1ef8b2ecaf4",
+      "stated_tally": {
+        "abstain": 0,
+        "no": 0,
+        "yes": 20
+      },
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_line_consistent",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "one_entry_per_official",
+            "ok": true
+          },
+          {
+            "check": "one_vote_per_present_member",
+            "ok": true
+          },
+          {
+            "check": "outcome_consistent",
+            "ok": true
+          },
+          {
+            "check": "reading_used",
+            "detail": "tesseract",
+            "ok": true
+          },
+          {
+            "check": "readings_agree",
+            "ok": true
+          },
+          {
+            "check": "roster_available",
+            "ok": true
+          },
+          {
+            "check": "table_read",
+            "ok": true
+          },
+          {
+            "check": "tally_matches_stated",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      },
+      "votes": [
+        {
+          "official_id": "autumn-simmons",
+          "raw_name": "Autumn Simmons",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "billy-frye",
+          "raw_name": "Billy Frye",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "carmelle-chandler",
+          "raw_name": "Carmelle Chandler",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "chris-rasnic",
+          "raw_name": "Chris Rasnic",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "raw_name": "Clayton Rudder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-harper",
+          "raw_name": "David Harper",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-shelton",
+          "raw_name": "David Shelton",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "raw_name": "Jeremiah Walker",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-creek",
+          "raw_name": "Joe Creek",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-smith",
+          "raw_name": "Joe Smith",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "john-gannon",
+          "raw_name": "John Gannon",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jorge-padro",
+          "raw_name": "Jorge Padro",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joshua-beal",
+          "raw_name": "Joshua Beal",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "latonia-brown",
+          "raw_name": "LaTonia Brown",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "lisa-prichard",
+          "raw_name": "Lisa Prichard",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "raw_name": "Nathan Burkholder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "raw_name": "Rashidah Leverett",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rickey-ray",
+          "raw_name": "Rickey Ray",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "ryan-gallant",
+          "raw_name": "Ryan Gallant",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "raw_name": "Walker Woodruff",
+          "raw_value": "Y",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "id": "rc-b1ef8b2e-p150-0",
+      "item_id": "t-a2e8623bad",
+      "meeting_id": "2026-06-08-formal",
+      "motion_id": "mo-b1ef8b2e-p150-0",
+      "outcome": "passed",
+      "outcome_text": "The foregoing Motion to Amend the Amendment was Adopted by the following roll call vote:",
+      "page": 150,
+      "source_id": "src-b1ef8b2ecaf4",
+      "stated_tally": {
+        "abstain": 0,
+        "no": 7,
+        "yes": 13
+      },
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_line_consistent",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "one_entry_per_official",
+            "ok": true
+          },
+          {
+            "check": "one_vote_per_present_member",
+            "ok": true
+          },
+          {
+            "check": "outcome_consistent",
+            "ok": true
+          },
+          {
+            "check": "reading_used",
+            "detail": "text-layer",
+            "ok": true
+          },
+          {
+            "check": "readings_agree",
+            "ok": true
+          },
+          {
+            "check": "roster_available",
+            "ok": true
+          },
+          {
+            "check": "table_read",
+            "ok": true
+          },
+          {
+            "check": "tally_matches_stated",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      },
+      "votes": [
+        {
+          "official_id": "autumn-simmons",
+          "raw_name": "Autumn Simmons",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "billy-frye",
+          "raw_name": "Billy Frye",
+          "raw_value": "N",
+          "value": "no"
+        },
+        {
+          "official_id": "carmelle-chandler",
+          "raw_name": "Carmelle Chandler",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "chris-rasnic",
+          "raw_name": "Chris Rasnic",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "raw_name": "Clayton Rudder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-harper",
+          "raw_name": "David Harper",
+          "raw_value": "N",
+          "value": "no"
+        },
+        {
+          "official_id": "david-shelton",
+          "raw_name": "David Shelton",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "raw_name": "Jeremiah Walker",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-creek",
+          "raw_name": "Joe Creek",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-smith",
+          "raw_name": "Joe Smith",
+          "raw_value": "N",
+          "value": "no"
+        },
+        {
+          "official_id": "john-gannon",
+          "raw_name": "John Gannon",
+          "raw_value": "N",
+          "value": "no"
+        },
+        {
+          "official_id": "jorge-padro",
+          "raw_name": "Jorge Padro",
+          "raw_value": "N",
+          "value": "no"
+        },
+        {
+          "official_id": "joshua-beal",
+          "raw_name": "Joshua Beal",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "latonia-brown",
+          "raw_name": "LaTonia Brown",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "lisa-prichard",
+          "raw_name": "Lisa Prichard",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "raw_name": "Nathan Burkholder",
+          "raw_value": "N",
+          "value": "no"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "raw_name": "Rashidah Leverett",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rickey-ray",
+          "raw_name": "Rickey Ray",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "ryan-gallant",
+          "raw_name": "Ryan Gallant",
+          "raw_value": "N",
+          "value": "no"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "raw_name": "Walker Woodruff",
+          "raw_value": "Y",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "id": "rc-b1ef8b2e-p150-1",
+      "item_id": "t-30c1a5b8f2",
+      "meeting_id": "2026-06-08-formal",
+      "motion_id": null,
+      "outcome": "passed",
+      "outcome_text": "The foregoing Amendment, as Amended, to move $75,000 from Clarksville Arts and Heritage Council to the Montgomery County Library System, was Adopted by the following roll call vote:",
+      "page": 150,
+      "source_id": "src-b1ef8b2ecaf4",
+      "stated_tally": {
+        "abstain": 0,
+        "no": 5,
+        "yes": 15
+      },
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_line_consistent",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "one_entry_per_official",
+            "ok": true
+          },
+          {
+            "check": "one_vote_per_present_member",
+            "ok": true
+          },
+          {
+            "check": "outcome_consistent",
+            "ok": true
+          },
+          {
+            "check": "reading_used",
+            "detail": "text-layer",
+            "ok": true
+          },
+          {
+            "check": "readings_agree",
+            "ok": true
+          },
+          {
+            "check": "roster_available",
+            "ok": true
+          },
+          {
+            "check": "table_read",
+            "ok": true
+          },
+          {
+            "check": "tally_matches_stated",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      },
+      "votes": [
+        {
+          "official_id": "autumn-simmons",
+          "raw_name": "Autumn Simmons",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "billy-frye",
+          "raw_name": "Billy Frye",
+          "raw_value": "N",
+          "value": "no"
+        },
+        {
+          "official_id": "carmelle-chandler",
+          "raw_name": "Carmelle Chandler",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "chris-rasnic",
+          "raw_name": "Chris Rasnic",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "raw_name": "Clayton Rudder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-harper",
+          "raw_name": "David Harper",
+          "raw_value": "N",
+          "value": "no"
+        },
+        {
+          "official_id": "david-shelton",
+          "raw_name": "David Shelton",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "raw_name": "Jeremiah Walker",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-creek",
+          "raw_name": "Joe Creek",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-smith",
+          "raw_name": "Joe Smith",
+          "raw_value": "N",
+          "value": "no"
+        },
+        {
+          "official_id": "john-gannon",
+          "raw_name": "John Gannon",
+          "raw_value": "N",
+          "value": "no"
+        },
+        {
+          "official_id": "jorge-padro",
+          "raw_name": "Jorge Padro",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joshua-beal",
+          "raw_name": "Joshua Beal",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "latonia-brown",
+          "raw_name": "LaTonia Brown",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "lisa-prichard",
+          "raw_name": "Lisa Prichard",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "raw_name": "Nathan Burkholder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "raw_name": "Rashidali Leverett",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rickey-ray",
+          "raw_name": "Rickey Ray",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "ryan-gallant",
+          "raw_name": "Ryan Gallant",
+          "raw_value": "N",
+          "value": "no"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "raw_name": "Walker Woodruff",
+          "raw_value": "Y",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "id": "rc-b1ef8b2e-p151-0",
+      "item_id": "t-de68360d8f",
+      "meeting_id": "2026-06-08-formal",
+      "motion_id": null,
+      "outcome": "passed",
+      "outcome_text": "The foregoing Resolution, as Amended, was Adopted by the following roll call vote:",
+      "page": 151,
+      "source_id": "src-b1ef8b2ecaf4",
+      "stated_tally": {
+        "abstain": 0,
+        "no": 1,
+        "yes": 19
+      },
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_line_consistent",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "one_entry_per_official",
+            "ok": true
+          },
+          {
+            "check": "one_vote_per_present_member",
+            "ok": true
+          },
+          {
+            "check": "outcome_consistent",
+            "ok": true
+          },
+          {
+            "check": "reading_used",
+            "detail": "tesseract",
+            "ok": true
+          },
+          {
+            "check": "readings_agree",
+            "ok": true
+          },
+          {
+            "check": "roster_available",
+            "ok": true
+          },
+          {
+            "check": "table_read",
+            "ok": true
+          },
+          {
+            "check": "tally_matches_stated",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      },
+      "votes": [
+        {
+          "official_id": "autumn-simmons",
+          "raw_name": "Autumn Simmons",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "billy-frye",
+          "raw_name": "Billy Frye",
+          "raw_value": "N",
+          "value": "no"
+        },
+        {
+          "official_id": "carmelle-chandler",
+          "raw_name": "Carmelle Chandler",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "chris-rasnic",
+          "raw_name": "Chris Rasnic",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "raw_name": "Clayton Rudder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-harper",
+          "raw_name": "David Harper",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-shelton",
+          "raw_name": "David Shelton",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "raw_name": "Jeremiah Walker",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-creek",
+          "raw_name": "Joe Creek",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-smith",
+          "raw_name": "Joe Smith",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "john-gannon",
+          "raw_name": "John Gannon",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jorge-padro",
+          "raw_name": "Jorge Padro",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joshua-beal",
+          "raw_name": "Joshua Beal",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "latonia-brown",
+          "raw_name": "LaTonia Brown",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "lisa-prichard",
+          "raw_name": "Lisa Prichard",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "raw_name": "Nathan Burkholder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "raw_name": "Rashidah Leverett",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rickey-ray",
+          "raw_name": "Rickey Ray",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "ryan-gallant",
+          "raw_name": "Ryan Gallant",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "raw_name": "Walker Woodruff",
+          "raw_value": "Y",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "id": "rc-b1ef8b2e-p153-0",
+      "item_id": "26-6-11",
+      "meeting_id": "2026-06-08-formal",
+      "motion_id": "mo-b1ef8b2e-p153-0",
+      "outcome": "passed",
+      "outcome_text": "the foregoing Resolution was Adopted by the following roll call vote:",
+      "page": 153,
+      "source_id": "src-b1ef8b2ecaf4",
+      "stated_tally": {
+        "abstain": 0,
+        "no": 0,
+        "yes": 20
+      },
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_line_consistent",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "one_entry_per_official",
+            "ok": true
+          },
+          {
+            "check": "one_vote_per_present_member",
+            "ok": true
+          },
+          {
+            "check": "outcome_consistent",
+            "ok": true
+          },
+          {
+            "check": "reading_used",
+            "detail": "tesseract",
+            "ok": true
+          },
+          {
+            "check": "readings_agree",
+            "ok": true
+          },
+          {
+            "check": "roster_available",
+            "ok": true
+          },
+          {
+            "check": "table_read",
+            "ok": true
+          },
+          {
+            "check": "tally_matches_stated",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      },
+      "votes": [
+        {
+          "official_id": "autumn-simmons",
+          "raw_name": "Autumn Simmons",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "billy-frye",
+          "raw_name": "Billy Frye",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "carmelle-chandler",
+          "raw_name": "Carmelle Chandler",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "chris-rasnic",
+          "raw_name": "Chris Rasnic",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "raw_name": "Clayton Rudder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-harper",
+          "raw_name": "David Harper",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-shelton",
+          "raw_name": "David Shelton",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "raw_name": "Jeremiah Walker",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-creek",
+          "raw_name": "Joe Creek",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-smith",
+          "raw_name": "Joe Smith",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "john-gannon",
+          "raw_name": "John Gannon",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jorge-padro",
+          "raw_name": "Jorge Padro",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joshua-beal",
+          "raw_name": "Joshua Beal",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "latonia-brown",
+          "raw_name": "LaTonia Brown",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "lisa-prichard",
+          "raw_name": "Lisa Prichard",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "raw_name": "Nathan Burkholder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "raw_name": "Rashidah Leverett",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rickey-ray",
+          "raw_name": "Rickey Ray",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "ryan-gallant",
+          "raw_name": "Ryan Gallant",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "raw_name": "Walker Woodruff",
+          "raw_value": "Y",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "id": "rc-b1ef8b2e-p154-0",
+      "item_id": "26-6-12",
+      "meeting_id": "2026-06-08-formal",
+      "motion_id": "mo-b1ef8b2e-p154-0",
+      "outcome": "passed",
+      "outcome_text": "the Rules were Suspended for Resolution 26-6-12 by the following roll call vote:",
+      "page": 154,
+      "source_id": "src-b1ef8b2ecaf4",
+      "stated_tally": {
+        "abstain": 0,
+        "no": 0,
+        "yes": 20
+      },
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_line_consistent",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "one_entry_per_official",
+            "ok": true
+          },
+          {
+            "check": "one_vote_per_present_member",
+            "ok": true
+          },
+          {
+            "check": "outcome_consistent",
+            "ok": true
+          },
+          {
+            "check": "reading_used",
+            "detail": "tesseract",
+            "ok": true
+          },
+          {
+            "check": "readings_agree",
+            "ok": true
+          },
+          {
+            "check": "roster_available",
+            "ok": true
+          },
+          {
+            "check": "table_read",
+            "ok": true
+          },
+          {
+            "check": "tally_matches_stated",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      },
+      "votes": [
+        {
+          "official_id": "autumn-simmons",
+          "raw_name": "Autumn Simmons",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "billy-frye",
+          "raw_name": "Billy Frye",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "carmelle-chandler",
+          "raw_name": "Carmelle Chandler",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "chris-rasnic",
+          "raw_name": "Chris Rasnic",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "raw_name": "Clayton Rudder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-harper",
+          "raw_name": "David Harper",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-shelton",
+          "raw_name": "David Shelton",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "raw_name": "Jeremiah Walker",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-creek",
+          "raw_name": "Joe Creek",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-smith",
+          "raw_name": "Joe Smith",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "john-gannon",
+          "raw_name": "John Gannon",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jorge-padro",
+          "raw_name": "Jorge Padro",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joshua-beal",
+          "raw_name": "Joshua Beal",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "latonia-brown",
+          "raw_name": "LaTonia Brown",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "lisa-prichard",
+          "raw_name": "Lisa Prichard",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "raw_name": "Nathan Burkholder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "raw_name": "Rashidah Leverett",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rickey-ray",
+          "raw_name": "Rickey Ray",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "ryan-gallant",
+          "raw_name": "Ryan Gallant",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "raw_name": "Walker Woodruff",
+          "raw_value": "Y",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "id": "rc-b1ef8b2e-p157-0",
+      "item_id": "26-6-12",
+      "meeting_id": "2026-06-08-formal",
+      "motion_id": "mo-b1ef8b2e-p157-0",
+      "outcome": "passed",
+      "outcome_text": "the foregoing Resolution was Adopted by the following roll call vote:",
+      "page": 157,
+      "source_id": "src-b1ef8b2ecaf4",
+      "stated_tally": {
+        "abstain": 0,
+        "no": 0,
+        "yes": 20
+      },
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_line_consistent",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "one_entry_per_official",
+            "ok": true
+          },
+          {
+            "check": "one_vote_per_present_member",
+            "detail": "[text-layer] no vote read for present member: David Harper; [text-layer] no vote read for present member: Lisa Prichard; [text-layer] no vote read for present member: Chris Rasnic; [text-layer] no vote read for present member: Ryan Gallant; [text-layer] no vote read for present member: Billy Frye; [text-layer] no vote read for present member: Autumn Simmons; [text-layer] no vote read for present member: David Shelton; [tesseract] listed absent but has vote Abstain: Jason Knight",
+            "ok": false
+          },
+          {
+            "check": "outcome_consistent",
+            "ok": true
+          },
+          {
+            "check": "readings_agree",
+            "ok": true
+          },
+          {
+            "check": "roster_available",
+            "ok": true
+          },
+          {
+            "check": "table_read",
+            "ok": true
+          },
+          {
+            "check": "tally_matches_stated",
+            "detail": "[text-layer] counted (13, 0, 0) != stated (20, 0, 0); [tesseract] counted (20, 0, 1) != stated (20, 0, 0)",
+            "ok": false
+          }
+        ],
+        "status": "unverified"
+      },
+      "votes": [
+        {
+          "official_id": "carmelle-chandler",
+          "raw_name": "Carmelle Chandler",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "raw_name": "Clayton Rudder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "raw_name": "Jeremiah Walker",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-creek",
+          "raw_name": "Joe Creek",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-smith",
+          "raw_name": "Joe Smith",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "john-gannon",
+          "raw_name": "John Gannon",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jorge-padro",
+          "raw_name": "Jorge Padro",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joshua-beal",
+          "raw_name": "Joshua Beal",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "latonia-brown",
+          "raw_name": "Lalonia Brown",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "raw_name": "Nathan Burkholder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "raw_name": "Rashidah Leverett",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rickey-ray",
+          "raw_name": "Rickey Ray",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "raw_name": "Walker Woodruff",
+          "raw_value": "Y",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "id": "rc-b1ef8b2e-p18-0",
+      "item_id": "AB-2-2026",
+      "meeting_id": "2026-06-08-formal",
+      "motion_id": "mo-b1ef8b2e-p18-0",
+      "outcome": "passed",
+      "outcome_text": "the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "page": 18,
+      "source_id": "src-b1ef8b2ecaf4",
+      "stated_tally": {
+        "abstain": 0,
+        "no": 0,
+        "yes": 20
+      },
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_line_consistent",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "one_entry_per_official",
+            "ok": true
+          },
+          {
+            "check": "one_vote_per_present_member",
+            "ok": true
+          },
+          {
+            "check": "outcome_consistent",
+            "ok": true
+          },
+          {
+            "check": "reading_used",
+            "detail": "tesseract",
+            "ok": true
+          },
+          {
+            "check": "readings_agree",
+            "ok": true
+          },
+          {
+            "check": "roster_available",
+            "ok": true
+          },
+          {
+            "check": "table_read",
+            "ok": true
+          },
+          {
+            "check": "tally_matches_stated",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      },
+      "votes": [
+        {
+          "official_id": "autumn-simmons",
+          "raw_name": "Autumn Simmons",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "billy-frye",
+          "raw_name": "Billy Frye",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "carmelle-chandler",
+          "raw_name": "Carmelle Chandler",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "chris-rasnic",
+          "raw_name": "Chris Rasnic",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "raw_name": "Clayton Rudder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-harper",
+          "raw_name": "David Harper",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-shelton",
+          "raw_name": "David Shelton",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "raw_name": "Jeremiah Walker",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-creek",
+          "raw_name": "Joe Creek",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-smith",
+          "raw_name": "Joe Smith",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "john-gannon",
+          "raw_name": "John Gannon",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jorge-padro",
+          "raw_name": "Jorge Padro",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joshua-beal",
+          "raw_name": "Joshua Beal",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "latonia-brown",
+          "raw_name": "LaTonia Brown",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "lisa-prichard",
+          "raw_name": "Lisa Prichard",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "raw_name": "Nathan Burkholder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "raw_name": "Rashidah Leverett",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rickey-ray",
+          "raw_name": "Rickey Ray",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "ryan-gallant",
+          "raw_name": "Ryan Gallant",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "raw_name": "Walker Woodruff",
+          "raw_value": "Y",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "id": "rc-b1ef8b2e-p25-0",
+      "item_id": "AB-4-2026",
+      "meeting_id": "2026-06-08-formal",
+      "motion_id": "mo-b1ef8b2e-p25-0",
+      "outcome": "passed",
+      "outcome_text": "the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "page": 25,
+      "source_id": "src-b1ef8b2ecaf4",
+      "stated_tally": {
+        "abstain": null,
+        "no": 0,
+        "yes": 20
+      },
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_line_consistent",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "one_entry_per_official",
+            "ok": true
+          },
+          {
+            "check": "one_vote_per_present_member",
+            "ok": true
+          },
+          {
+            "check": "outcome_consistent",
+            "ok": true
+          },
+          {
+            "check": "reading_used",
+            "detail": "text-layer",
+            "ok": true
+          },
+          {
+            "check": "readings_agree",
+            "ok": true
+          },
+          {
+            "check": "roster_available",
+            "ok": true
+          },
+          {
+            "check": "table_read",
+            "ok": true
+          },
+          {
+            "check": "tally_matches_stated",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      },
+      "votes": [
+        {
+          "official_id": "autumn-simmons",
+          "raw_name": "Autumn Simmons",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "billy-frye",
+          "raw_name": "Billy Frye",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "carmelle-chandler",
+          "raw_name": "Carmelle Chandler",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "chris-rasnic",
+          "raw_name": "Chris Rasnic",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "raw_name": "Clayton Rudder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-harper",
+          "raw_name": "David Harper",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-shelton",
+          "raw_name": "David Shelton",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "raw_name": "Jeremiah Walker",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-creek",
+          "raw_name": "Joe Creek",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-smith",
+          "raw_name": "Joe Smith",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "john-gannon",
+          "raw_name": "John Gannon",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jorge-padro",
+          "raw_name": "Jorge Padro",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joshua-beal",
+          "raw_name": "Joshua Beal",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "latonia-brown",
+          "raw_name": "LaTonia Brown",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "lisa-prichard",
+          "raw_name": "Lisa Prichard",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "raw_name": "Nathan Burkholder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "raw_name": "Rashidah Leverett",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rickey-ray",
+          "raw_name": "Rickey Ray",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "ryan-gallant",
+          "raw_name": "Ryan Gallant",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "raw_name": "Walker Woodruff",
+          "raw_value": "Y",
+          "value": "yes"
+        }
+      ]
+    },
+    {
       "id": "rc-b325a18d-p107-0",
       "item_id": "23-6-6",
       "meeting_id": "2023-06-12-formal",
@@ -127406,6 +133139,567 @@
       ]
     },
     {
+      "id": "rc-e1ff00a7-p10-0",
+      "item_id": "CZ-9-2026",
+      "meeting_id": "2026-08-10-formal",
+      "motion_id": "mo-e1ff00a7-p10-0",
+      "outcome": "passed",
+      "outcome_text": "the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "page": 10,
+      "source_id": "src-e1ff00a75d22",
+      "stated_tally": {
+        "abstain": 0,
+        "no": 0,
+        "yes": 20
+      },
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_line_consistent",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "one_entry_per_official",
+            "ok": true
+          },
+          {
+            "check": "one_vote_per_present_member",
+            "ok": true
+          },
+          {
+            "check": "outcome_consistent",
+            "ok": true
+          },
+          {
+            "check": "reading_used",
+            "detail": "tesseract",
+            "ok": true
+          },
+          {
+            "check": "readings_agree",
+            "ok": true
+          },
+          {
+            "check": "roster_available",
+            "ok": true
+          },
+          {
+            "check": "table_read",
+            "ok": true
+          },
+          {
+            "check": "tally_matches_stated",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      },
+      "votes": [
+        {
+          "official_id": "autumn-simmons",
+          "raw_name": "Autumn Simmons",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "billy-frye",
+          "raw_name": "Billy Frye",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "carmelle-chandler",
+          "raw_name": "Carmelle Chandler",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "chris-rasnic",
+          "raw_name": "Chris Rasnic",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "raw_name": "Clayton Rudder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-harper",
+          "raw_name": "David Harper",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-shelton",
+          "raw_name": "David Shelton",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "raw_name": "Jeremiah Walker",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-creek",
+          "raw_name": "Joe Creek",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-smith",
+          "raw_name": "Joe Smith",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "john-gannon",
+          "raw_name": "John Gannon",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jorge-padro",
+          "raw_name": "Jorge Padro",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joshua-beal",
+          "raw_name": "Joshua Beal",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "latonia-brown",
+          "raw_name": "LaTonia Brown",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "lisa-prichard",
+          "raw_name": "Lisa Prichard",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "raw_name": "Nathan Burkholder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "raw_name": "Rashidah Leverett",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rickey-ray",
+          "raw_name": "Rickey Ray",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "ryan-gallant",
+          "raw_name": "Ryan Gallant",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "raw_name": "Walker Woodruff",
+          "raw_value": "Y",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "id": "rc-e1ff00a7-p56-0",
+      "item_id": "t-3a56663247",
+      "meeting_id": "2026-08-10-formal",
+      "motion_id": "mo-e1ff00a7-p56-0",
+      "outcome": "passed",
+      "outcome_text": "the foregoing Consent Agenda Items were Adopted and Approved by the following roll call vote:",
+      "page": 56,
+      "source_id": "src-e1ff00a75d22",
+      "stated_tally": {
+        "abstain": 0,
+        "no": 0,
+        "yes": 20
+      },
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_line_consistent",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "one_entry_per_official",
+            "ok": true
+          },
+          {
+            "check": "one_vote_per_present_member",
+            "ok": true
+          },
+          {
+            "check": "outcome_consistent",
+            "ok": true
+          },
+          {
+            "check": "reading_used",
+            "detail": "tesseract",
+            "ok": true
+          },
+          {
+            "check": "readings_agree",
+            "ok": true
+          },
+          {
+            "check": "roster_available",
+            "ok": true
+          },
+          {
+            "check": "table_read",
+            "ok": true
+          },
+          {
+            "check": "tally_matches_stated",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      },
+      "votes": [
+        {
+          "official_id": "autumn-simmons",
+          "raw_name": "Autumn Simmons",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "billy-frye",
+          "raw_name": "Billy Frye",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "carmelle-chandler",
+          "raw_name": "Carmelle Chandler",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "chris-rasnic",
+          "raw_name": "Chris Rasnic",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "raw_name": "Clayton Rudder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-harper",
+          "raw_name": "David Harper",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-shelton",
+          "raw_name": "David Shelton",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "raw_name": "Jeremiah Walker",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-creek",
+          "raw_name": "Joe Creek",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-smith",
+          "raw_name": "Joe Smith",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "john-gannon",
+          "raw_name": "John Gannon",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jorge-padro",
+          "raw_name": "Jorge Padro",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joshua-beal",
+          "raw_name": "Joshua Beal",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "latonia-brown",
+          "raw_name": "LaTonia Brown",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "lisa-prichard",
+          "raw_name": "Lisa Prichard",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "raw_name": "Nathan Burkholder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "raw_name": "Rashidah Leverett",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rickey-ray",
+          "raw_name": "Rickey Ray",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "ryan-gallant",
+          "raw_name": "Ryan Gallant",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "raw_name": "Walker Woodruff",
+          "raw_value": "Y",
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "id": "rc-e1ff00a7-p7-0",
+      "item_id": "CZ-8-2026",
+      "meeting_id": "2026-08-10-formal",
+      "motion_id": "mo-e1ff00a7-p7-0",
+      "outcome": "passed",
+      "outcome_text": "the foregoing Zoning Resolution was Adopted by the following roll call vote:",
+      "page": 7,
+      "source_id": "src-e1ff00a75d22",
+      "stated_tally": {
+        "abstain": 0,
+        "no": 0,
+        "yes": 20
+      },
+      "verification": {
+        "checks": [
+          {
+            "check": "absent_line_consistent",
+            "ok": true
+          },
+          {
+            "check": "in_meeting_record",
+            "ok": true
+          },
+          {
+            "check": "names_resolve",
+            "ok": true
+          },
+          {
+            "check": "one_entry_per_official",
+            "ok": true
+          },
+          {
+            "check": "one_vote_per_present_member",
+            "ok": true
+          },
+          {
+            "check": "outcome_consistent",
+            "ok": true
+          },
+          {
+            "check": "reading_used",
+            "detail": "tesseract",
+            "ok": true
+          },
+          {
+            "check": "readings_agree",
+            "ok": true
+          },
+          {
+            "check": "roster_available",
+            "ok": true
+          },
+          {
+            "check": "table_read",
+            "ok": true
+          },
+          {
+            "check": "tally_matches_stated",
+            "ok": true
+          }
+        ],
+        "status": "verified"
+      },
+      "votes": [
+        {
+          "official_id": "autumn-simmons",
+          "raw_name": "Autumn Simmons",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "billy-frye",
+          "raw_name": "Billy Frye",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "carmelle-chandler",
+          "raw_name": "Carmelle Chandler",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "chris-rasnic",
+          "raw_name": "Chris Rasnic",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "clayton-rudder",
+          "raw_name": "Clayton Rudder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-harper",
+          "raw_name": "David Harper",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "david-shelton",
+          "raw_name": "David Shelton",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jeremiah-walker",
+          "raw_name": "Jeremiah Walker",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-creek",
+          "raw_name": "Joe Creek",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joe-smith",
+          "raw_name": "Joe Smith",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "john-gannon",
+          "raw_name": "John Gannon",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "jorge-padro",
+          "raw_name": "Jorge Padro",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "joshua-beal",
+          "raw_name": "Joshua Beal",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "latonia-brown",
+          "raw_name": "LaTonia Brown",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "lisa-prichard",
+          "raw_name": "Lisa Prichard",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "nathan-burkholder",
+          "raw_name": "Nathan Burkholder",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rashidah-leverett",
+          "raw_name": "Rashidah Leverett",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "rickey-ray",
+          "raw_name": "Rickey Ray",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "ryan-gallant",
+          "raw_name": "Ryan Gallant",
+          "raw_value": "Y",
+          "value": "yes"
+        },
+        {
+          "official_id": "walker-woodruff",
+          "raw_name": "Walker Woodruff",
+          "raw_value": "Y",
+          "value": "yes"
+        }
+      ]
+    },
+    {
       "id": "rc-e777b053-p255-0",
       "item_id": "24-4-6",
       "meeting_id": "2024-04-08-formal",
@@ -132165,6 +138459,16 @@
       "url": "https://montgomeryminutes.bisonline.com/viewpdf.php?id=JhDkgwpmqt8sBreYBBhEc8IvgnlpUxneDuX%2BBxKSUo8%3D"
     },
     {
+      "fetched_at": "2026-12-08",
+      "id": "src-5d5af4f901d1",
+      "kind": "minutes",
+      "meeting_date": "2026-07-13",
+      "pages": 88,
+      "sha256": "5d5af4f901d1ac4f2fe04a316474bdce1f7b9d78ab5ef9b6403a55aef760d123",
+      "text_layer": "text",
+      "url": "https://montgomeryminutes.bisonline.com/viewpdf.php?id=de%2B5T7FWAAw4%2BrCdinIDNbPBiJAi4nZ1JqG0%2FH0yOe4%3D"
+    },
+    {
       "fetched_at": "2026-11-07",
       "id": "src-624a3777502f",
       "kind": "minutes",
@@ -132435,6 +138739,16 @@
       "url": "https://montgomeryminutes.bisonline.com/viewpdf.php?id=ADgxKAHzuVBWcrVnHvjvuvYqpKwsjWo0FiXlLtv9SJ0%3D"
     },
     {
+      "fetched_at": "2026-12-08",
+      "id": "src-b1ef8b2ecaf4",
+      "kind": "minutes",
+      "meeting_date": "2026-06-08",
+      "pages": 271,
+      "sha256": "b1ef8b2ecaf4ff257003311c7886237b73dc2ce17a86ea909c797451fe9efa01",
+      "text_layer": "text",
+      "url": "https://montgomeryminutes.bisonline.com/viewpdf.php?id=qmPskLf35ma5Jwbytl9QAsvpxmeIkfJbnocc3AxuosY%3D"
+    },
+    {
       "fetched_at": "2026-11-07",
       "id": "src-b325a18d7786",
       "kind": "minutes",
@@ -132533,6 +138847,16 @@
       "sha256": "d681a048c3e7050a3c47b381e97b80622d4eae66e1aee312e182362d8b0a07d7",
       "text_layer": "text",
       "url": "https://montgomeryminutes.bisonline.com/viewpdf.php?id=%2FN2nukEgiOHkmVQpiBw%2Fw1UMFapVu9nzCh%2F7u4Q1qus%3D"
+    },
+    {
+      "fetched_at": "2026-12-08",
+      "id": "src-e1ff00a75d22",
+      "kind": "minutes",
+      "meeting_date": "2026-08-10",
+      "pages": 179,
+      "sha256": "e1ff00a75d225801162c14977d7046b9565038d1937d8f844e9bf0ff04e9eebd",
+      "text_layer": "text",
+      "url": "https://montgomeryminutes.bisonline.com/viewpdf.php?id=yK7oj1Optva1HWkROQHrXEi64bRs5eckfAd81DfMkAI%3D"
     },
     {
       "fetched_at": "2026-11-07",

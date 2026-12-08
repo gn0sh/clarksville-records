@@ -4370,5 +4370,41 @@
     "meeting_date": "2026-05",
     "sha256": "93343719cb8c097fed00edf63c1f709d594d1b48e17d27e11ad0821b7e9d1ef7",
     "url": "https://montgomeryminutes.bisonline.com/viewpdf.php?id=OUNneHLsT98Uwt0uWG6DqR9Ebrd4UJkLm%2BdXB%2BqlD4Y%3D"
+  },
+  {
+    "bytes": 12656091,
+    "content_type": "application/pdf",
+    "etag": null,
+    "first_fetched_at": "2026-12-08T03:06:51+00:00",
+    "kind": "minutes",
+    "label": "June 2026 Minutes",
+    "last_modified": null,
+    "meeting_date": "2026-06",
+    "sha256": "b1ef8b2ecaf4ff257003311c7886237b73dc2ce17a86ea909c797451fe9efa01",
+    "url": "https://montgomeryminutes.bisonline.com/viewpdf.php?id=qmPskLf35ma5Jwbytl9QAsvpxmeIkfJbnocc3AxuosY%3D"
+  },
+  {
+    "bytes": 5280829,
+    "content_type": "application/pdf",
+    "etag": null,
+    "first_fetched_at": "2026-12-08T03:07:00+00:00",
+    "kind": "minutes",
+    "label": "July 2026 Minutes",
+    "last_modified": null,
+    "meeting_date": "2026-07",
+    "sha256": "5d5af4f901d1ac4f2fe04a316474bdce1f7b9d78ab5ef9b6403a55aef760d123",
+    "url": "https://montgomeryminutes.bisonline.com/viewpdf.php?id=de%2B5T7FWAAw4%2BrCdinIDNbPBiJAi4nZ1JqG0%2FH0yOe4%3D"
+  },
+  {
+    "bytes": 8432627,
+    "content_type": "application/pdf",
+    "etag": null,
+    "first_fetched_at": "2026-12-08T03:07:10+00:00",
+    "kind": "minutes",
+    "label": "August 2026 Minutes",
+    "last_modified": null,
+    "meeting_date": "2026-08",
+    "sha256": "e1ff00a75d225801162c14977d7046b9565038d1937d8f844e9bf0ff04e9eebd",
+    "url": "https://montgomeryminutes.bisonline.com/viewpdf.php?id=yK7oj1Optva1HWkROQHrXEi64bRs5eckfAd81DfMkAI%3D"
   }
 ]
