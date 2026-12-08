@@ -4432,6 +4432,23 @@
     {
       "body": "school-board",
       "cancelled": false,
+      "date": "2026-10-20",
+      "date_printed": "2026-10-20",
+      "entries": [],
+      "id": "2026-10-20-formal",
+      "kind": "formal",
+      "lines": 25,
+      "notes": [],
+      "on_page": true,
+      "printed": "10-20-26 Formal Board Agenda",
+      "source_id": "src-b65d262e70b5",
+      "time": null,
+      "title": null,
+      "url": "https://montgomerytn.gov/storage/departments/mayor/calendar-files/School%20System/10-20-26%20%20Formal%20Board%20Agenda.pdf"
+    },
+    {
+      "body": "school-board",
+      "cancelled": false,
       "date": "2026-11-03",
       "date_printed": "2026-11-03",
       "entries": [],
@@ -4928,6 +4945,17 @@
       "sha256": "af96dcff8121cf3da99505dfe4f96c8c0b4904ea579681974681daeb695b3d39",
       "text_layer": "text",
       "url": "https://montgomerytn.gov/storage/departments/mayor/calendar-files/School%20System/05-05-26%20-%20Study%20Session%20Agenda.pdf"
+    },
+    {
+      "fetched_at": "2026-12-08",
+      "format": "pdf",
+      "id": "src-b65d262e70b5",
+      "kind": "agenda",
+      "label": "School System: 10-20-26 Formal Board Agenda",
+      "pages": 1,
+      "sha256": "b65d262e70b5fa9cee81d0f866abb4ce008f7390582687a436f599c3ed4d7f03",
+      "text_layer": "text",
+      "url": "https://montgomerytn.gov/storage/departments/mayor/calendar-files/School%20System/10-20-26%20%20Formal%20Board%20Agenda.pdf"
     },
     {
       "fetched_at": "2026-11-16",

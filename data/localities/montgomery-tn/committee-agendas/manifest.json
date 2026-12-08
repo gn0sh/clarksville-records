@@ -564,6 +564,18 @@
     "url": "https://montgomerytn.gov/storage/departments/mayor/calendar-files/Budget%20Committee/Budget%20Committee%20Agenda%2010-19-2026.pdf"
   },
   {
+    "bytes": 233487,
+    "content_type": "application/pdf",
+    "etag": "\"6b18186e-3900f\"",
+    "first_fetched_at": "2026-12-08T19:14:56+00:00",
+    "kind": "agenda_school-board",
+    "label": "School System: 10-20-26 Formal Board Agenda",
+    "last_modified": "Tue, 08 Dec 2026 14:47:10 GMT",
+    "meeting_date": "2026-10-20",
+    "sha256": "b65d262e70b5fa9cee81d0f866abb4ce008f7390582687a436f599c3ed4d7f03",
+    "url": "https://montgomerytn.gov/storage/departments/mayor/calendar-files/School%20System/10-20-26%20%20Formal%20Board%20Agenda.pdf"
+  },
+  {
     "bytes": 56951,
     "content_type": "application/pdf",
     "etag": "\"6ae50142-de77\"",
