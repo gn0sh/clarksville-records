@@ -73,6 +73,19 @@
     "last_modified": null,
     "meeting_date": null,
     "sha256": "1b56b9b5b4066c195e8a5f039b2f691689f9ac6d58ff34f05c97c40e1463547c",
+    "superseded_by": "3ab26127ed2fe6b5afca6974b5494a76b059386508996f90595bd18288782f79",
+    "url": "https://montgomerytn.gov/purchasing/archive"
+  },
+  {
+    "bytes": 262695,
+    "content_type": "text/html; charset=UTF-8",
+    "etag": null,
+    "first_fetched_at": "2026-12-09T15:38:53+00:00",
+    "kind": "archive_index",
+    "label": "purchasing archive",
+    "last_modified": null,
+    "meeting_date": null,
+    "sha256": "3ab26127ed2fe6b5afca6974b5494a76b059386508996f90595bd18288782f79",
     "url": "https://montgomerytn.gov/purchasing/archive"
   },
   {
@@ -988,6 +1001,18 @@
     "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/Addendum%201%20-%20EMS%20Delinquent%20Collection%20Svcs.pdf"
   },
   {
+    "bytes": 142617,
+    "content_type": "application/pdf",
+    "etag": "\"6b11d1e7-22d19\"",
+    "first_fetched_at": "2026-12-09T15:39:13+00:00",
+    "kind": "other",
+    "label": "Addendum #1",
+    "last_modified": "Thu, 03 Dec 2026 20:32:39 GMT",
+    "meeting_date": null,
+    "sha256": "39cf2b49c2a4dd13bf5e15fc24d87114e5a3c5a26fb2584ab892b9981a2efec0",
+    "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/Addendum%201%20-%20dated%2012-3-2026.pdf"
+  },
+  {
     "bytes": 33744,
     "content_type": "application/pdf",
     "etag": "\"69ce028f-83d0\"",
@@ -1754,6 +1779,18 @@
     "meeting_date": null,
     "sha256": "029e68951f4cc06226b85c5aa5b59a04368b2cf61828e48f359ff569a7467fc9",
     "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/Award%20Letter.pdf"
+  },
+  {
+    "bytes": 9828580,
+    "content_type": "application/pdf",
+    "etag": "\"6afc7d78-95f8e4\"",
+    "first_fetched_at": "2026-12-09T15:39:04+00:00",
+    "kind": "bid",
+    "label": "Bid Document",
+    "last_modified": "Tue, 17 Nov 2026 16:14:48 GMT",
+    "meeting_date": null,
+    "sha256": "7bc7a3f75662961242d16c1d091c76649a9a66540edec5297d5a53d7a0af9128",
+    "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/BID%20(Full)%20-%20Fall%20Tree%20Plantings.pdf"
   },
   {
     "bytes": 429437,
