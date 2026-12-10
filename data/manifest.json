@@ -86,6 +86,19 @@
     "last_modified": null,
     "meeting_date": null,
     "sha256": "3ab26127ed2fe6b5afca6974b5494a76b059386508996f90595bd18288782f79",
+    "superseded_by": "211b588ab0c1505bb9eb307429812956a6fda00689e8719d0bb28725ae0ca5d3",
+    "url": "https://montgomerytn.gov/purchasing/archive"
+  },
+  {
+    "bytes": 263483,
+    "content_type": "text/html; charset=UTF-8",
+    "etag": null,
+    "first_fetched_at": "2026-12-10T23:39:02+00:00",
+    "kind": "archive_index",
+    "label": "purchasing archive",
+    "last_modified": null,
+    "meeting_date": null,
+    "sha256": "211b588ab0c1505bb9eb307429812956a6fda00689e8719d0bb28725ae0ca5d3",
     "url": "https://montgomerytn.gov/purchasing/archive"
   },
   {
@@ -843,6 +856,18 @@
     "meeting_date": null,
     "sha256": "dd0328b6bb8683c2fff5eb8245d2dcdee6503bfc8a7bbb794fb86f7a36ef54ae",
     "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/Addendum%20%231%20-%20EMS%20Uniforms.pdf"
+  },
+  {
+    "bytes": 147137,
+    "content_type": "application/pdf",
+    "etag": "\"6b171288-23ec1\"",
+    "first_fetched_at": "2026-12-10T23:39:22+00:00",
+    "kind": "other",
+    "label": "Addendum #1",
+    "last_modified": "Mon, 07 Dec 2026 20:09:44 GMT",
+    "meeting_date": null,
+    "sha256": "d6940b23f0a42785e06ff40a159ee3d9b7fa3be7392ceb2e0c4158a6e32c0455",
+    "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/Addendum%20%231%20-%20Rossview%20-%20dated%2012-7-26.pdf"
   },
   {
     "bytes": 205952,
@@ -2127,6 +2152,18 @@
     "meeting_date": null,
     "sha256": "775cf27beee8da3a542bac557e51bbcc3dabae1c843d90d5edd955fe88d7b359",
     "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/BID%20Extension%20-%20Event%20Bartending%20Services.pdf"
+  },
+  {
+    "bytes": 10821190,
+    "content_type": "application/pdf",
+    "etag": "\"6b06edbe-a51e46\"",
+    "first_fetched_at": "2026-12-10T23:39:13+00:00",
+    "kind": "bid",
+    "label": "Bid Document",
+    "last_modified": "Wed, 25 Nov 2026 14:16:30 GMT",
+    "meeting_date": null,
+    "sha256": "df668a6bd1b31c7efb069d2c16617f0b9626f1d0fdd7b3ff1659267e088a0d1e",
+    "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/Bid%20(Full)%20-%20Rossview%20Tree%20Plantings.pdf"
   },
   {
     "bytes": 2460261,
