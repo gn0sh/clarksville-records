@@ -10,6 +10,15 @@
 **Next:** B4 nits merged, security re-confirm, pin commit + cutover PR, Brian's C1 yes (big PC), morning note go-live. After that: CMCSS meeting videos + transcripts (big PC), RPC 2019-2021 backfill, FY2025 city book.
 **Backlog (Nov 17):** confirm the CI Tests step time on the next daily run after PR #30; GitHub's scheduled trigger fires late or not at all (Nov 16 ran 19:29 UTC; Nov 17 none by 09:26): consider a backup check; low follow-up schema-memo/digest-alias (key the schema memo on parsed JSON only; unreachable today).
 
+## Daylight Digest (national), updated 2026-12-02
+- LIVE since 2026-12-01 ~5:25 PM CT at https://daylight.gnoshcodes.com/digest/ (#109 23001ac2, #102 6ad69b31; rebuild
+  run 46767461815 green). Rollback ready: draft PR #111 at a951e61 (code + security APPROVE, full suite 9624 passed);
+  on rollback also `gh workflow disable national-update.yml` (security L1).
+- Waiting on Brian: iPhone Safari lookup check (works/broken). Default: stays live. Runbook step 7 (daylightdigest.org
+  forwarding) waits for "works".
+- Uptime: /digest/ added to gn0sh/gnosh-uptime (PR #45). Better Stack already watches the same host (daylight.gnoshcodes.com), so no new Better Stack monitor (it would need Brian's account).
+- Ledger of every run: /mnt/project-files/daylight-expansion/national-status.md (project files).
+
 ## Waiting on the CEO
 - None open (Nov 30 1:40 PM CT). Next ask: the PR #98 merge line, after FX11 reviews pass, sent after 10:00 CT on Nov 30 or Dec 1 (before T = 2026-12-02).
 

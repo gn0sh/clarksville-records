@@ -149,10 +149,18 @@ git cherry-pick 3c33e7f672d0cb0d1a336ca80657a2197e346ef3
 If the cherry-pick conflicts, stop: the rollback needs a real review. Then three checks, each with exact output:
 - a. `git diff --name-only <switch-on squash sha> HEAD` prints exactly `config/site.yml` and
   `tests/test_national_pages.py`.
-- b. `git diff 6ebb87f7d5b46b2bd334cbe7346ac7c0d5a37527 HEAD -- config/site.yml tests/test_national_pages.py`
-  prints nothing: the two files are the reviewed rollback's.
-- c. `git diff 129b1f9690dbbd62bb4987d26f8926122059f194 <switch-on squash sha> -- config/site.yml
-  tests/test_national_pages.py` prints nothing: `main` didn't change them on its own way in.
+- b. The re-cut changes exactly the lines the reviewed rollback changes. This prints nothing:
+  ```
+  diff <(git diff <switch-on squash sha> HEAD | grep '^[+-]' | grep -v '^+++\|^---') \
+       <(git show 3c33e7f672d0cb0d1a336ca80657a2197e346ef3 | grep '^[+-]' | grep -v '^+++\|^---')
+  ```
+- c. `git diff <switch-on squash sha> HEAD -- config/site.yml` changes only the `national:` line and the comment
+  just above it (read it). Check b compares only the changed lines, not which file holds them; checks a, b and c
+  together are the guarantee.
+- Why b and c changed (Dec 1 2026, security info finding rollback-recut/runbook-check-bc-wording): the old checks
+  compared whole files with the reviewed rollback's, so they print `main`'s later edits elsewhere in
+  `config/site.yml` (the morning_note block, #98) and can never pass once `main` moves. The changed-lines form
+  printed nothing for 6ad69b31..4a09fc24 (PR #111).
 
 Any check that fails stops the step, and the rollback needs a real review. When all pass, the team pushes the
 branch, opens a new switch-off PR (closing #103 unmerged), and posts the three commands and their output as a comment on it (the
@@ -197,19 +205,33 @@ Open https://daylight.gnoshcodes.com/digest/ on the PC and on the iPhone.
 - Then the team adds `/digest/` to `monitor.config.json` in gn0sh/gnosh-uptime (playbook step 6).
 
 ## 7. Domain forwarding: daylightdigest.org (about 3 minutes, only after step 6 passes)
+**Done 2026-12-01 evening (Brian):** one Porkbun URL forward, Hostname blank, Wildcard Forwarding ticked,
+type 302 (the default), to https://daylight.gnoshcodes.com/digest/. Checked from the big PC at 10:29 PM CT:
+http and https on daylightdigest.org and www.daylightdigest.org all answer 302 to /digest/. Watched by gn0sh/gnosh-uptime
+("daylightdigest.org forward"). The steps below are kept for a redo.
+
 Free URL forwarding at the registrar, from daylightdigest.org to https://daylight.gnoshcodes.com/digest/ (the digest
 preview README, section 3; Brian bought the domain on Nov 20 and it renews automatically). No new repo or hosting, and
 no cost. It goes in only today, because before step 6 the target page doesn't exist. Assumed registrar: Porkbun, like
 gnoshcodes.com. If the domain is somewhere else, say where in the thread and the team rewrites these steps.
-1. On https://porkbun.com, open Account, then Domain Management.
-2. On the daylightdigest.org row, tap **Details**, then **URL Forwarding**.
-3. Add the first entry: Hostname blank; Forward traffic to `https://daylight.gnoshcodes.com/digest/`; Type
-   **Permanent (301)**; Include path **No**; Wildcard **Yes**. Tap **Submit**.
-4. Add a second entry the same way with Hostname `www`. Tap **Submit**.
+Registrar checked 2026-12-02: Porkbun (its email about daylightdigest.org is in the gnoshcodes inbox). Steps checked
+against Porkbun's own help articles 39 "How to Set Up URL Forwarding" (updated Jul 29 2026) and 68 "How to Edit DNS
+Records" (updated Sep 4 2026).
+1. On https://porkbun.com, sign in. If you land elsewhere, tap **ACCOUNT** (top right), then **Domain Management**.
+2. On the daylightdigest.org row, tap **Details** (far right), then the pencil (edit) icon next to **URL Forwarding**.
+3. In **Edit URL Forwarding**: leave **Hostname** blank; **Forward Traffic To** `https://daylight.gnoshcodes.com/digest/`;
+   tick **Wildcard Forwarding** (it covers www too). Leave the redirect type at the default **302** (the live
+   setting; easy to undo, browsers don't cache it). Under **Toggle advanced settings**, leave "Include the requested
+   URI path" unticked. Tap **Submit**.
+4. The rule shows under **Current Forwards**. It starts working within 10 to 15 minutes.
+- If the form shows an error, Porkbun's default parking records (pixie.porkbun.com) are in the way: in **Details**,
+  tap the edit icon next to **DNS Records**, tap the trash can on each pixie.porkbun.com record, **OK**, then step 3
+  again. Leave any other record alone.
 - Success: opening daylightdigest.org (and www.daylightdigest.org) on the iPhone lands on the Find page,
-  https://daylight.gnoshcodes.com/digest/. Forwarding can take a few minutes to start.
+  https://daylight.gnoshcodes.com/digest/, and http and https on both names answer 302 to /digest/. Forwarding can
+  take a few minutes to start.
 - If Porkbun asks for any payment, stop: a paid forwarding service is hard stop 3.
-- Undo (with the rollback below, or on its own): delete both URL Forwarding entries on the same page.
+- Undo (with the rollback below, or on its own): delete the entry under Current Forwards on the same page.
 
 ## Rollback: switch the Digest off
 The switch is one line. Once the manager has posted the step 4a re-cut, it is ready: branch
