@@ -1656,16 +1656,109 @@
    ],
    "kind": "informal",
    "source_id": "src-8eb75f03e810"
+  },
+  {
+   "date": "2026-12-14",
+   "date_page": 1,
+   "id": "2026-12-14-formal",
+   "items": [
+    {
+     "id": "2026-12-14-formal/CZ-13-2026",
+     "link_basis": "number",
+     "number": "CZ-13-2026",
+     "page": 1,
+     "printed": "CZ-13-2026",
+     "section": "ZONING RESOLUTIONS",
+     "title": "Application of Revaba Properties, LLC from R-1 to C-5 (Deferred from November)",
+     "year": 2026
+    },
+    {
+     "id": "2026-12-14-formal/CZ-15-2026",
+     "link_basis": "number",
+     "number": "CZ-15-2026",
+     "page": 1,
+     "printed": "CZ-15-2026",
+     "section": "ZONING RESOLUTIONS",
+     "title": "Application of JJ Developers from AG to R-1",
+     "year": 2026
+    },
+    {
+     "id": "2026-12-14-formal/26-12-1",
+     "link_basis": "number",
+     "number": "26-12-1",
+     "page": 1,
+     "printed": "26-12-1*",
+     "section": "RESOLUTIONS",
+     "title": "Resolution of the Montgomery County Board of Commissioners Approving Amendments to the 2026-2027 School Budget",
+     "year": 2026
+    },
+    {
+     "id": "2026-12-14-formal/26-12-2",
+     "link_basis": "number",
+     "number": "26-12-2",
+     "page": 1,
+     "printed": "26-12-2*",
+     "section": "RESOLUTIONS",
+     "title": "Resolution Amending the Fiscal Year 2027 Budget of Montgomery County, Tennessee",
+     "year": 2026
+    },
+    {
+     "id": "2026-12-14-formal/26-12-3",
+     "link_basis": "number",
+     "number": "26-12-3",
+     "page": 1,
+     "printed": "26-12-3*",
+     "section": "RESOLUTIONS",
+     "title": "Resolution Authorizing the Acceptance and Appropriation of Grant Funds from the Tennessee Department of Safety & Homeland Security, Tennessee Highway Safety Office",
+     "year": 2026
+    },
+    {
+     "id": "2026-12-14-formal/26-12-4",
+     "link_basis": "number",
+     "number": "26-12-4",
+     "page": 1,
+     "printed": "26-12-4*",
+     "section": "RESOLUTIONS",
+     "title": "Resolution to Modify an Existing Agreement with the United States Government (Fort Campbell, Kentucky) to Provide Certain Identifiable Animal Care Services on Post at Fort Campbell for Compensation",
+     "year": 2026
+    },
+    {
+     "id": "2026-12-14-formal/26-12-5",
+     "link_basis": "number",
+     "number": "26-12-5",
+     "page": 1,
+     "printed": "26-12-5*",
+     "section": "RESOLUTIONS",
+     "title": "Resolution to Accept Donated Property of Value Being 2.4 Acres on N. Jarrell Ridge Road and 11.49 Acres on N. Lock B Road, Clarksville, Tennessee",
+     "year": 2026
+    },
+    {
+     "id": "2026-12-14-formal/26-12-6",
+     "link_basis": "number",
+     "number": "26-12-6",
+     "page": 2,
+     "printed": "26-12-6",
+     "section": "APPOINTMENTS & RESOLUTIONS REMOVED FROM CONSENT",
+     "title": "Resolution to Amend Resolution 19-1-10 as to Eligibility Following Service in an Unexpired Term (Requires 2/3 Vote)",
+     "year": 2026
+    },
+    {
+     "id": "2026-12-14-formal/26-12-7",
+     "link_basis": "number",
+     "number": "26-12-7",
+     "page": 2,
+     "printed": "26-12-7",
+     "section": "APPOINTMENTS & RESOLUTIONS REMOVED FROM CONSENT",
+     "title": "Resolution to Provide Education Incentive Payments to County Commissioners of the Montgomery Legislative Body",
+     "year": 2026
+    }
+   ],
+   "kind": "formal",
+   "source_id": "src-6769da9f070e"
   }
  ],
  "problems": [],
- "skipped": [
-  {
-   "label": "2026 December Formal",
-   "reason": "placeholder: 6,097 bytes (a real agenda is over 100,000)",
-   "url": "https://mcgtn.org/storage/departments/commission/agendas-and-resolutions/2026/dec-formal.pdf"
-  }
- ],
+ "skipped": [],
  "sources": [
   {
    "fetched_at": "2026-11-10",
@@ -1711,6 +1804,15 @@
    "pages": 270,
    "sha256": "65e9d5c3208eb346ab1cb738ccfe265be4e7d6f491eddf8cbaee16e581397fef",
    "url": "https://mcgtn.org/storage/departments/commission/agendas-and-resolutions/2026/jun-formal.pdf"
+  },
+  {
+   "fetched_at": "2026-12-11",
+   "id": "src-6769da9f070e",
+   "kind": "agenda",
+   "label": "2026 December Formal",
+   "pages": 203,
+   "sha256": "6769da9f070e46ab2b0bbbd8364029741970f2b4fc78b64cac089beb9b9ab6fc",
+   "url": "https://mcgtn.org/storage/departments/commission/agendas-and-resolutions/2026/dec-formal.pdf"
   },
   {
    "fetched_at": "2026-11-10",

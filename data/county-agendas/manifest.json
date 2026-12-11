@@ -168,6 +168,18 @@
     "url": "https://mcgtn.org/storage/departments/commission/agendas-and-resolutions/2026/nov-informal.pdf"
   },
   {
+    "bytes": 20358255,
+    "content_type": "application/pdf",
+    "etag": "\"6b1c3391-136a46f\"",
+    "first_fetched_at": "2026-12-11T18:52:08+00:00",
+    "kind": "agenda_formal",
+    "label": "2026 December Formal",
+    "last_modified": "Fri, 11 Dec 2026 17:32:01 GMT",
+    "meeting_date": "2026-12",
+    "sha256": "6769da9f070e46ab2b0bbbd8364029741970f2b4fc78b64cac089beb9b9ab6fc",
+    "url": "https://mcgtn.org/storage/departments/commission/agendas-and-resolutions/2026/dec-formal.pdf"
+  },
+  {
     "bytes": 23082066,
     "content_type": "application/pdf",
     "etag": "\"6b13036e-1603452\"",
