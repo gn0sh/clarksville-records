@@ -767,5 +767,20 @@
     "printed": "11-17-26 Formal Board Agenda",
     "time": null,
     "url": "https://montgomerytn.gov/storage/departments/mayor/calendar-files/School%20System/11-17-26%20%20Formal%20Board%20Agenda.pdf"
+  },
+  {
+    "body": "school-board",
+    "cancelled": false,
+    "date": "2026-12-15",
+    "fetch": true,
+    "file": "12-15-26 Formal Board Agenda.pdf",
+    "folder": "School System",
+    "id": "2026-12-15-formal",
+    "kind": "formal",
+    "notes": [],
+    "on_page": true,
+    "printed": "12-15-26 Formal Board Agenda",
+    "time": null,
+    "url": "https://montgomerytn.gov/storage/departments/mayor/calendar-files/School%20System/12-15-26%20%20Formal%20Board%20Agenda.pdf"
   }
 ]

@@ -83,7 +83,7 @@
   ],
   "coverage": {
     "from": "2026-01-13",
-    "to": "2026-11-18"
+    "to": "2026-12-15"
   },
   "listing_url": "https://montgomerytn.gov/code/webshare/commission-committees-agendas.php",
   "meetings": [
@@ -4479,6 +4479,23 @@
       "time": null,
       "title": null,
       "url": "https://montgomerytn.gov/storage/departments/mayor/calendar-files/School%20System/11-17-26%20%20Formal%20Board%20Agenda.pdf"
+    },
+    {
+      "body": "school-board",
+      "cancelled": false,
+      "date": "2026-12-15",
+      "date_printed": "2026-12-15",
+      "entries": [],
+      "id": "2026-12-15-formal",
+      "kind": "formal",
+      "lines": 18,
+      "notes": [],
+      "on_page": true,
+      "printed": "12-15-26 Formal Board Agenda",
+      "source_id": "src-ff62a74e1b8a",
+      "time": null,
+      "title": null,
+      "url": "https://montgomerytn.gov/storage/departments/mayor/calendar-files/School%20System/12-15-26%20%20Formal%20Board%20Agenda.pdf"
     }
   ],
   "record_label": "Montgomery County Committee Agendas page",
@@ -5044,6 +5061,17 @@
       "sha256": "fa00843f2244a01795893f5c38fde3ab2c0ef76041b3986513fedec50569c295",
       "text_layer": "text",
       "url": "https://montgomerytn.gov/storage/departments/mayor/calendar-files/Budget%20Committee/Budget%20Committee%20Agenda%2004-21-2026.pdf"
+    },
+    {
+      "fetched_at": "2026-12-12",
+      "format": "pdf",
+      "id": "src-ff62a74e1b8a",
+      "kind": "agenda",
+      "label": "School System: 12-15-26 Formal Board Agenda",
+      "pages": 1,
+      "sha256": "ff62a74e1b8a690fddbcad6ba74912ca85d0c22bbb35d7f9ed906bc1ec11692b",
+      "text_layer": "text",
+      "url": "https://montgomerytn.gov/storage/departments/mayor/calendar-files/School%20System/12-15-26%20%20Formal%20Board%20Agenda.pdf"
     }
   ]
 }
