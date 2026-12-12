@@ -628,3 +628,20 @@ def test_deliver_refuses_a_subject_naming_authority_even_from_config():
     assert common.subject_parse(subject, dict(s.subject_text), s.place) is not None
     assert not deliver.subject_ok(s, DAY, subject, 3)
     assert deliver.subject_ok(SETTINGS, DAY, common.compose(TEXT, config.SITE["site_name"], PLACE, DAY, {"zoning": 1}, 3, 0), 3)
+
+
+@pytest.mark.parametrize("title,want", [
+    ("CZ-9-2026: Application of Clarksville-Montgomery County Regional Planning Commission C-5 to R-1",
+     "CZ-9-2026: …C-5 to R-1"),
+    ("CZ-90-2026: Application of Jane Q Sample AG to R-l", "CZ-90-2026: …AG to R-l"),           # OCR "l" for 1
+    ("CZ-91-2026: Application of Jane Q Sample 0-1 to AG", "CZ-91-2026: …0-1 to AG"),           # OCR "0" for O
+    ("CZ-92-2026: Application of Sample Holdings LLC R-3 to EMI", "CZ-92-2026: …R-3 to EMI"),
+    ("A-90: Application of Sample Holdings LLC for the abandonment of an alley, R-1 to C-2",
+     "A-90: …the abandonment of an alley, R-1 to C-2"),                                         # the act's words stay
+])
+def test_a_county_case_without_from_drops_the_applicant(title, want):
+    """note-privacy/lead-drop-misses-wording: a county case worded "Application of <applicant> C-5 to R-1" (no
+    "from", CZ-9-2026) leaves the applicant out of the headline, OCR district forms included, and an application
+    for an act keeps the words that say what it is about."""
+    head, _ = render.headline_parts(CTX, {"item_number": title.split(": ", 1)[0]}, title)
+    assert head == want
