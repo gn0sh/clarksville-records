@@ -176,6 +176,8 @@ morning_note:
     # a county zoning case ("Application of <applicant> from AG to R-1") and an application for an act
     # ("Application of <applicant> for the Abandonment of ..."): from the districts, or from the act
     - "application of\\s*.{1,160}? (?=from\\s+\\S.{0,60}\\sto\\s)"
+    # the same county case without "from" ("Application of <applicant> C-5 to R-1", CZ-9-2026): up to the districts
+    - "application of\\s*.{1,160}? (?=(?:AG|[A-Z]{1,3}-\\d{1,2}[A-Z]?)\\s+to\\s+(?:AG|[A-Z]{1,3}-\\d{1,2}[A-Z]?)\\b)"
     - "application of\\s*.{1,160}? for (?=(?:the|an?|partial)\\s)"
     - "A Resolution of the City Council of the City of Clarksville, Tennessee,"
     - "A Resolution approving"
