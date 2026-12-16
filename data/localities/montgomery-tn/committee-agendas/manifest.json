@@ -633,6 +633,19 @@
     "last_modified": "Tue, 15 Dec 2026 22:26:57 GMT",
     "meeting_date": "2026-12-17",
     "sha256": "8e69b26eff90d4be16359ab01bc2a535055453e8a64a120315e42c8122918aae",
+    "superseded_by": "40f6ab21ead64638a615100baa3b35cf3369d35c5d7a92ea6d668949aa615e61",
+    "url": "https://montgomerytn.gov/storage/departments/mayor/calendar-files/Budget%20Committee/Budget%20Committee%20Agenda%2012-17-2026.pdf"
+  },
+  {
+    "bytes": 117587,
+    "content_type": "application/pdf",
+    "etag": "\"6b22efc0-1cb53\"",
+    "first_fetched_at": "2026-12-16T21:55:24+00:00",
+    "kind": "agenda_budget-committee",
+    "label": "Budget Committee: Budget Committee Agenda 12-17-2026",
+    "last_modified": "Wed, 16 Dec 2026 20:08:32 GMT",
+    "meeting_date": "2026-12-17",
+    "sha256": "40f6ab21ead64638a615100baa3b35cf3369d35c5d7a92ea6d668949aa615e61",
     "url": "https://montgomerytn.gov/storage/departments/mayor/calendar-files/Budget%20Committee/Budget%20Committee%20Agenda%2012-17-2026.pdf"
   }
 ]
