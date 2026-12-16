@@ -197,6 +197,21 @@
     "url": "https://montgomerytn.gov/storage/departments/mayor/calendar-files/Budget%20Committee/Budget%20Committee%20Agenda%2011-18-2026.pdf"
   },
   {
+    "body": "budget-committee",
+    "cancelled": false,
+    "date": "2026-12-17",
+    "fetch": true,
+    "file": "Budget Committee Agenda 12-17-2026.pdf",
+    "folder": "Budget Committee",
+    "id": "2026-12-17-regular",
+    "kind": "regular",
+    "notes": [],
+    "on_page": true,
+    "printed": "Budget Committee Agenda 12-17-2026",
+    "time": null,
+    "url": "https://montgomerytn.gov/storage/departments/mayor/calendar-files/Budget%20Committee/Budget%20Committee%20Agenda%2012-17-2026.pdf"
+  },
+  {
     "body": "budget-hearings",
     "cancelled": false,
     "date": "2026-04-09",

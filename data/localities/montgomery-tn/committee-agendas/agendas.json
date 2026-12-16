@@ -83,7 +83,7 @@
   ],
   "coverage": {
     "from": "2026-01-13",
-    "to": "2026-12-15"
+    "to": "2026-12-17"
   },
   "listing_url": "https://montgomerytn.gov/code/webshare/commission-committees-agendas.php",
   "meetings": [
@@ -1890,6 +1890,122 @@
       "time": null,
       "title": "AGENDA BUDGET COMMITTEE MEETING NOVEMBER 18, 2026",
       "url": "https://montgomerytn.gov/storage/departments/mayor/calendar-files/Budget%20Committee/Budget%20Committee%20Agenda%2011-18-2026.pdf"
+    },
+    {
+      "body": "budget-committee",
+      "cancelled": false,
+      "date": "2026-12-17",
+      "date_printed": "2026-12-17",
+      "entries": [
+        {
+          "heading": true,
+          "id": "2026-12-17-regular-e1",
+          "number": null,
+          "page": 1,
+          "text": "CALL BUDGET COMMITTEE MEETING TO ORDER"
+        },
+        {
+          "heading": true,
+          "id": "2026-12-17-regular-e2",
+          "number": null,
+          "page": 1,
+          "text": "WELCOME MAYOR’S EMERGING LEADERS"
+        },
+        {
+          "heading": true,
+          "id": "2026-12-17-regular-e3",
+          "number": null,
+          "page": 1,
+          "text": "PUBLIC COMMENT PERIOD"
+        },
+        {
+          "heading": false,
+          "id": "2026-12-17-regular-e4",
+          "number": null,
+          "page": 1,
+          "text": "APPROVE MINUTES November 18, 2026, Budget Committee Meeting"
+        },
+        {
+          "heading": true,
+          "id": "2026-12-17-regular-e5",
+          "number": null,
+          "page": 1,
+          "text": "ZONING RESOLUTIONS"
+        },
+        {
+          "heading": true,
+          "id": "2026-12-17-regular-e6",
+          "number": null,
+          "page": 1,
+          "text": "RESOLUTIONS"
+        },
+        {
+          "heading": false,
+          "id": "2026-12-17-regular-e7",
+          "number": "27-1-1",
+          "page": 1,
+          "text": "27-1-1* Resolution to Authorize Cooperative Purchasing Agreements for the Use and Benefit of All Montgomery County Departments"
+        },
+        {
+          "heading": false,
+          "id": "2026-12-17-regular-e8",
+          "number": "27-1-2",
+          "page": 1,
+          "text": "27-1-2* Resolution Authorizing Montgomery County to Purchase Personal Property from the Tourist Commission"
+        },
+        {
+          "heading": false,
+          "id": "2026-12-17-regular-e9",
+          "number": "27-1-3",
+          "page": 1,
+          "text": "27-1-3* Resolution to Approve Lease"
+        },
+        {
+          "heading": false,
+          "id": "2026-12-17-regular-e10",
+          "number": "27-1-4",
+          "page": 1,
+          "text": "27-1-4 Resolution Amending the Internal Operating Rules of the Montgomery County Board of Commissioners to Authorize Caucuses and Provide for the Formation of the Montgomery County Commission Caucuses (Will require a 2/3 Vote)"
+        },
+        {
+          "heading": false,
+          "id": "2026-12-17-regular-e11",
+          "number": null,
+          "page": 1,
+          "text": "* CONSENT AGENDA CONSIDERATION Items in this portion of the agenda are routine and non-controversial by the County Commission and may be approved by one motion; however, a member of the County Commission may request that an item be removed for separate consideration."
+        },
+        {
+          "heading": true,
+          "id": "2026-12-17-regular-e12",
+          "number": null,
+          "page": 1,
+          "text": "DISCUSSION"
+        },
+        {
+          "heading": true,
+          "id": "2026-12-17-regular-e13",
+          "number": null,
+          "page": 1,
+          "text": "QUESTIONS FROM MAYOR’S EMERGING LEADERS"
+        },
+        {
+          "heading": true,
+          "id": "2026-12-17-regular-e14",
+          "number": null,
+          "page": 1,
+          "text": "ADJOURN"
+        }
+      ],
+      "id": "2026-12-17-regular",
+      "kind": "regular",
+      "lines": 14,
+      "notes": [],
+      "on_page": true,
+      "printed": "Budget Committee Agenda 12-17-2026",
+      "source_id": "src-8e69b26eff90",
+      "time": null,
+      "title": "AGENDA BUDGET COMMITTEE MEETING DECEMBER 17, 2026",
+      "url": "https://montgomerytn.gov/storage/departments/mayor/calendar-files/Budget%20Committee/Budget%20Committee%20Agenda%2012-17-2026.pdf"
     },
     {
       "body": "budget-hearings",
@@ -4896,6 +5012,17 @@
       "sha256": "8a20fa76d47ea5f9d0a5d3c4d7f3fa75bfa923fe1c86422df56952899b3f7e8a",
       "text_layer": "text",
       "url": "https://montgomerytn.gov/storage/departments/mayor/calendar-files/Budget%20Committee/Budget%20Committee%20Agenda%2010-19-2026.pdf"
+    },
+    {
+      "fetched_at": "2026-12-16",
+      "format": "pdf",
+      "id": "src-8e69b26eff90",
+      "kind": "agenda",
+      "label": "Budget Committee: Budget Committee Agenda 12-17-2026",
+      "pages": 1,
+      "sha256": "8e69b26eff90d4be16359ab01bc2a535055453e8a64a120315e42c8122918aae",
+      "text_layer": "text",
+      "url": "https://montgomerytn.gov/storage/departments/mayor/calendar-files/Budget%20Committee/Budget%20Committee%20Agenda%2012-17-2026.pdf"
     },
     {
       "fetched_at": "2026-11-16",
