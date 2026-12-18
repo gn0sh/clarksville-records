@@ -99,6 +99,19 @@
     "last_modified": null,
     "meeting_date": null,
     "sha256": "211b588ab0c1505bb9eb307429812956a6fda00689e8719d0bb28725ae0ca5d3",
+    "superseded_by": "ce8d25e8bb4774fc6fb1d3b79b210f54f48408be017d0892b7eb557fd31b6fd1",
+    "url": "https://montgomerytn.gov/purchasing/archive"
+  },
+  {
+    "bytes": 264813,
+    "content_type": "text/html; charset=UTF-8",
+    "etag": null,
+    "first_fetched_at": "2026-12-18T00:05:49+00:00",
+    "kind": "archive_index",
+    "label": "purchasing archive",
+    "last_modified": null,
+    "meeting_date": null,
+    "sha256": "ce8d25e8bb4774fc6fb1d3b79b210f54f48408be017d0892b7eb557fd31b6fd1",
     "url": "https://montgomerytn.gov/purchasing/archive"
   },
   {
@@ -2154,6 +2167,18 @@
     "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/BID%20Extension%20-%20Event%20Bartending%20Services.pdf"
   },
   {
+    "bytes": 9232997,
+    "content_type": "application/pdf",
+    "etag": "\"6b0ee9c2-8ce265\"",
+    "first_fetched_at": "2026-12-18T00:06:09+00:00",
+    "kind": "bid",
+    "label": "Bid Document",
+    "last_modified": "Tue, 01 Dec 2026 15:37:38 GMT",
+    "meeting_date": null,
+    "sha256": "ca275c2c78b59f891d2a5268a9598eccb9ab8aecc985ff609b092f6a29689bf0",
+    "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/Bid%20(Full)%20-%20Kirkwood%20Tree%20Plantings.pdf"
+  },
+  {
     "bytes": 10821190,
     "content_type": "application/pdf",
     "etag": "\"6b06edbe-a51e46\"",
@@ -2164,6 +2189,18 @@
     "meeting_date": null,
     "sha256": "df668a6bd1b31c7efb069d2c16617f0b9626f1d0fdd7b3ff1659267e088a0d1e",
     "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/Bid%20(Full)%20-%20Rossview%20Tree%20Plantings.pdf"
+  },
+  {
+    "bytes": 7927975,
+    "content_type": "application/pdf",
+    "etag": "\"6b11cb69-78f8a7\"",
+    "first_fetched_at": "2026-12-18T00:05:59+00:00",
+    "kind": "bid",
+    "label": "Bid Document",
+    "last_modified": "Thu, 03 Dec 2026 20:04:57 GMT",
+    "meeting_date": null,
+    "sha256": "aeb9096869e686c068a686d3e0571294330b334cbf0ab26301491d3a5184b760",
+    "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/Bid%20(Full)%20-%20Youth%20Academy%20Tree%20Plantings.pdf"
   },
   {
     "bytes": 2460261,
