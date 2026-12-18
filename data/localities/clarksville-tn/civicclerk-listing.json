@@ -1645,6 +1645,23 @@
     "video_url": null
   },
   {
+    "agenda_id": "cc-4402",
+    "agenda_name": null,
+    "agenda_url": null,
+    "date": "2027-01-05",
+    "event_id": 4402,
+    "has_media": false,
+    "has_previous_versions": false,
+    "kind": "special",
+    "listed_as": "General / City Council Special Session",
+    "minutes_name": null,
+    "minutes_url": null,
+    "page1_required": "City Council - Special Session",
+    "source": "civicclerk",
+    "title": "City Council Special Session",
+    "video_url": null
+  },
+  {
     "agenda_id": "cc-2952",
     "agenda_name": null,
     "agenda_url": null,
