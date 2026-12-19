@@ -112,6 +112,19 @@
     "last_modified": null,
     "meeting_date": null,
     "sha256": "ce8d25e8bb4774fc6fb1d3b79b210f54f48408be017d0892b7eb557fd31b6fd1",
+    "superseded_by": "9ba0c11c2471362d28b0d51927fda512f02eb255a0a4f06a93b6c7d0243cf45d",
+    "url": "https://montgomerytn.gov/purchasing/archive"
+  },
+  {
+    "bytes": 265677,
+    "content_type": "text/html; charset=UTF-8",
+    "etag": null,
+    "first_fetched_at": "2026-12-19T00:05:01+00:00",
+    "kind": "archive_index",
+    "label": "purchasing archive",
+    "last_modified": null,
+    "meeting_date": null,
+    "sha256": "9ba0c11c2471362d28b0d51927fda512f02eb255a0a4f06a93b6c7d0243cf45d",
     "url": "https://montgomerytn.gov/purchasing/archive"
   },
   {
@@ -869,6 +882,18 @@
     "meeting_date": null,
     "sha256": "dd0328b6bb8683c2fff5eb8245d2dcdee6503bfc8a7bbb794fb86f7a36ef54ae",
     "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/Addendum%20%231%20-%20EMS%20Uniforms.pdf"
+  },
+  {
+    "bytes": 189060,
+    "content_type": "application/pdf",
+    "etag": "\"6b215966-2e284\"",
+    "first_fetched_at": "2026-12-19T00:05:21+00:00",
+    "kind": "other",
+    "label": "Addendum #1",
+    "last_modified": "Tue, 15 Dec 2026 15:14:46 GMT",
+    "meeting_date": null,
+    "sha256": "1dea3bc862dd526613b6df9b9c11b22a0a7c69f3638bcd6b11ae9eba78bc6bf4",
+    "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/Addendum%20%231%20-%20Fire%26EMS%20Tree%20-%20dated%2012-15-26.pdf"
   },
   {
     "bytes": 147137,
@@ -1829,6 +1854,18 @@
     "meeting_date": null,
     "sha256": "7bc7a3f75662961242d16c1d091c76649a9a66540edec5297d5a53d7a0af9128",
     "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/BID%20(Full)%20-%20Fall%20Tree%20Plantings.pdf"
+  },
+  {
+    "bytes": 8135131,
+    "content_type": "application/pdf",
+    "etag": "\"6b130f5a-7c21db\"",
+    "first_fetched_at": "2026-12-19T00:05:12+00:00",
+    "kind": "bid",
+    "label": "Bid Document",
+    "last_modified": "Fri, 04 Dec 2026 19:07:06 GMT",
+    "meeting_date": null,
+    "sha256": "32f1f21d53a88e1569636b9ac595eb8da57b5d88c016af0ed431d0907c9dca3c",
+    "url": "https://montgomerytn.gov/storage/departments/purchasing/BID/BID%20(Full)%20-%20Industrial%20Park%20Fire%20and%20EMS%20Station%20Tree%20Plantings.pdf"
   },
   {
     "bytes": 429437,
